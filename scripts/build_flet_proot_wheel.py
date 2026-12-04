@@ -29,7 +29,7 @@ TIMEOUT = 120.0
 UA = "kiri-flet-proot-wheel-builder/1.0 (+https://github.com/Nwokike/proot-distro)"
 
 # ── the pin set (the "bump a version" path: one edit here) ──────────────────
-# proot 5.1.107.102 replaced 5.1.107.98 when Termux dropped the old debs from
+# proot 5.1.107.104 replaced 5.1.107.102 when Termux dropped the old debs from
 # the pool (CI 404, again — same class as the 96→98 bump, D-015.6).
 # talloc/shmem unchanged.
 
@@ -39,15 +39,15 @@ _PINNED_SOURCES = {
     "packages": {
         "proot": {
             "pool_dir": "p/proot",
-            "version": "5.1.107.102",
+            "version": "5.1.107.104",
             "debs": {
                 "aarch64": {
-                    "file": "proot_5.1.107.102_aarch64.deb",
-                    "sha256": "10a394b585c2fc2b2c8502544f4e5f1be581dc8bfff79e8ba62f16207423e030",
+                    "file": "proot_5.1.107.104_aarch64.deb",
+                    "sha256": "deecd14c8f2e05f2235d9edddc211ba288033091e10dbc06c0619a5af6f064db",
                 },
                 "x86_64": {
-                    "file": "proot_5.1.107.102_x86_64.deb",
-                    "sha256": "2497064226c15971be8131c7facead94a06c225347796326a383c832dca57758",
+                    "file": "proot_5.1.107.104_x86_64.deb",
+                    "sha256": "4d921259207f8eb12e454771de21591427233a8a06cdd1352a33673d658d0eef",
                 },
             },
         },

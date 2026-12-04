@@ -46,7 +46,7 @@ split_per_abi = true
 legacy_packaging = true
 target_arch = ["arm64-v8a", "x86_64"]
 dependencies = [
-    "flet-proot==5.1.107.102",
+    "flet-proot==5.1.107.104",
     # PulseAudio payload (Termux repackage) — jniLibs only, never imported on
     # desktop; the runtime guards the manifest imports. The X server ships in
     # the flet-x11 extension's AAR, not as a payload wheel.
