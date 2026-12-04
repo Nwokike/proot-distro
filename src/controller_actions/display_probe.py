@@ -47,23 +47,6 @@ class DisplayProbeMixin:
         # so the distro card's labels never flipped.
         state.display_support = {**(state.display_support or {}), container: caps}
 
-    async def _guest_has_ssh(self, container: str) -> bool:
-        """True when the container has an ssh client (the tunnel's only user).
-        Single-app displays install nothing, so the switch must not promise a
-        URL that can never appear."""
-        from services import session_service
-
-        try:
-            result = await asyncio.to_thread(
-                session_service.command_capture,
-                container,
-                ["/bin/sh", "-lc", "command -v ssh"],
-                timeout=15.0,
-            )
-            return bool(result.get("ok"))
-        except Exception:
-            return False
-
     async def _ensure_mic_permission(self) -> bool:
         """Obtain the RECORD_AUDIO runtime grant through Flet's official
         AudioRecorder service (`has_permission()` requests it when needed)

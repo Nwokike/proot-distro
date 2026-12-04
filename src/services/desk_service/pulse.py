@@ -8,13 +8,13 @@ from typing import ClassVar
 
 from core import storage_paths
 
-from .xvnc_paths import (
+from .x11_paths import (
     PULSE_TCP_PORT,
     _payload_env,
+    ensure_pa_libs,
     module_path,
     pulseaudio_binary,
 )
-from .xvnc_payload import ensure_pa_libs
 
 logger = logging.getLogger(__name__)
 

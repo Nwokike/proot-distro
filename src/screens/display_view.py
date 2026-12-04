@@ -25,7 +25,7 @@ from screens.display_rows import failed_rows, session_rows
 from screens.display_sheets.sheet_parts import sandbox_default, with_sandbox
 from state.controller_ctx import ControllerMethodsCtx
 
-GESTURE_HINT = "In the viewer: one finger drags the mouse, two fingers scroll, pinch zooms."
+GESTURE_HINT = "The desktop opens in a native X11 window; its own toolbar has keyboard, touch mode and settings."
 
 
 def _section(title: str, action, rows: list[ft.Control]) -> ft.Control:
@@ -127,7 +127,7 @@ def DisplayView() -> ft.Control:
     if not containers and not running and not starting_key:
         return containers_required_empty_state(page, ad_slot="display-empty")
 
-    # How the viewer behaves on a phone is not guessable: say it up front
+    # How the native window behaves is not guessable: say it up front
     # (owner 2026-11-17, "I didn't notice the hints of two fingers to swipe").
     sections.append(ft.Text(GESTURE_HINT, size=tokens.FONT_XXS, color=theme.text_dim()))
 

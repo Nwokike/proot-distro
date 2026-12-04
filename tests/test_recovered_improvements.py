@@ -257,26 +257,3 @@ def test_restore_asks_for_confirmation_first():
     src = module_text("screens/container_actions.py", "screens/container_dialogs")
     assert "_confirm_restore" in src
     assert "Everything currently in the container is lost." in src
-
-
-@pytest.mark.asyncio
-async def test_battery_saver_lowers_only_factory_display_defaults(monkeypatch):
-    from core.state import DEFAULT_DISPLAY_SETTINGS
-
-    class Battery:
-        @staticmethod
-        async def is_in_battery_save_mode():
-            return True
-
-    page = type("P", (), {"battery": Battery()})()
-    controller = object.__new__(AppController)
-    controller.page = page
-    state.display_settings = dict(DEFAULT_DISPLAY_SETTINGS)
-    await controller._apply_battery_defaults()
-    assert state.display_settings["fps"] == 15
-    assert state.display_settings["quality"] == 60
-
-    state.display_settings = {**DEFAULT_DISPLAY_SETTINGS, "fps": 45}
-    await controller._apply_battery_defaults()
-    assert state.display_settings["fps"] == 45  # a user choice is never overridden
-    state.display_settings = dict(DEFAULT_DISPLAY_SETTINGS)

@@ -71,16 +71,6 @@ def test_pacman_sandbox_is_disabled_for_the_guest(tmp_path):
     assert conf.read_text(encoding="utf-8").count("DisableSandbox") == 1
 
 
-def test_share_opens_without_a_tunnel():
-    """A Local/LAN URL plus the code must be copyable even when the public
-    tunnel is off (device 2026-11-17); the Share sheet needs a public URL."""
-    src = (ROOT / "src" / "controller_actions" / "display_session.py").read_text(encoding="utf-8")
-    share_fn = src.split("async def share_display")[1].split("async def ")[0]
-    assert "no public URL yet. Turn on the tunnel" not in share_fn
-    assert "Turn on the public tunnel to get a shareable link." in share_fn
-    assert "Local" in share_fn and "LAN" in share_fn and "share_uri" in share_fn
-
-
 def test_sandbox_flag_is_per_preset_with_sensible_defaults():
     """Detected Chromium/Electron apps start checked, GTK apps and user-made
     presets start unchecked, and the flag is never injected silently (owner
@@ -171,7 +161,8 @@ def test_guest_exit_zero_ends_the_display_cleanly():
     src = (ROOT / "src" / "services" / "desk_service" / "spawn_mixin.py").read_text(
         encoding="utf-8"
     )
-    assert 'kind == "guest" and process.returncode == 0' in src
+    assert 'if kind == "x11":' in src
+    assert "if process.returncode == 0:" in src
 
 
 def test_reporting_a_problem_copies_the_log_then_opens_github():
@@ -187,26 +178,21 @@ def test_reporting_a_problem_copies_the_log_then_opens_github():
     assert "Report a problem on GitHub" in help_src
 
 
-def test_xvnc_tmp_dir_exists_under_both_android_spellings():
-    """The payload's baked prefix uses /data/data/<pkg> while Flet reports
-    /data/user/0/<pkg>; Waydroid exposed only one, so both are created."""
-    src = (ROOT / "src" / "services" / "desk_service" / "xvnc_paths.py").read_text(encoding="utf-8")
-    assert 'Path("/data/data")' in src
-    assert "PACKAGE_NAME" in src
-
-
-def test_version_is_1_2_1_build_5():
+def test_version_is_1_3_0_build_6():
     import tomllib
 
     from core.constants import APP_BUILD_NUMBER, APP_VERSION
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert APP_VERSION == "1.2.1"
-    assert APP_BUILD_NUMBER == 5
-    assert project["project"]["version"] == "1.2.1"
-    assert int(project["tool"]["flet"]["build_number"]) == 5
+    assert APP_VERSION == "1.3.0"
+    assert APP_BUILD_NUMBER == 6
+    assert project["project"]["version"] == "1.3.0"
+    assert int(project["tool"]["flet"]["build_number"]) == 6
     workflow = (ROOT / ".github" / "workflows" / "app.yml").read_text(encoding="utf-8")
-    assert "'1.2.1'" in workflow and "'5'" in workflow
+    # The workflow_dispatch defaults AND the env fallbacks must both carry the
+    # release identity (the tag-build check reads the env fallbacks).
+    assert 'default: "1.3.0"' in workflow and "|| '1.3.0'" in workflow
+    assert 'default: "6"' in workflow and "|| '6'" in workflow
 
 
 def test_play_features_are_declared_not_required():
@@ -270,12 +256,18 @@ def test_run_task_handlers_are_always_coroutine_functions():
 
 
 def test_display_lifecycle_races_are_guarded():
+    """Cancel-during-start is the real race: Stop must flip the cancel event,
+    join the spawn thread, and a cancelled start must not surface as ERROR."""
     mgr = (ROOT / "src" / "services" / "desk_service" / "manager.py").read_text(encoding="utf-8")
+    assert "session._cancel.set()" in mgr
+    assert "_join_spawn_and_stop" in mgr
+    assert "if session._cancel.is_set():" in mgr  # start except honours cancel
     assert "is not DeskStatus.STARTING" in mgr  # stop finished during spawn
     assert "_pulse_lock" in mgr
     spawn = (ROOT / "src" / "services" / "desk_service" / "spawn_mixin.py").read_text(
         encoding="utf-8"
     )
+    assert "spawn_guarded" in spawn  # the thread Stop can join
     assert "in (DeskStatus.STARTING, DeskStatus.RUNNING)" in spawn
 
 
@@ -299,20 +291,23 @@ def test_display_log_report_copies_before_opening_issues():
     assert "GITHUB_ISSUES_URL" in report
 
 
-KEYBOARD_SENTENCE = (
-    "The keyboard opens through the noVNC panel; fullscreen hides the status and navigation bars"
-)
+NATIVE_DISPLAY_SENTENCE = "Native X11 display"
 
 
-def test_release_notes_do_not_promise_the_removed_keyboard_overlay():
+def test_release_notes_are_per_version_and_historically_honest():
+    """The shipped 1.2.1 entry is immutable history (it DID ship noVNC); the
+    native display belongs to 1.3.0, and the feed mirrors 1.3.0 verbatim."""
     import json
 
     from core.changelog import CHANGELOG
 
-    assert "keyboard overlays" not in CHANGELOG["1.2.1"]
-    assert KEYBOARD_SENTENCE in CHANGELOG["1.2.1"]
+    assert "noVNC panel" in CHANGELOG["1.2.1"]  # history stays true
+    assert NATIVE_DISPLAY_SENTENCE not in CHANGELOG["1.2.1"]
+    assert NATIVE_DISPLAY_SENTENCE in CHANGELOG["1.3.0"]
+    assert "no browser viewer" in CHANGELOG["1.3.0"]
     feed = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))
-    assert "keyboard overlays" not in feed["release_notes"]
+    assert feed["version"] == "1.3.0" and feed["build_number"] == 6
+    assert feed["release_notes"] == CHANGELOG["1.3.0"]
 
 
 def test_preset_rows_reserve_three_lines():
@@ -342,12 +337,3 @@ def test_bundled_fonts_are_bound_into_the_guest(monkeypatch, tmp_path):
     _env, argv = _harden_session({}, ["proot", f"--rootfs={rootfs}", "/bin/sh"], "demo")
     assert any(a.endswith(":/root/.fonts") for a in argv)
     assert (rootfs / "root" / ".fonts").is_dir()
-
-
-def test_xvnc_wheel_ships_only_the_needed_dejavu_faces():
-    src = (ROOT / "scripts" / "build_flet_xvnc_wheel.py").read_text(encoding="utf-8")
-    assert src.count("ttf-dejavu_2.37-8_all.deb") == 2
-    assert "data/fonts/ttf/" in src
-    assert "_TTF_ALLOWED" in src  # the 3-face allowlist keeps the APK small
-    for face in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSansMono.ttf"):
-        assert face in src

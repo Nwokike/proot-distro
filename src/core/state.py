@@ -5,36 +5,10 @@ from __future__ import annotations
 import flet as ft
 
 # The ONE source of display-start defaults (used by state.__init__ and by
-# DisplayActions._display_settings — never duplicated). Every key has a real
-# consumer, in one of three layers: Xvnc argv (fps → -FrameRate, depth →
-# -depth, shared_policy → -AlwaysShared/-NeverShared, clipboard →
-# -AcceptCutText/-SendCutText, disconnect_timeout → -MaxDisconnectionTime),
-# PulseAudio module lines (mic/audio_*), or the viewer/host layer
-# (quality/compression/resize → noVNC settings, orientation → the orientation
-# lock, lan/tunnel → the bind host and the guest ssh forward).
+# DisplayActions._display_settings — never duplicated). The native X11 display
+# owns its own rendering/input preferences (Termux:X11's Preferences screen);
+# these are only the app-side audio, microphone and guest-notification choices.
 DEFAULT_DISPLAY_SETTINGS: dict = {
-    "fps": 30,  # Xvnc -FrameRate (updates per second sent to the viewer)
-    "quality": 70,
-    "compression": 2,
-    "geometry": "auto",
-    "orientation": "landscape",
-    "lan": False,
-    "tunnel": False,
-    "depth": "24",
-    "shared_policy": "always",  # always | never ("auto" == always for our viewer)
-    "resize": "scale",  # scale | remote | off — scale fits the whole desktop (letterbox)
-    "clipboard": True,
-    # Raw RFB port gates — OFF by default (the stream server's access code is
-    # the viewer gate); the user opts in.
-    "restrict_local": False,  # Xvnc -localhost=1 (loopback-only RFB)
-    # Remaining real Xvnc 1.16.2 parameters.
-    "compare_fb": 2,  # 2 framebuffer compare, 1 region, 0 always send
-    "dpi": 0,  # 0 = Xvnc default (96)
-    "idle_timeout": 0,  # drop an idle viewer after N s (session stays up)
-    "max_connection_time": 0,  # hard cap per viewer connection (s)
-    "view_only": False,  # refuse remote input (screenshot-only viewer)
-    "max_cut_text": 0,  # clipboard cap in bytes (0 = Xvnc default)
-    "disconnect_clients": False,  # a new viewer kicks the others
     # PulseAudio module/daemon options.
     "audio_rate": 0,  # AAudio sink rate (0 = device default)
     "audio_no_close_hack": False,
@@ -42,18 +16,13 @@ DEFAULT_DISPLAY_SETTINGS: dict = {
     "mic_format": "",  # e.g. s16le
     "mic_channels": 0,
     "resample_method": "",  # e.g. speex-float-1 / soxr-hq
-    # noVNC client settings.
-    "viewer_bell": True,
-    "show_dot": False,
-    "viewer_logging": "warn",
-    "disconnect_timeout": 0,  # seconds after the last viewer exits; 0 = keep running
-    # Microphone OFF at start (owner ruling 2026-11-17): the viewer toolbar's mic
-    # button is the only source of truth, and it requests the Android grant the
-    # moment the user turns it on. A display opened with the mic never prompts.
-    "mic": False,
-    "forward_guest_notifications": True,  # guest D-Bus notifications → Android
     "audio_latency_ms": 0,  # 0 = AAudio's own buffer-derived latency
     "audio_pm": 2,  # AAudio performance-mode offset (2 = LOW_LATENCY)
+    # Microphone OFF at start (owner ruling 2026-11-17): the display toolbar /
+    # notification action is the only source of truth, and it requests the
+    # Android grant the moment the user turns it on.
+    "mic": False,
+    "forward_guest_notifications": True,  # guest D-Bus notifications -> Android
 }
 
 
@@ -185,13 +154,10 @@ class AppState:
     display_status: str = "idle"  # idle | starting | running | stopping | error
     display_status_text: str = ""
     display_error: str = ""
-    display_url: str = ""
-    display_fullscreen: bool = False
     display_support: dict | None = None  # per-container caps cache: name -> guest_capabilities
-    # Launcher-set options for the NEXT start — the display wrap surface:
-    # quality/compression (noVNC knobs; fps kept for the persisted surface),
-    # geometry (Xvnc screen, "auto" = device aspect), orientation (fullscreen
-    # lock), lan (host 0.0.0.0), tunnel (our guest ssh reverse forward).
+    # App-side options for the NEXT display start: PulseAudio shape, mic and
+    # guest notifications. Rendering/input preferences live in the native X11
+    # window's own settings (Termux:X11 Preferences).
     display_settings: dict | None = None
 
     def __init__(self):

@@ -7,10 +7,9 @@ one script under `scripts/` and declared under
 | Wheel | Version pin | Builder | Doc |
 |---|---|---|---|
 | `flet-proot` | `5.1.107.102` | `build_flet_proot_wheel.py` | [proot.md](proot.md) |
-| `flet-xvnc` | `1.16.2` | `build_flet_xvnc_wheel.py` | [xvnc.md](xvnc.md) |
 | `flet-pulseaudio` | `17.0` | `build_flet_pulseaudio_wheel.py` | [pulseaudio.md](pulseaudio.md) |
-| `flet-qemu` | `11.1.3` | `build_flet_qemu_wheel.py` | [qemu.md](qemu.md) |
-| (vendored) noVNC | `1.7.0` | `fetch_novnc.py` | [novnc.md](novnc.md) |
+| `flet-qemu` | `11.1.4` | `build_flet_qemu_wheel.py` | [qemu.md](qemu.md) |
+| (extension) flet-x11 | `0.1.0` | its own repository (github.com/Nwokike/flet-x11) | — |
 
 ## Contract
 
@@ -19,14 +18,16 @@ one script under `scripts/` and declared under
 - **Payloads ship as `opt/lib/<abi>/lib*.so`.** Android only allows `execve`
   from the APK native-library dir (W^X); AGP only packages `lib*.so`, so
   versioned sonames are rewritten in place at build time (same or shorter,
-  NUL-padded).
+  NUL-padded). The X server instead ships in the `flet-x11` extension AAR
+  (its own repository pins Termux:X11 and extracts `libXlorie.so`).
 - **16 KiB PT_LOAD alignment** is checked at build time and again on the built
   APK (`scripts/check_elf_alignment.py`).
 - **sha256-pinned sources.** Every `.deb` comes from the Termux pool with a pin;
   a failed download aborts the wheel build.
 - **jniLibs-only.** These wheels are never imported on desktop; the runtime
-  guards the imports (`flet_xvnc`, `flet_pulseaudio`, `flet_proot`). QEMU is
-  found by name on `PATH` through symlinks.
+  guards the imports (`flet_pulseaudio`, `flet_proot`). QEMU is found by name
+  on `PATH` through symlinks; its wheel also carries the shared-library closure
+  (libc++_shared, gnutls, pixman…) the old Xvnc wheel used to provide.
 - **License/provenance** is generated into `THIRD-PARTY-SOURCES.md`
   (`scripts/generate_third_party_sources.py`) — do not hand-edit that table.
 

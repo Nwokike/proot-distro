@@ -29,10 +29,11 @@ class SessionOpenMixin:
             opening.discard(container)
 
     def _display_env_for(self, container: str) -> dict[str, str]:
-        """A running display's guest environment for a NEW shell — DISPLAY,
-        XAUTHORITY and PULSE_SERVER — so GUI apps launched from any shell reach
-        the display (device 2026-11-14: `firefox` → "no DISPLAY"). Empty when
-        no display runs (plain shell), and never fatal on lookup errors."""
+        """A running display's guest environment for a NEW shell — DISPLAY and
+        PULSE_SERVER (the X server listens on a Unix socket; there is no
+        xauth file) — so GUI apps launched from any shell reach the display
+        (device 2026-11-14: `firefox` → "no DISPLAY"). Empty when no display
+        runs (plain shell), and never fatal on lookup errors."""
         manager = getattr(self, "desk_manager", None)
         if manager is None:
             return {}
@@ -45,7 +46,7 @@ class SessionOpenMixin:
     def _shell_env_for(self, container: str) -> dict[str, str]:
         """Environment for a NEW shell: the user's guest defaults (Settings ->
         Environment) plus a running display's env. The display's DISPLAY/
-        XAUTHORITY/PULSE_SERVER must win over a stale user default."""
+        PULSE_SERVER must win over a stale user default."""
         user = {
             str(k): str(v)
             for k, v in (getattr(state, "env_defaults", None) or {}).items()

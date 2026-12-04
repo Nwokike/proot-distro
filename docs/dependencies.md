@@ -11,15 +11,13 @@ and fail the build (or worse, the device). Move all of them in one commit.
 | `flet` | exact | UI framework |
 | `flet-ads` | exact, same as flet | banner/interstitial/consent |
 | `flet-notifications` | exact, same as flet | foreground service + notifications |
-| `flet-webview` | exact, same as flet | (kept for platforms without the noVNC viewer) |
+| `flet-x11` | exact (`0.1.0`) | Termux:X11/Xlorie native display (prebuilt AAR + Activity; GPL-3.0). Until PyPI publishing is configured, uv resolves it from the extension's release wheel URL (`[tool.uv.sources]`); CI downloads the same wheel for `flet build`'s pip step. |
 | `flet-audio-recorder` | exact, same as flet | RECORD_AUDIO grant |
 | `flet-terminal` | its own version (`0.4.2`) | terminal widget; depends on bare flet |
-| `proot-distro` | `>=5.10.3` | container engine (pure Python orchestrator) |
-| `aiohttp` | `>=3.14` | display stream server (has Android wheels) |
+| `proot-distro` | `>=5.11.0` | container engine (pure Python orchestrator) |
 | `httpx` | `>=0.28.1` | release-feed check |
 
 Everything else (anyio, httpcore, h11, certifi, idna, msgpack, repath, six,
-yarl, multidict, frozenlist, propcache, attrs, aiosignal, aiohappyeyeballs,
 oauthlib, tzdata, …) is a transitive of the above. The full resolved graph is
 `uv.lock`; the license/provenance table is generated into
 `THIRD-PARTY-SOURCES.md`.
@@ -43,7 +41,8 @@ oauthlib, tzdata, …) is a transitive of the above. The full resolved graph is
 ## Rules learned the hard way
 
 - Never add a Python package that has native code without checking for an
-  Android wheel on `pypi.flet.dev`/PyPI.
+  Android wheel on `pypi.flet.dev`/PyPI. `flet-x11` is GPL-3.0 and vendors
+  Termux:X11; its own repository carries the corresponding source and pins.
 - `flet-desktop`, `flet-cli`, `pytest`, `ruff` are dev-only; a guard test
   forbids importing them from `src/`.
 - `jnius` is provided by the Flet/Chaquopy runtime and is **not** a uv

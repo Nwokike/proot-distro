@@ -14,7 +14,7 @@ from screens.formatting import format_size
 
 def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> ft.Control:
     cname = row.get("name", "?")
-    # The display runs IN THE APP (Xvnc + PulseAudio payloads) — single-app
+    # The display runs IN THE APP (Xlorie + PulseAudio payloads) — single-app
     # displays need nothing in the guest, so the card always opens one; the
     # launcher sheet leads with the GUI-application path and only a desktop
     # session touches the probed desktop facts.

@@ -3,6 +3,8 @@
 `launcher_sheet.py` owns the sheet's state and repaint; these are pure
 builders: a display setting pill, the shared display options, the shared
 "Run as / advanced" block, the preset row and form, and the sandbox helper.
+The native X11 window owns rendering/input preferences, so the sheet only needs
+the display number and the login options.
 """
 
 from __future__ import annotations
@@ -11,19 +13,6 @@ import flet as ft
 
 from components.ui import house_field, pill_dropdown
 from core import theme, tokens
-from core.state import state
-from screens.display_sheets.common import _set_setting
-
-
-def with_sandbox(cmd: str, enabled: bool) -> str:
-    """The command to run, with --no-sandbox appended when the row asks for it.
-
-    Nothing is injected silently, and unchecking it (for an app that rejects
-    the flag) removes it again."""
-    if enabled and "--no-sandbox" not in cmd:
-        return f"{cmd} --no-sandbox"
-    return cmd
-
 
 # Chromium and Electron families are the ones that refuse to run as root
 # without --no-sandbox. GTK apps (Firefox, Nautilus, LibreOffice) reject an
@@ -44,6 +33,16 @@ _SANDBOX_FAMILIES = (
 )
 
 
+def with_sandbox(cmd: str, enabled: bool) -> str:
+    """The command to run, with --no-sandbox appended when the row asks for it.
+
+    Nothing is injected silently, and unchecking it (for an app that rejects
+    the flag) removes it again."""
+    if enabled and "--no-sandbox" not in cmd:
+        return f"{cmd} --no-sandbox"
+    return cmd
+
+
 def _real_binary(cmd: str) -> str:
     """The executable a command actually launches (skip `env VAR=…`)."""
     tokens = (cmd or "").strip().split()
@@ -58,30 +57,9 @@ def sandbox_default(cmd: str) -> bool:
     return any(base.startswith(family) for family in _SANDBOX_FAMILIES)
 
 
-def settings_pill(
-    key: str, label: str, icon: ft.IconData, choices: tuple[tuple[str, str], ...]
-) -> ft.Control:
-    """A display setting as a house pill; a saved custom value stays selectable."""
-    current = str((state.display_settings or {}).get(key, choices[0][0]))
-    values = [value for value, _text in choices]
-    if current not in values:
-        values.append(current)
-    return pill_dropdown(
-        label,
-        icon,
-        values,
-        current,
-        lambda value, k=key: _set_setting(k, value),
-        tooltip=label,
-        labels=dict(choices),
-    )
-
-
 def add_display_options(display_no: dict) -> list[ft.Control]:
-    """The display/viewer options (the ONE place the display number lives)."""
+    """The display number (the ONE place it lives) + the native window note."""
     from services.desk_service import manager as desk_manager
-
-    from .common import _switch_row
 
     numbers = range(desk_manager.MAX_DISPLAY_NUMBER + 1)
     return [
@@ -97,71 +75,13 @@ def add_display_options(display_no: dict) -> list[ft.Control]:
                     tooltip="Display number (:N), the key of this session",
                     labels={str(n): f":{n}" for n in numbers},
                 ),
-                settings_pill(
-                    "quality",
-                    "Quality",
-                    ft.Icons.HIGH_QUALITY_ROUNDED,
-                    (("50", "50"), ("70", "70"), ("85", "85"), ("95", "95")),
-                ),
-                settings_pill(
-                    "compression",
-                    "Compression",
-                    ft.Icons.COMPRESS_ROUNDED,
-                    (("2", "Fast"), ("6", "Balanced"), ("9", "Smallest")),
-                ),
             ],
             spacing=tokens.SPACE_SM,
-            wrap=True,
-        ),
-        ft.Row(
-            controls=[
-                settings_pill(
-                    "geometry",
-                    "Resolution",
-                    ft.Icons.ASPECT_RATIO_ROUNDED,
-                    (
-                        ("auto", "Match this phone"),
-                        ("1280x720", "1280 x 720"),
-                        ("1600x900", "1600 x 900"),
-                        ("1920x1080", "1920 x 1080"),
-                    ),
-                ),
-                settings_pill(
-                    "resize",
-                    "Fit",
-                    ft.Icons.FIT_SCREEN_ROUNDED,
-                    (
-                        ("scale", "Fit the whole desktop"),
-                        ("remote", "Remote resize"),
-                        ("off", "Actual size"),
-                    ),
-                ),
-                settings_pill(
-                    "orientation",
-                    "Full screen",
-                    ft.Icons.SCREEN_LOCK_LANDSCAPE_ROUNDED,
-                    (
-                        ("landscape", "Landscape"),
-                        ("portrait", "Portrait"),
-                        ("auto", "System"),
-                    ),
-                ),
-            ],
-            spacing=tokens.SPACE_SM,
-            wrap=True,
-        ),
-        ft.Row(
-            controls=[
-                _switch_row("LAN: open to Wi-Fi devices", "lan", False),
-                _switch_row("Public tunnel: localhost.run", "tunnel", False),
-            ],
-            spacing=tokens.SPACE_MD,
             wrap=True,
         ),
         ft.Text(
-            "LAN binds the server to the phone's Wi-Fi address; the tunnel "
-            "publishes a public *.lhr.life URL. Both are protected by the "
-            "access code. Share it only with your own devices.",
+            "Rendering, touch mode, extra keys, clipboard and PiP are in the "
+            "native window's X11 settings.",
             size=tokens.FONT_XXS,
             color=theme.text_dim(),
         ),

@@ -2,7 +2,7 @@
 
 A searchable sheet grouped by task, replacing the repeated "How it works"
 explainers: Getting started (the single canonical walkthrough), the terminal's
-real keys/gestures, the display viewer's real gestures (upstream noVNC's own
+real keys/gestures, the display window's real gestures (Termux:X11's own
 mappings), resources (repo/releases/store/privacy/terms/licenses/changelog),
 diagnostics (version, probe, live logs, copy-diagnostics) and About.
 
@@ -207,7 +207,7 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
             ],
         ),
         (
-            "Display viewer",
+            "Display window",
             [
                 (
                     "tap click long press right click two finger scroll pinch",
@@ -233,9 +233,9 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
                     "toolbar keyboard clipboard extra keys reconnect settings",
                     _row(
                         ft.Icons.TUNE_ROUNDED,
-                        "The viewer's own toolbar",
-                        "Keyboard (soft-keyboard typing), clipboard panel, extra keys, "
-                        "clip/scale/remote-resize settings, and auto-reconnect on drops.",
+                        "The native window's toolbar",
+                        "Keyboard (soft-keyboard typing), extra keys, fullscreen/PiP and "
+                        "X11 settings (resolution, scaling, touch mode, clipboard).",
                     ),
                 ),
             ],

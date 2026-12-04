@@ -95,10 +95,8 @@ class ControllerMethods:
     start_x_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     retry_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     resume_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
-    leave_display: Callable[[], Awaitable[None]] = field(default=_noop_async)
     show_display_logs: Callable[[str], Awaitable[None]] = field(default=_noop_async)
-    set_display_fullscreen: Callable[[bool], Awaitable[None]] = field(default=_noop_async)
-    share_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
+    open_x11_settings: Callable[[str | None], Awaitable[None]] = field(default=_noop_async)
 
     # Build / push (Dockerfile → OCI image → registry)
     run_build: Callable[[dict], Awaitable[None]] = field(default=_noop_async)

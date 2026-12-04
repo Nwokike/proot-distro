@@ -1,4 +1,4 @@
-"""Session spawn, log tailing, readiness and the tunnel poll."""
+"""Session spawn, log tailing, readiness and the Activity watcher."""
 
 from __future__ import annotations
 
@@ -7,98 +7,121 @@ import logging
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 from core import storage_paths
 from services import session_service
 
-from . import xvnc_runtime
+from . import x11_runtime
 from .models import (
+    MAX_LOG_BYTES,
+    X11_READY_TIMEOUT,
     DeskSession,
     DeskStatus,
-    _read_tunnel_url,
-    _write_guest_script,
-    xauth_cookie,
+    write_guest_script,
 )
 from .script import build_guest_script
 
 logger = logging.getLogger(__name__)
 
-MAX_LOG_LINES = 300
-MAX_LOG_BYTES = 2 * 1024 * 1024
-XVNC_READY_TIMEOUT = 60.0  # Xvnc itself is quick; the DE loads in parallel
-TUNNEL_RETRIES = 60  # polled on a daemon thread AFTER ready — never blocks start()
-MAX_DISPLAY_NUMBER = 99
-XVNC_RFB_BASE = xvnc_runtime.RFB_PORT_BASE  # Xvnc: RFB on 5900+N, X on 6000+N
-# noVNC knobs (0-9) — the session surface maps the launcher's quality preset
-# onto qualityLevel and exposes compression directly.
-_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no ambiguous glyphs
-
 
 class SpawnMixin:
+    def spawn_guarded(self, session: DeskSession) -> None:
+        """Record the worker thread on the session (Stop joins it), then spawn."""
+        session._spawn_thread = threading.current_thread()
+        try:
+            self._spawn(session)
+        finally:
+            session._spawn_thread = None
+
+    def _cancel_spawn(self, session: DeskSession, log_file) -> None:
+        """A cancelled start: tear down what already started, leave no error.
+
+        Stop() has already flipped the status to STOPPING; this only reaps the
+        half-started tree so nothing leaks past the join."""
+        self._kill_session(session)
+        with session._log_lock:
+            session._log_file = None
+        try:
+            log_file.close()
+        except OSError:
+            pass
+
     def _spawn(self, session: DeskSession) -> None:
-        # The cookie file must exist before anything connects to the display:
-        # Xvnc reads it via -auth, the guest session exports it as XAUTHORITY.
-        cookie_path = xvnc_runtime.write_xauth_file(
-            xauth_cookie(),
-            session.display,
-            xvnc_runtime.guest_cookie_path(session.container, session.display),
-        )
-        xkb_dir = xvnc_runtime.ensure_xkb_dir()
-        session.status = DeskStatus.STARTING
-        session.error = ""
-        logger.info(
-            "display: starting %s (%s on :%d), server will bind %s:%d",
-            session.key,
-            session.mode,
-            session.display,
-            session.host,
-            session.port,
-        )
-        # Durable by design: upstream `clear-cache` empties the CACHE root,
-        # which would destroy the only crash evidence if these lived there
-        # (device audit 2026-11-13). The data root survives clear-cache.
+        """Start the X server, wait for its socket, then the guest + Activity.
+
+        Runs on a worker thread (``asyncio.to_thread``). Every failure raises;
+        the manager marks the session ERROR and tears the half-started tree
+        down. The X server is app-side; the guest only runs the command.
+        """
+        tmpdir = Path(session.tmpdir)
+        tmpdir.mkdir(parents=True, exist_ok=True)
+        xkb = x11_runtime.ensure_xkb_dir()
+        if xkb is None:
+            raise RuntimeError("the xkb data is missing from the flet-x11 wheel")
+        fonts = x11_runtime.ensure_font_dir()
+        x11_runtime.ensure_ttf_dir()
+
+        # Remove a stale socket/lock from a crashed run. The manager only calls
+        # this for a display it just allocated, never for a live session.
+        x11_runtime.clean_x11_files(tmpdir, session.display)
+
         log_path = storage_paths.data_root() / "display-logs" / f"{session.key}.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         log_file = open(log_path, "wb", buffering=0)  # noqa: SIM115 - closed in _stop_sync / on failure
         session._log_file = log_file
+
         try:
-            # Xvnc FIRST — the guest session connects to its X port the moment
-            # it starts. Own process group, own log reader.
-            # Core X fonts: the bundled set first (bare containers have none),
-            # then whatever font dirs the container itself provides.
-            staged_fonts = xvnc_runtime.ensure_font_dir()
-            # Scalable fonts for Xft/fontconfig apps (Firefox, Electron, GTK).
-            xvnc_runtime.ensure_ttf_dir()
-            font_paths = (
-                [str(staged_fonts)] if staged_fonts is not None else []
-            ) + xvnc_runtime.guest_font_dirs(session.container)
-            xvnc_argv, xvnc_env = xvnc_runtime.xvnc_command(
-                session.display,
-                session.geometry,
-                cookie_path,
-                xkb_dir,
-                depth=session.depth,
-                frame_rate=session.frame_rate,
-                shared_policy=session.shared_policy,
-                clipboard=session.clipboard,
-                disconnect_timeout=session.disconnect_timeout,
-                desktop_name=session.desktop_name or session.key,
-                font_paths=font_paths,
-                localhost_only=session.localhost_only,
-                compare_fb=session.compare_fb,
-                dpi=session.dpi,
-                idle_timeout=session.idle_timeout,
-                max_connection_time=session.max_connection_time,
-                view_only=session.view_only,
-                max_cut_text=session.max_cut_text,
-                disconnect_clients=session.disconnect_clients,
+            extra: list[str] = []
+            if fonts is not None:
+                extra.extend(["-fp", str(fonts)])
+            env = x11_runtime.server_env(
+                apk=x11_runtime.apk_path(),
+                native_dir=x11_runtime.native_library_dir(),
+                host=x11_runtime.host_package(),
+                tmpdir=tmpdir,
+                xkb_root=xkb,
             )
-            session._xvnc_process = xvnc_runtime.spawn(xvnc_argv, xvnc_env)
-            threading.Thread(
-                target=self._read_logs,
-                args=(session, session._xvnc_process, "xvnc"),
-                daemon=True,
-            ).start()
+            argv = x11_runtime.server_argv(
+                session.display, session.tag, host=x11_runtime.host_package(), extra_args=extra
+            )
+            logger.info(
+                "display: starting %s (%s on :%d, tag %s), socket %s",
+                session.key,
+                session.mode,
+                session.display,
+                session.tag,
+                x11_runtime.socket_path(tmpdir, session.display),
+            )
+            session._server_process = x11_runtime.start_server(argv, env)
+            session._server_reader = threading.Thread(
+                target=self._read_logs, args=(session, session._server_process, "x11"), daemon=True
+            )
+            session._server_reader.start()
+            # Cancel-aware readiness poll: Stop() flips the cancel event and
+            # joins this thread, so a cancelled start must never continue into
+            # the guest/Activity stages (device lesson: the old Xvnc wait had
+            # no cancellation point and Cancel orphaned the X server).
+            deadline = time.monotonic() + X11_READY_TIMEOUT
+            socket = x11_runtime.socket_path(tmpdir, session.display)
+            while True:
+                if session._cancel.is_set():
+                    self._cancel_spawn(session, log_file)
+                    return
+                if socket.exists():
+                    break
+                if session._server_process.poll() is not None:
+                    raise RuntimeError(
+                        f"the X server exited (code {session._server_process.returncode}) "
+                        f"before creating {socket}"
+                    )
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f"timed out waiting for the X socket {socket}")
+                time.sleep(0.25)
+
+            if session._cancel.is_set():
+                self._cancel_spawn(session, log_file)
+                return
             self._ensure_pulseaudio(
                 mic=session.mic,
                 latency_ms=session.audio_latency_ms,
@@ -110,31 +133,30 @@ class SpawnMixin:
                 mic_channels=session.mic_channels,
                 resample_method=session.resample_method,
             )
-            # A file guests/scripts can `source` — the same values every new
-            # shell inherits (display_env is the ONE source of truth).
             self._write_display_env_file(session)
 
+            if session._cancel.is_set():
+                self._cancel_spawn(session, log_file)
+                return
+
             if session.mode == "display":
-                # Bare X display (started from a terminal): no session to run —
-                # the caller's existing shell gets DISPLAY injected directly.
+                # Bare X display (started from a terminal): no guest command and
+                # no Activity; the shell gets DISPLAY injected and the Display
+                # tab can open the native window later.
                 session.pid = None
                 return
 
             script = build_guest_script(
                 display=session.display,
-                port=session.port,
-                geometry=session.geometry,
-                xauth_cookie=xauth_cookie(),
-                tunnel=session.tunnel,
                 pulse=self.pulse_server_alive(),
                 notifications=session.guest_notifications,
                 app_command=session.app_command or None,
             )
-            guest_script = _write_guest_script(session.container, script, session.display)
+            guest_script = write_guest_script(
+                session.container, script, session.display, shared_tmp=session.shared_tmp
+            )
             login_opts = getattr(session, "login_options", None)
             if login_opts:
-                # Advanced login options: user/work_dir/env/bind/shared_*/
-                # isolated/fix_low_ports — everything proot-distro supports.
                 env, argv = session_service.session_argv_with_options(
                     session.container, {"login_cmd": ["/bin/sh", guest_script], **login_opts}
                 )
@@ -156,9 +178,29 @@ class SpawnMixin:
                 target=self._read_logs, args=(session, session._process, "guest"), daemon=True
             )
             session._reader.start()
+
+            if session._cancel.is_set():
+                self._cancel_spawn(session, log_file)
+                return
+            # The native Activity connects to the server through the binder
+            # broadcast; starting it after the socket exists avoids the
+            # disconnected screen on a cold start. A marker left by a previous
+            # window on the same tag must not kill this one (numbers are
+            # reused), so consume it first.
+            x11_runtime.consume_closed_marker(session.tag)
+            x11_runtime.start_activity(session.tag)
+            threading.Thread(target=self._watch_activity, args=(session,), daemon=True).start()
+            if session.guest_notifications and session._process is not None:
+                threading.Thread(
+                    target=self._watch_guest_notifications, args=(session,), daemon=True
+                ).start()
         except Exception:
             # spawn failed — kill whatever side already started, don't leak
             self._kill_session(session)
+            try:
+                x11_runtime.stop_activity(session.tag)
+            except Exception:
+                pass
             session._log_file = None
             try:
                 log_file.close()
@@ -167,14 +209,15 @@ class SpawnMixin:
             raise
 
     def _write_display_env_file(self, session: DeskSession) -> None:
-        """Write `<rootfs>/tmp/x11/env` — the display's guest environment in
-        sourceable form (`source /tmp/x11/env`). Same values as the shell
-        overlay, from the same helper."""
-        from .display_env import guest_display_env
-
+        """Write ``<guest /tmp>/x11/env`` in sourceable form
+        (`source /tmp/x11/env`). Same values as the shell overlay."""
         try:
-            rootfs = storage_paths.containers_dir() / session.container / "rootfs"
-            target = rootfs / "tmp" / "x11" / "env"
+            from .display_env import guest_display_env
+
+            tmp = x11_runtime.guest_tmp_dir(session.container, shared_tmp=session.shared_tmp)
+            # Per-display file: several displays of one container must not
+            # overwrite each other's hand-off environment.
+            target = tmp / "x11" / f"env-{session.display}"
             target.parent.mkdir(parents=True, exist_ok=True)
             lines = [
                 f"export {key}={value}"
@@ -188,25 +231,19 @@ class SpawnMixin:
         except OSError as exc:
             logger.debug("display env file not written: %r", exc)
 
-    def _read_logs(self, session: DeskSession, process: subprocess.Popen, kind: str) -> None:
+    def _read_logs(self, session: DeskSession, process, kind: str) -> None:
         if process.stdout is None:
             return
         while True:
             # Two reader threads share one handle and either may rotate it, so
-            # re-read it each iteration instead of capturing a stale (closed)
-            # object at thread start.
+            # re-read it each iteration instead of capturing a stale object.
             log_file = session._log_file
             line = process.stdout.readline()
             if not line:
                 break  # EOF: the process closed its stdout (usually dead)
             text = line.decode("utf-8", "replace").rstrip()
-            session.log_tail.append(f"[{kind}] {text}" if kind != "guest" else text)
-            # Surface every line in the app's diagnostic terminal — this is the
-            # ONLY place Xvnc/session errors appear, and a black screen is
-            # unreadable without them.
+            session.log_tail.append(f"[{kind}] {text}" if kind == "x11" else text)
             logger.info("display[%s][%s] %s", session.key, kind, text)
-            # 10 Hz: every line used to bump the observable and re-render the
-            # whole desktop view; log_tail is read on render anyway.
             now = time.monotonic()
             if now - session._log_notify_at >= 0.1:
                 session._log_notify_at = now
@@ -221,11 +258,6 @@ class SpawnMixin:
                     if log_file.tell() < MAX_LOG_BYTES:
                         log_file.write(line)
                     else:
-                        # Rotate instead of rewinding in place: the old write
-                        # path truncated and lost the newest context exactly
-                        # when a crash was being explained.
-                        from pathlib import Path
-
                         current = Path(log_file.name)
                         log_file.close()
                         rotated = current.with_suffix(current.suffix + ".1")
@@ -238,98 +270,89 @@ class SpawnMixin:
                         session._log_file = log_file
                         log_file.write(line)
                 except OSError, ValueError:
-                    # ValueError: the other reader rotated and closed this
-                    # handle between our re-read and the write.
                     pass
-        cb = self.on_log_line  # trailing notify so the last lines are painted
+        cb = self.on_log_line
         if cb is not None:
             try:
                 cb()
             except Exception:
                 pass
-        # Crash watcher: EOF while STARTING or RUNNING means that side died —
-        # the guest command failed to launch (command not found is a STARTING
-        # case) or the session ended. Both end the session; shut the stream
-        # server down on the session loop.
+
+        # Crash/auto-close watcher: EOF while STARTING or RUNNING means that
+        # side ended. The X server dying is always an error; the guest exiting
+        # 0 means the app finished (a CLI file run in a display is not a crash).
         if (
             session.status in (DeskStatus.STARTING, DeskStatus.RUNNING)
             and process.poll() is not None
         ):
-            # A configured auto-close (MaxDisconnectionTime) makes Xvnc exit
-            # with code 0 once the last viewer has been gone for N seconds —
-            # that is the feature WORKING, not a crash: close the session
-            # cleanly instead of surfacing a false ERROR. The same holds for
-            # the guest command exiting 0: the app finished, the display ends
-            # (device 2026-11-17: running a CLI file in a display used to show
-            # a Failed row).
-            clean_auto_close = (
-                kind == "xvnc" and process.returncode == 0 and session.disconnect_timeout > 0
-            ) or (kind == "guest" and process.returncode == 0)
-            if clean_auto_close:
-                logger.info(
-                    "display: %s auto-closed after %ss without viewers",
-                    session.key,
-                    session.disconnect_timeout,
+            if kind == "x11":
+                self._fail(
+                    session, f"the X server exited (code {process.returncode})", session.log_tail
                 )
-                # Full teardown bookkeeping (kills the guest tree, closes the
-                # log handle, frees the session) — not just a status flip.
+                self._kill_session(session)
+                try:
+                    x11_runtime.stop_activity(session.tag)
+                except Exception:
+                    pass
+                return
+            if process.returncode == 0:
                 with self._lock:
                     session.status = DeskStatus.STOPPING
                 self._stop_sync(session)
+                self._maybe_stop_pulseaudio()
                 self._notify_changed()
             else:
-                what = "the X server" if kind == "xvnc" else "the display session"
                 self._fail(
                     session,
-                    f"{what} exited (code {process.returncode})",
+                    f"the display session exited (code {process.returncode})",
                     session.log_tail,
                 )
-            loop = session._loop
-            server = session.server
-            if loop is not None and server is not None:
-
-                async def _stop_server() -> None:
-                    try:
-                        await server.stop()
-                    except Exception:
-                        pass
-
                 try:
-                    loop.call_soon_threadsafe(asyncio.create_task, _stop_server())
-                except RuntimeError:
-                    pass  # loop gone (app closed) — the process is dying anyway
+                    x11_runtime.stop_activity(session.tag)
+                except Exception:
+                    pass
+                self._kill_session(session)
 
-    def _poll_tunnel(self, session: DeskSession) -> None:
-        """Daemon: fill session.tunnel_url from the guest ssh log once
-        localhost.run answers. Never blocks start(); absence is surfaced in
-        the share dialog, never a start failure."""
-        for _ in range(TUNNEL_RETRIES):
-            process = session._process
-            if process is None or process.poll() is not None:
-                return  # session died — the crash watcher owns the error
-            url = _read_tunnel_url(session.container, session.display)
-            if url:
-                session.tunnel_url = url
-                logger.info("display: tunnel for %s at %s", session.key, url)
-                return
-            time.sleep(1.0)
+    def _watch_activity(self, session: DeskSession) -> None:
+        """Stop the whole session when the user closes the native window.
+
+        MainActivity writes ``<files>/x11-closed/<tag>`` from onDestroy when
+        isFinishing(); this thread polls it and schedules the async stop on the
+        manager loop. The X server and the guest tree are owned by the app, so
+        they must not outlive the window.
+        """
+        while session.status in (DeskStatus.STARTING, DeskStatus.RUNNING):
+            try:
+                if x11_runtime.consume_closed_marker(session.tag):
+                    loop = session._loop
+                    if loop is not None and not loop.is_closed():
+                        asyncio.run_coroutine_threadsafe(self.stop(session.key), loop)
+                    else:
+                        with self._lock:
+                            session.status = DeskStatus.STOPPING
+                        self._stop_sync(session)
+                        self._notify_changed()
+                    return
+            except Exception:
+                logger.debug("activity marker poll failed", exc_info=True)
+            time.sleep(0.5)
 
     def _watch_guest_notifications(self, session: DeskSession) -> None:
         """Daemon: tail the guest's notification log and forward each Notify.
 
-        dbus-monitor (started by the display script itself) writes the calls to
-        `/tmp/x11/notify-<display>.log` inside the rootfs; this thread parses
-        new bytes and hands complete notifications to the manager's callback
-        (the controller turns them into Android notifications). It exits with
-        the session; a missing file is not an error."""
+        dbus-monitor (started by the display script) writes to
+        ``/tmp/x11/notify-<display>.log`` inside the guest's /tmp; this thread
+        parses new bytes and hands complete notifications to the manager's
+        callback. It exits with the session; a missing file is not an error.
+        """
         from .guest_notifications import NOTIFY_LOG_NAME, NotifyStreamParser
 
-        rootfs = storage_paths.containers_dir() / session.container / "rootfs"
-        path = rootfs / "tmp" / "x11" / NOTIFY_LOG_NAME.format(display=session.display)
+        tmp = x11_runtime.guest_tmp_dir(session.container, shared_tmp=session.shared_tmp)
+        path = tmp / "x11" / NOTIFY_LOG_NAME.format(display=session.display)
         parser = NotifyStreamParser()
         position = 0
         last: tuple[str, str, str] | None = None
-        while session.status is DeskStatus.RUNNING:
+        while session.status in (DeskStatus.STARTING, DeskStatus.RUNNING):
             data = b""
             try:
                 with path.open("rb") as fh:

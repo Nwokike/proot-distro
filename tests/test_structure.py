@@ -62,7 +62,7 @@ def test_split_packages_keep_public_facades():
         "controller_actions/display_actions.py": ("DisplayActions",),
         "controller_actions/session_actions.py": ("SessionActions",),
         "services/desk_service/manager.py": ("DeskManager", "shared_manager"),
-        "services/desk_service/xvnc_runtime.py": ("xvnc_command", "write_pulse_config"),
+        "services/desk_service/x11_runtime.py": ("server_argv", "write_pulse_config"),
     }
     for rel, names in checks.items():
         text = (SRC / rel).read_text(encoding="utf-8")

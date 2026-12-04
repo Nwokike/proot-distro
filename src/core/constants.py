@@ -8,8 +8,8 @@ ship inside the APK), and CI checks it against pyproject + the workflow
 from __future__ import annotations
 
 APP_NAME = "Proot Distro X11"
-APP_VERSION = "1.2.1"
-APP_BUILD_NUMBER = 5
+APP_VERSION = "1.3.0"
+APP_BUILD_NUMBER = 6
 
 REPO_OWNER = "Nwokike"
 REPO_NAME = "proot-distro"
@@ -43,6 +43,7 @@ NOTIFICATION_ICON = "ic_stat_prootdistro"
 NOTIFICATION_ID_FGS = 1
 NOTIFICATION_ID_GUEST_BASE = 3000  # guest-app notification ids cycle above this
 NOTIFICATION_ACTION_EXIT = "exit"
+NOTIFICATION_ACTION_MIC = "mic"
 NOTIFICATION_CHANNEL_SESSIONS = "sessions"
 NOTIFICATION_CHANNEL_SESSIONS_NAME = "Sessions"
 NOTIFICATION_CHANNEL_GUEST = "guest-apps"
@@ -89,4 +90,3 @@ APP_PRESETS = (
 SEARCH_LIMIT_DEFAULT = 25
 UPDATE_CHECK_INTERVAL_SEC = 6 * 3600.0
 LOW_BATTERY_PCT = 20
-BATTERY_SAVER_DISPLAY = {"fps": 15, "quality": 60, "compression": 4}

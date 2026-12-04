@@ -34,6 +34,6 @@ Bundled but not loaded: `module-sles-sink`, `module-always-sink`,
 1. Bump `PA_VERSION` and the `_PINNED_SOURCES` pins (14 packages + shas).
 2. Update `pyproject.toml` (`flet-pulseaudio==<version>`).
 3. Regenerate: `uv run python scripts/build_flet_pulseaudio_wheel.py --out wheels`.
-4. Verify: `tests/test_xvnc_runtime.py` covers `write_pulse_config` and the
-   daemon argv (mic/rate/format/channels/latency/resampler).
+4. Verify: `tests/test_x11_display.py` covers `write_pulse_config` (mic/rate/
+   format/channels/latency) and `tests/test_payload_builders.py` covers the pins.
 5. Device-check: speaker audio, mic recording, no `Denied access` lines.

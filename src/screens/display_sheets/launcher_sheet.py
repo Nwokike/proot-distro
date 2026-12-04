@@ -3,7 +3,7 @@
 One sheet replaced the three partial ones (card launcher, "run one app", "+"
 new display). It shows the container's status, its detected apps, the user's
 saved presets for THAT container, the command cell, and the shared display /
-viewer / login options. There is no desktop installer and no App | Desktop
+display / login options. There is no desktop installer and no App | Desktop
 switch (owner rulings 2026-11-15 and 2026-11-17): a desktop is simply a
 command such as startxfce4 typed into the cell.
 
@@ -43,8 +43,6 @@ from .sheet_parts import (
 )
 
 logger = logging.getLogger(__name__)
-
-GESTURE_HINT = "One finger drags the mouse. Two fingers scroll. Pinch zooms."
 
 
 def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> None:
@@ -346,16 +344,20 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
                 alignment=ft.MainAxisAlignment.START,
             )
         )
-        rows.append(
-            ft.Text(
-                GESTURE_HINT,
-                size=tokens.FONT_XXS,
-                color=theme.text_dim(),
-            )
-        )
-
         # ── shared options ─────────────────────────────────────────────────────
         rows.extend(add_display_options(display_no))
+        rows.append(
+            ft.Row(
+                controls=[
+                    ft.OutlinedButton(
+                        "X11 display settings",
+                        icon=ft.Icons.SETTINGS_ROUNDED,
+                        tooltip="Resolution, scaling, touch mode, extra keys, clipboard, PiP",
+                        on_click=lambda _e: page.run_task(methods.open_x11_settings),
+                    ),
+                ],
+            )
+        )
         rows.append(_advanced_display_controls())
         rows.append(run_as_control)
 

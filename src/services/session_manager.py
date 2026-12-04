@@ -44,6 +44,11 @@ class SessionEntry:
         self.key = key
         self.container = container
         self.title = container
+        # The login options this shell was opened with (None = plain login).
+        # Kept so features that must match the guest's binds (e.g. Start X
+        # display picking the right /tmp for a --shared-tmp shell) can read
+        # them back instead of guessing.
+        self.options: dict | None = None
         self.scrollback: deque[bytes] = deque()
         self._scrollback_bytes = 0
         self.ready = False
@@ -184,12 +189,13 @@ class SessionManager:
         `options` carries the upstream login options from the "Shell with
         options…" dialog (user/work_dir/env/bind/shared_*); None = the plain
         `pd login <c>` interactive shell, exactly as before. `extra_env` is the
-        transient overlay (e.g. a running display's DISPLAY/XAUTHORITY): applied
+        transient overlay (e.g. a running display's DISPLAY/PULSE_SERVER): applied
         with setdefault so an explicit `--env DISPLAY=…` from the dialog wins."""
         loop = asyncio.get_running_loop()
         with self._lock:
             key = self._new_key(container)
             entry = SessionEntry(key, container)
+            entry.options = dict(options) if options else None
             entry.loop = loop  # default owner until a terminal widget re-wires it
             self.entries[key] = entry
 

@@ -171,7 +171,7 @@ class SessionListingMixin:
         """Start a bare X display for this shell's container and inject its
         environment INTO THE LIVE SHELL — GUI apps then just run here
         (`firefox` with no tab switch; device 2026-11-14: shells had no
-        DISPLAY). The display also appears on the Display tab for the viewer."""
+        DISPLAY). The display also appears on the Display tab; tap Open to show the native window."""
 
         entries = getattr(self.session_manager, "entries", {}) or {}
         entry = entries.get(key)
@@ -184,28 +184,35 @@ class SessionListingMixin:
         await self.ad_service.show_interstitial()
         container = entry.container
         settings = self._display_settings()
+        # If the shell was opened with --shared-tmp, the guest /tmp is the app
+        # shared dir; the X socket must be created there or the shell cannot see
+        # it. The session entry keeps the login options it was opened with.
+        entry_opts = dict(getattr(entry, "options", None) or {})
+        shared_tmp = bool(entry_opts.get("shared_tmp"))
         try:
             session = await manager.start(
                 container,
                 bare=True,
-                frame_rate=int(settings.get("fps", 30) or 30),
-                quality=int(settings.get("quality", 70)),
-                compression=int(settings.get("compression", 2)),
-                geometry=self._resolve_geometry(settings),
-                resize_mode=str(settings.get("resize", "scale")),
+                options={"shared_tmp": shared_tmp},
+                mic=bool(settings.get("mic", False)),
+                audio_latency_ms=int(settings.get("audio_latency_ms", 0) or 0),
+                audio_pm=int(settings.get("audio_pm", 2) or 2),
+                audio_rate=int(settings.get("audio_rate", 0) or 0),
+                audio_no_close_hack=bool(settings.get("audio_no_close_hack", False)),
+                mic_rate=int(settings.get("mic_rate", 0) or 0),
+                mic_format=str(settings.get("mic_format", "") or ""),
+                mic_channels=int(settings.get("mic_channels", 0) or 0),
+                resample_method=str(settings.get("resample_method", "") or ""),
             )
         except Exception as exc:
             self.show_snack(f"X display failed: {_reason(exc)}")
             return
-        env = manager.guest_display_env(container)
-        if env:
-            # Source the file the manager already wrote (quoting-proof and
-            # idempotent); Ctrl-U clears anything half-typed at the prompt so
-            # the line is executed instead of being appended to user input.
-            from core.constants import GUEST_X11_DIR
-
-            try:
-                entry.session.write(f"\x15. {GUEST_X11_DIR}/env\n".encode())
-            except Exception as exc:
-                logger.debug("could not inject the display env into the shell: %s", exc)
+        # Source THIS session's env file (not manager.guest_display_env, which
+        # deterministically prefers an app display and would hand the shell the
+        # wrong DISPLAY when several displays run). Ctrl-U clears anything
+        # half-typed at the prompt so the line is executed, not appended.
+        try:
+            entry.session.write(f"\x15. /tmp/x11/env-{session.display}\n".encode())
+        except Exception as exc:
+            logger.debug("could not inject the display env into the shell: %s", exc)
         self.show_snack(f"X display :{session.display} attached to this shell")

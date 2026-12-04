@@ -1,13 +1,13 @@
-"""The advanced display options (every control threads into Xvnc/PulseAudio).
+"""The app-side display options (audio and guest notifications).
 
-Every enum uses the house pill (components/ui.pill_dropdown) so these match the
-Home/Build controls; booleans are switches. All values are the real option keys
-— labels are display-only, and a saved custom value is never hidden.
+Rendering, touch mode, extra keys, clipboard and PiP live in Termux:X11's own
+Preferences screen (reachable from the sheet and the Display row). The native
+X server has no quality/compression/fps/depth knobs: it renders straight to the
+Android Surface, so those Xvnc/noVNC options are gone. Every remaining value
+here threads 1:1 into PulseAudio module args.
 """
 
 from __future__ import annotations
-
-import logging
 
 import flet as ft
 
@@ -17,13 +17,11 @@ from core.state import state
 
 from .common import _set_setting, _switch_row
 
-logger = logging.getLogger(__name__)
-
 
 def _pill(
     key: str,
     label: str,
-    icon: ft.IconData,
+    icon: ft.Icons,
     choices: tuple[tuple[str, str], ...],
     *,
     default: str,
@@ -50,117 +48,16 @@ def _row(controls: list[ft.Control]) -> ft.Row:
 
 
 def _advanced_display_controls() -> ft.Control:
-    """Real Xvnc/PulseAudio options — each thread 1:1 into the argv/module
-    lines (depth → -depth, frame rate → -FrameRate, viewers →
-    -AlwaysShared/-NeverShared, auto-close → -MaxDisconnectionTime, clipboard →
-    -AcceptCutText/-SendCutText, audio → the PulseAudio module args)."""
+    """Real PulseAudio options — each threads 1:1 into the module lines."""
     return ft.ExpansionTile(
-        title=ft.Text("Advanced display options", size=tokens.FONT_SM, weight=ft.FontWeight.W_600),
+        title=ft.Text("Audio and notifications", size=tokens.FONT_SM, weight=ft.FontWeight.W_600),
         subtitle=ft.Text(
-            "Depth, frame rate, viewers, privacy and audio, applied when the display starts.",
+            "Playback, microphone and guest notifications, applied when the display starts.",
             size=tokens.FONT_XXS,
             color=theme.text_dim(),
         ),
         expanded=False,
         controls=[
-            _row(
-                [
-                    _pill(
-                        "depth",
-                        "Depth",
-                        ft.Icons.LAYERS_ROUNDED,
-                        (("16", "16-bit"), ("24", "24-bit"), ("32", "32-bit")),
-                        default="24",
-                        tooltip="Xvnc -depth",
-                    ),
-                    _pill(
-                        "fps",
-                        "Frame rate",
-                        ft.Icons.SPEED_ROUNDED,
-                        (("15", "15 /s"), ("30", "30 /s"), ("60", "60 /s")),
-                        default="30",
-                        tooltip="Xvnc -FrameRate (1-60)",
-                    ),
-                    _pill(
-                        "shared_policy",
-                        "Viewers",
-                        ft.Icons.GROUPS_ROUNDED,
-                        (("always", "Several"), ("never", "One at a time")),
-                        default="always",
-                        tooltip="Xvnc -AlwaysShared / -NeverShared",
-                    ),
-                ]
-            ),
-            _row(
-                [
-                    _pill(
-                        "compare_fb",
-                        "Pixel diff",
-                        ft.Icons.DIFFERENCE_ROUNDED,
-                        (("2", "Compare"), ("1", "Region"), ("0", "Always send")),
-                        default="2",
-                        tooltip="Xvnc -CompareFB",
-                    ),
-                    _pill(
-                        "dpi",
-                        "DPI",
-                        ft.Icons.STRAIGHTEN_ROUNDED,
-                        (("0", "Default"), ("96", "96"), ("120", "120"), ("144", "144")),
-                        default="0",
-                        tooltip="Xvnc -dpi (0 = default, up to 480)",
-                    ),
-                    _pill(
-                        "disconnect_timeout",
-                        "Auto-close",
-                        ft.Icons.TIMER_OFF_ROUNDED,
-                        (("0", "Never"), ("900", "15 min"), ("1800", "30 min"), ("3600", "1 hour")),
-                        default="0",
-                        tooltip="Xvnc -MaxDisconnectionTime",
-                    ),
-                ]
-            ),
-            _row(
-                [
-                    _pill(
-                        "idle_timeout",
-                        "Idle timeout",
-                        ft.Icons.HOURGLASS_EMPTY_ROUNDED,
-                        (("0", "Never"), ("300", "5 min"), ("900", "15 min")),
-                        default="0",
-                        tooltip="Xvnc -IdleTimeout (drops an idle viewer)",
-                    ),
-                    _pill(
-                        "max_connection_time",
-                        "Max session",
-                        ft.Icons.TIMELAPSE_ROUNDED,
-                        (("0", "Unlimited"), ("1800", "30 min"), ("7200", "2 hours")),
-                        default="0",
-                        tooltip="Xvnc -MaxConnectionTime",
-                    ),
-                    _pill(
-                        "max_cut_text",
-                        "Clipboard cap",
-                        ft.Icons.CONTENT_PASTE_ROUNDED,
-                        (
-                            ("0", "Default"),
-                            ("65536", "64 KiB"),
-                            ("262144", "256 KiB"),
-                            ("1048576", "1 MiB"),
-                        ),
-                        default="0",
-                        tooltip="Xvnc -MaxCutText (bytes, up to 16 MiB)",
-                    ),
-                ]
-            ),
-            _row(
-                [
-                    _switch_row("Clipboard sync", "clipboard", True),
-                    _switch_row("Microphone", "mic", False),
-                    _switch_row("Restrict to this device", "restrict_local", False),
-                    _switch_row("View only", "view_only", False),
-                    _switch_row("Kick other viewers", "disconnect_clients", False),
-                ]
-            ),
             _row(
                 [
                     _pill(
@@ -237,28 +134,19 @@ def _advanced_display_controls() -> ft.Control:
                         default="",
                         tooltip="PulseAudio --resample-method",
                     ),
-                    _pill(
-                        "viewer_logging",
-                        "Viewer log",
-                        ft.Icons.BUG_REPORT_ROUNDED,
-                        (
-                            ("error", "Errors"),
-                            ("warn", "Warnings"),
-                            ("info", "Info"),
-                            ("debug", "Debug"),
-                        ),
-                        default="warn",
-                        tooltip="noVNC client log level",
-                    ),
                     _switch_row("AAudio workaround", "audio_no_close_hack", False),
-                    _switch_row("Viewer bell", "viewer_bell", True),
-                    _switch_row("Cursor dot", "show_dot", False),
                     _switch_row(
                         "Forward guest notifications",
                         "forward_guest_notifications",
                         True,
                     ),
                 ]
+            ),
+            ft.Text(
+                "The microphone is off at start; turn it on from the display "
+                "notification action (the native window has no mic button).",
+                size=tokens.FONT_XXS,
+                color=theme.text_dim(),
             ),
         ],
     )

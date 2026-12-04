@@ -11,7 +11,6 @@ from components.app_header import AppHeader
 from core import theme, tokens
 from core.state import state
 from screens import (
-    DesktopView,
     DisplayView,
     DistroView,
     FilesView,
@@ -106,20 +105,13 @@ def AppShell() -> ft.Control:
 
     entry = _session_entry(controller, st.active_session)
     fullscreen = st.terminal_fullscreen
-    # A running display owns the screen first (it is the display surface);
-    # then an open shell; then the tabs.
-    desk_session = None
     dmanager = getattr(controller, "desk_manager", None)
-    if st.active_display and dmanager is not None:
-        candidate = dmanager.get(st.active_display)
-        if candidate is not None and candidate.status.value == "running":
-            desk_session = candidate
-    # A display left running in the background (the terminal hand-off, or Back)
-    # stays one tap away on every tab.
-    background_displays = dmanager.running() if (dmanager and desk_session is None) else []
-    if desk_session is not None:
-        body = DesktopView(desk_session)
-    elif entry is not None:
+    # A display left running in the background (the terminal hand-off, or a
+    # native window the user closed) stays one tap away on every tab. The
+    # display itself is a native Activity; the Flutter app never takes over the
+    # screen for it.
+    background_displays = dmanager.running() if dmanager else []
+    if entry is not None:
         # Key by session id: without it the reconciler patches the new
         # MobileTerminal ONTO the previous widget's control id (same fn, no
         # key → in-place diff) — no remount, no replay, and the screen keeps
@@ -137,7 +129,7 @@ def AppShell() -> ft.Control:
         body = SettingsView()
 
     chrome: list[ft.Control] = []
-    if entry is None and desk_session is None:
+    if entry is None:
         # CollabShell: one fixed bar for every tab; the session/desktop screen
         # has its own header, so the shell bar steps aside while either is open.
         chrome.append(
@@ -182,7 +174,7 @@ def AppShell() -> ft.Control:
             )
         )
     chrome.append(ft.Container(content=body, expand=True, bgcolor=theme.bg()))
-    if entry is None and desk_session is None and not fullscreen:
+    if entry is None and not fullscreen:
         # The session owns the whole screen (true full screen, extra room
         # for the keyboard) — the nav bar hides while a shell is open.
         chrome.append(

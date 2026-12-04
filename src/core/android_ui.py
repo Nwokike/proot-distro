@@ -2,7 +2,7 @@
 
 `page.window.full_screen` is desktop-only (mobile apps are embedded), so our
 orientation-based fullscreen still showed the status and navigation bars.
-Hiding the system bars makes the viewer actually full-screen, and restoring
+Hiding the system bars makes a native display window actually full-screen, and restoring
 them brings the bars back on exit.
 
 Every call is best-effort: no pyjnius (desktop/dev) or a refused call only

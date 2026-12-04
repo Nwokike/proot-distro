@@ -44,3 +44,6 @@ def test_workflow_defaults_match():
     workflow = (ROOT / ".github" / "workflows" / "app.yml").read_text(encoding="utf-8")
     assert f'default: "{APP_VERSION}"' in workflow
     assert f'default: "{APP_BUILD_NUMBER}"' in workflow
+    # The tag build reads the env FALLBACKS, not the dispatch defaults.
+    assert f"|| '{APP_VERSION}'" in workflow
+    assert f"|| '{APP_BUILD_NUMBER}'" in workflow

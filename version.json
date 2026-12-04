@@ -1,9 +1,9 @@
 {
-  "build_number": 5,
-  "version": "1.2.1",
+  "build_number": 6,
+  "version": "1.3.0",
   "type": "update",
-  "title": "Proot Distro X11 1.2.1",
-  "release_notes": "• Desktop installation removed: run any command on its own display\n• Microphone is off at start; the toolbar button is the only switch\n• Presets refresh on their own, with a refresh button in the sheet and on the Display tab\n• Each container's sheet shows only its own presets; detected apps get a no-sandbox checkbox\n• Share works without a tunnel: the URL opens a sign-in page for the access code\n• The keyboard opens through the noVNC panel; fullscreen hides the status and navigation bars\n• Guest app notifications are forwarded as Android notifications (best effort)\n• Arch pacman works under proot\n• Ads between Distros and Presets, every five presets, and after the Home install list\n• Terminal default theme follows the app mode: Dracula in dark, Colab Light in light\n• Play device support restored (microphone, touchscreen, leanback not required)",
+  "title": "Proot Distro X11 1.3.0",
+  "release_notes": "• Native X11 display: Termux:X11's Xlorie runs inside the app and renders straight to an Android Surface — a real X server, no browser viewer, no RFB\n• The desktop opens as a real Android window with its own toolbar, gestures, soft keyboard/IME, clipboard sync and PiP\n• Its X11 settings screen (resolution, scaling, touch mode, extra keys, clipboard) is reachable from the app's display sheet and the Running row\n• Multiple displays run side by side, each in its own tagged native window\n• Start X display in your shell now exports DISPLAY over the guest's own /tmp (no xauth file), with shared-tmp shells handled\n• Audio out and the microphone keep working through the in-app PulseAudio; the microphone is toggled from the persistent notification's Microphone action, which asks Android for the grant when turned on\n• Guest app notifications are still forwarded as Android notifications\n• The Xvnc, noVNC, WebView and LAN/tunnel sharing payloads are removed; QEMU now ships the shared-library closure itself (QEMU 11.1.4)\n• Display options are simplified to what the app owns: display number, login options and audio; rendering lives in the native window's settings\n• Updated proot-distro to 5.11.0",
   "mandatory": false,
   "github_url": "https://github.com/Nwokike/proot-distro/releases/latest",
   "playstore_url": "https://play.google.com/store/apps/details?id=ng.kiri.prootdistro"

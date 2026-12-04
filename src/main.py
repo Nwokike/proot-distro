@@ -61,21 +61,14 @@ def main(page) -> None:
     page.on_media_change = lambda e: page.run_task(controller.on_media_change, e)
     page.on_keyboard_event = lambda e: page.run_task(controller.on_keyboard_event, e)
 
-    # Android back button: display fullscreen → display → terminal fullscreen
-    # → terminal → default. Without this handler the back button closes the
+    # Android back button: terminal fullscreen → terminal → default. The native
+    # X11 Activity handles its own back button; the Flutter app never takes over
+    # the screen for a display. Without this handler the back button closes the
     # activity outright.
     def _on_view_pop(_e) -> None:
         from core.state import state
 
-        if state.active_display:
-            if state.display_fullscreen:
-                # Route through the controller so the orientation lock is
-                # released too (setting the flag directly would leave the
-                # display pinned to landscape).
-                page.run_task(controller.set_display_fullscreen, False)
-            else:
-                page.run_task(controller.leave_display)
-        elif state.terminal_fullscreen:
+        if state.terminal_fullscreen:
             state.terminal_fullscreen = False
             page.update()
         elif state.active_session:

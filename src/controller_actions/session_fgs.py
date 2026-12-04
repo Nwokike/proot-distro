@@ -7,6 +7,7 @@ import logging
 from core.constants import (
     APP_NAME,
     NOTIFICATION_ACTION_EXIT,
+    NOTIFICATION_ACTION_MIC,
     NOTIFICATION_CHANNEL_SESSIONS,
     NOTIFICATION_CHANNEL_SESSIONS_NAME,
     NOTIFICATION_ID_FGS,
@@ -32,18 +33,35 @@ class SessionFgsMixin:
             logger.debug("Notification permission request failed: %s", exc)
             return False
 
-    async def _start_fgs(self, label: str) -> None:
+    async def _start_fgs(
+        self,
+        label: str,
+        *,
+        mic_available: bool = False,
+        mic_on: bool = False,
+        force: bool = False,
+    ) -> None:
         """Start the Termux-style foreground service notification (keeps the
         app alive in the background while Linux sessions run). `label` is the
-        notification body line, e.g. "Desktop running: debian". Re-issued only
-        when the label actually changes — every manager transition used to
-        re-post the notification (device audit 2026-11-13: start/stop churn
-        on every shell open/close)."""
+        notification body line, e.g. "Desktop running: debian".
+
+        While a display runs the notification also carries a **Microphone**
+        action (the native window has no mic button of its own): its title is
+        the live state, and `force` re-posts it so a mic toggle is reflected
+        immediately. Re-issued only when the label or mic state actually
+        changes — every manager transition used to re-post the notification
+        (device audit 2026-11-13: start/stop churn on every shell open/close)."""
         notifications = getattr(self, "notifications", None)
         if notifications is None:
             return
+        mic_state = (mic_available, mic_on)
         active = getattr(self, "_fgs_active", None)
-        if active is True and getattr(self, "_fgs_label", "") == label:
+        if (
+            active is True
+            and not force
+            and getattr(self, "_fgs_label", "") == label
+            and getattr(self, "_fgs_mic_state", None) == mic_state
+        ):
             return
         try:
             from flet_notifications import (
@@ -53,19 +71,28 @@ class SessionFgsMixin:
             )
 
             await self._ensure_notification_permission()
+            # Termux-style Exit + the display's only mic switch (the native
+            # window has no mic button of its own).
+            actions = [NotificationAction(id=NOTIFICATION_ACTION_EXIT, title="Exit")]
+            if mic_available:
+                actions.append(
+                    NotificationAction(
+                        id=NOTIFICATION_ACTION_MIC,
+                        title="Microphone on" if mic_on else "Microphone off",
+                    )
+                )
             await notifications.start_foreground_service(
                 id=NOTIFICATION_ID_FGS,
                 title=APP_NAME,
                 body=label,
                 start_type=AndroidServiceStartType.STICKY,
                 service_types=[AndroidForegroundServiceType.SPECIAL_USE],
-                # Termux-style: the persistent notification carries an Exit
-                # action that tears down sessions + FGS and closes the app.
-                actions=[NotificationAction(id=NOTIFICATION_ACTION_EXIT, title="Exit")],
+                actions=actions,
                 options=self._session_notification_options(),
             )
             self._fgs_active = True
             self._fgs_label = label
+            self._fgs_mic_state = mic_state
             logger.info("FGS started (%s)", label)
         except Exception as exc:
             logger.warning("FGS start failed: %s", exc)
@@ -89,7 +116,23 @@ class SessionFgsMixin:
         except Exception:
             return None
 
-    async def _update_fgs(self) -> None:
+    def _mic_target(self):
+        """The display the notification's Microphone action toggles: the
+        focused one, else the most recently started running display."""
+        manager = getattr(self, "desk_manager", None)
+        if manager is None:
+            return None
+        running = manager.running()
+        if not running:
+            return None
+        from core.state import state
+
+        for session in running:
+            if session.key == state.active_display:
+                return session
+        return running[-1]
+
+    async def _update_fgs(self, force: bool = False) -> None:
         """Ref-count the foreground service: it runs while ANY shell or
         display session is alive and stops only when both are gone. Closing
         one shell must not kill the background service while a display (or
@@ -109,7 +152,13 @@ class SessionFgsMixin:
                 if len(displays) == 1
                 else f"{len(displays)} displays running: {names}"
             )
-            await self._start_fgs(label)
+            mic_session = self._mic_target()
+            await self._start_fgs(
+                label,
+                mic_available=True,
+                mic_on=bool(mic_session is not None and mic_session.mic),
+                force=force,
+            )
         elif shells:
             names = ", ".join(sorted(shells))
             label = (

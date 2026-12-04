@@ -138,23 +138,25 @@ Colab Light in light.
   </tr>
 </table>
 
-## X11 desktop and VNC viewer on Android
+## X11 desktop — a native Android window
 
-Xvnc and PulseAudio run inside the app, so a container needs nothing installed.
-The viewer is upstream noVNC, verbatim: its panel gives you the on-screen
-keyboard, <kbd>CTRL</kbd>, <kbd>ALT</kbd>, <kbd>ESC</kbd> and extra keys, and its settings cover scaling and
-reconnects. Under it, the output panel streams the guest log.
+Termux:X11's X server (Xlorie) runs inside the app and the desktop opens as a
+**real Android Activity**, rendered straight to the display with EGL. No WebView,
+no browser viewer, no RFB: native touch/trackpad gestures, the soft keyboard with
+autocorrect, clipboard both ways, extra keys, PiP and multiple displays, each
+with its own window. PulseAudio runs in the app too, so a container needs nothing
+installed for sound either.
 
 <table>
   <tr>
     <td align="center">
-      <a href="screenshots/opencode_browser_portrait.png"><img src="screenshots/opencode_browser_portrait.png" width="360" alt="noVNC viewer on Android with the control panel and output log"></a>
+      <a href="screenshots/desktop_session.png"><img src="screenshots/desktop_session.png" width="360" alt="A full Linux X11 desktop running natively on Android"></a>
     </td>
   </tr>
   <tr>
     <td>
       <b>Real gestures, real keyboard.</b><br/><br/>
-      One finger drags the mouse, two fingers scroll, pinch zooms. The keyboard opens through the noVNC panel. The output panel below the viewer shows the guest log, with a Copy button so a failure can be reported.
+      One finger drags the mouse, two fingers scroll, pinch zooms. The native window's own toolbar opens the keyboard and extra keys; its X11 settings cover resolution, scaling, touch mode, clipboard and PiP. The Display tab keeps each session's log with a Copy button so a failure can be reported.
     </td>
   </tr>
 </table>
@@ -163,12 +165,13 @@ reconnects. Under it, the output panel streams the guest log.
 
 Audio out and the microphone both run inside the app through PulseAudio, so guest
 apps play sound with nothing installed. The microphone is off at display start:
-the toolbar button is the only switch, and it asks Android for the recording
+the persistent notification's **Microphone** action is the only switch (the native
+window has no mic button of its own), and it asks Android for the recording
 permission the moment you turn it on. Playback is unaffected by the mic state.
 
 The audio surface is real: AAudio performance mode, latency, speaker rate, mic
-rate, mic format, mic channels and the PulseAudio resampler are all in Display
-options.
+rate, mic format, mic channels and the PulseAudio resampler are all in the
+display sheet's Audio options.
 
 <table>
   <tr>
@@ -179,7 +182,7 @@ options.
   <tr>
     <td>
       <b>Microphone on demand.</b><br/><br/>
-      The green mic in the toolbar means the microphone is live. Tap it again to turn it off without leaving the viewer. This is a voice chat with Antigravity, with the mic on.
+      The persistent notification's Microphone action toggles the mic without leaving the native window, and asks Android for the grant the first time. This is a voice chat with Antigravity, with the mic on.
     </td>
   </tr>
 </table>
@@ -210,38 +213,36 @@ tar format.
 
 ## Also built in
 
-- **Multiple displays at once**: sessions are keyed `container:display`, so several apps and several containers run side by side.
+- **Multiple displays at once**: sessions are keyed `container:display` and each opens its own native window, so several apps and several containers run side by side.
 - **Cross-architecture images**: aarch64, arm, i686, x86_64 and riscv64, with QEMU user-mode bundled in the APK.
 - **Background running**: a foreground service keeps shells and displays alive while you use other apps, with an Exit action.
 - **Shell with options**: every `pd login` flag, from users read out of the container's `/etc/passwd` to work dir, env, binds, shared tmp/home, isolation and low ports.
-- **Start X display in your shell**: one tap exports `DISPLAY` and `XAUTHORITY`, so `firefox` typed in that shell opens in the viewer.
-- **LAN and tunnel sharing**: open the display to Wi-Fi devices or a public `*.lhr.life` URL, always behind the access code, with a sign-in page for the code. The tunnel runs `ssh` inside the container, so install openssh in that container.
+- **Start X display in your shell**: one tap starts a bare X server and exports `DISPLAY` into that shell, so `firefox` typed there opens in the native window; `--shared-tmp` shells are handled.
 - **Docker Hub search and OCI installs**: search with a result limit, or type a full reference; choose an architecture, a custom name or an insecure registry.
 - **Storage and cache**: containers and the OCI cache are measured separately, with sweep, build cache and app cache actions.
 - **Build and push**: build a Dockerfile into an OCI image and push it to a registry from Settings, Developer tools.
 - **Guest notifications**: apps inside the display can raise their notifications as native Android ones, best effort.
 - **Bundled fonts**: core X fonts plus DejaVu TrueType, exposed to the guest, so Firefox and Electron apps render text without installing anything.
 - **Report a problem**: copy the app log or a display log from the app and open GitHub Issues in one tap.
+- **Updated proot-distro**: the container engine is pinned to the latest 5.11 release.
 
 ## Display options
 
 | Area | Options |
 | :--- | :--- |
-| **Image** | Depth, quality, compression, frame rate, resolution, fit, orientation |
-| **Viewer** | Clipboard sync, view only, kick other viewers, LAN, public tunnel, access code |
-| **Xvnc** | Shared or single viewer, pixel diff, DPI, idle and session timeouts, auto-close, clipboard cap |
+| **Display** | Display number, defaults to the next free one |
+| **Rendering/input** | Resolution, scaling, filtering, touch mode, extra keys, clipboard, PiP — the native window's own X11 settings screen |
 | **Audio** | Playback and mic, AAudio mode, latency, rates, format, channels, resampler, guest notifications |
-| **Viewer extras** | Bell, cursor dot, viewer log level |
 | **Login** | User, work dir, env, binds, shared tmp/home, isolated, low ports, hostname, kernel, emulator |
-| **Session** | Display number, defaults to the next free one |
 
-The same options live in Settings, so every new display starts with your choices.
+The audio and login options live in Settings, so every new display starts with
+your choices; rendering options live where they act, in the native window.
 
 ---
 
 ## Limits
 
-- **X11 only.** Xvnc is an X11 server, so Wayland-only apps cannot render.
+- **X11 only.** Xlorie is an X11 server, so Wayland-only apps cannot render.
 - **Emulated containers are slower.** Prefer a container matching the phone's architecture.
 
 ---
@@ -253,17 +254,17 @@ The same options live in Settings, so every new display starts with your choices
 | UI | Flet 1.1.2 |
 | Containers | `proot-distro` (proot based, no root) |
 | Sessions | In-app PTY service |
-| Display | Xvnc, PulseAudio, aiohttp, noVNC |
+| Display | Termux:X11 (Xlorie), PulseAudio, flet-x11 |
 | Emulation | QEMU user-mode |
 | Storage | App-private files |
 
-Xvnc and PulseAudio run **inside the app**, so a container needs nothing installed for a display. The guest reaches them over shared loopback.
+Xlorie and PulseAudio run **inside the app**, so a container needs nothing installed for a display. The guest reaches them over shared loopback.
 
 ---
 
 ## Privacy
 
-No accounts, no telemetry. Container data stays in app-private storage. The display binds loopback unless you enable LAN or the tunnel. Every viewer is gated by a per-session access code. `proot` is userspace only: no root, no system modification.
+No accounts, no telemetry. Container data stays in app-private storage. The X server listens on a Unix socket inside that storage — nothing is exposed to the network. `proot` is userspace only: no root, no system modification.
 
 ---
 
@@ -280,6 +281,6 @@ Android builds run in GitHub Actions. See [docs/release.md](docs/release.md) and
 
 ## License
 
-PRoot (GPL-2.0-or-later), proot-distro (GPL-3.0-only), talloc (GPL-3.0-or-later), Xvnc (GPL-2.0-or-later), PulseAudio (GPL-2.0-or-later), noVNC (MPL-2.0), QEMU (GPL-2.0) and Flet (Apache-2.0). Corresponding source is available in this repository. Full license texts ship in `LICENSES/` and in **Settings → About → Open-source licenses**.
+PRoot (GPL-2.0-or-later), proot-distro (GPL-3.0-only), talloc (GPL-3.0-or-later), Termux:X11/Xlorie (GPL-3.0), PulseAudio (GPL-2.0-or-later), QEMU (GPL-2.0) and Flet (Apache-2.0). Corresponding source — including the vendored Termux:X11 tree and its adaptation patch — is available in this repository and in the flet-x11 repository. Full license texts ship in `LICENSES/` and in **Settings → About → Open-source licenses**.
 
 Proot Distro X11 is an independent, unofficial client. It is not affiliated with the Termux project, the proot-distro project, or any Linux distribution. Linux is a trademark of Linus Torvalds.

@@ -136,7 +136,7 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
                     controls=[
                         ft.Text(
                             "Injected into every shell and every app or display you "
-                            "launch. The display's own DISPLAY/XAUTHORITY always win.",
+                            "launch. The display's own DISPLAY always wins.",
                             size=tokens.FONT_XS,
                             color=theme.text_dim(),
                         ),

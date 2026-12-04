@@ -13,7 +13,6 @@ import flet as ft
 from core import theme, tokens
 from core.constants import (
     APP_NAME,
-    BATTERY_SAVER_DISPLAY,
     LOW_BATTERY_PCT,
     NOTIFICATION_CHANNEL_GUEST,
     NOTIFICATION_CHANNEL_GUEST_NAME,
@@ -106,25 +105,6 @@ class AppMiscMixin:
         state.online = _is_online(getattr(e, "connectivity", None))
 
     # ── actions (state-only mutations) ────────────────────────────────────────
-
-    async def _apply_battery_defaults(self) -> None:
-        """First launch on a battery-saver device: lighter display defaults.
-        Saved settings always win — this only tunes values still at factory."""
-        battery = getattr(self.page, "battery", None)
-        if battery is None:
-            return
-        try:
-            if not await battery.is_in_battery_save_mode():
-                return
-        except Exception as exc:
-            logger.debug("battery save-mode probe failed: %s", exc)
-            return
-        from core.state import DEFAULT_DISPLAY_SETTINGS
-
-        for key, tuned in BATTERY_SAVER_DISPLAY.items():
-            if state.display_settings.get(key) == DEFAULT_DISPLAY_SETTINGS[key]:
-                state.display_settings[key] = tuned
-        logger.info("battery saver detected, display defaults lowered")
 
     async def _warn_low_battery(self) -> None:
         """A big install on a nearly-flat battery is a support ticket waiting
@@ -372,9 +352,18 @@ class AppMiscMixin:
     # ── sessions ──────────────────────────────────────────────────────────────
 
     async def _on_notification_action(self, e) -> None:
-        """Notification action buttons — the FGS notification's Exit tears down."""
-        if getattr(e, "action_id", "") == "exit":
+        """Notification action buttons — Exit tears down, Microphone toggles
+        the focused display's mic (the native window has no mic button)."""
+        action = getattr(e, "action_id", "")
+        if action == "exit":
             self.page.run_task(self.exit_app)
+            return
+        if action == "mic":
+            session = self._mic_target()
+            if session is None:
+                self.show_snack("no display is running")
+                return
+            await self.set_display_mic(session.key, not session.mic)
 
     def _on_notification_tap(self, e) -> None:
         """Tapping the persistent notification returns to the running work:

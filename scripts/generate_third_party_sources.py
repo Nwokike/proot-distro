@@ -13,18 +13,6 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from build_flet_proot_wheel import _PINNED_SOURCES as PROOT_PINS
 from build_flet_pulseaudio_wheel import _PINNED_SOURCES as PA_PINS
 from build_flet_pulseaudio_wheel import _POOL as PA_POOL
-from build_flet_xvnc_wheel import (
-    _PINNED_SOURCES as XVNC_PINS,
-)
-from build_flet_xvnc_wheel import (
-    _POOL_MAIN as XVNC_POOL_MAIN,
-)
-from build_flet_xvnc_wheel import (
-    _POOL_X11 as XVNC_POOL_X11,
-)
-from build_flet_xvnc_wheel import (
-    _X11_PACKAGES,
-)
 
 from core.constants import (
     APP_BUILD_NUMBER,
@@ -38,41 +26,6 @@ OUTPUT_FILE = REPO_ROOT / "THIRD-PARTY-SOURCES.md"
 
 # License + upstream per package (the repackages are verbatim Termux binaries —
 # each carries its upstream license; unknowns fail loud here, not on a lawyer's desk).
-XVNC_LICENSES = {
-    "libc++": "Apache-2.0 (LLVM exception)",
-    "xorg-fonts-misc": "X11 / MIT",
-    "tigervnc": "GPL-2.0-or-later",
-    "xorg-xkbcomp": "MIT",
-    "openssl": "Apache-2.0",
-    "libjpeg-turbo": "BSD-3-Clause",
-    "libgnutls": "LGPL-2.1-or-later",
-    "libnettle": "LGPL-2.1-or-later",
-    "libgmp": "LGPL-3.0-or-later",
-    "zlib": "Zlib",
-    "libpixman": "MIT",
-    "libxfont2": "MIT",
-    "libxau": "MIT",
-    "libxdmcp": "MIT",
-    "libxshmfence": "MIT",
-    "libglvnd": "MIT",
-    "libxkbfile": "MIT",
-    "xkeyboard-config": "MIT",
-    "libx11": "MIT",
-    "libxcb": "MIT",
-    "libandroid-support": "Apache-2.0",
-    "zstd": "BSD-3-Clause",
-    "p11-kit": "BSD-3-Clause",
-    "libidn2": "GPL-2.0-or-later / LGPL-3.0-or-later",
-    "libunistring": "MIT OR LGPL-3.0-or-later",
-    "libtasn1": "LGPL-2.1-or-later",
-    "libffi": "MIT",
-    "libiconv": "LGPL-2.1-or-later",
-    "libfontenc": "MIT",
-    "freetype": "FTL / GPL-2.0-or-later",
-    "libpng": "Libpng",
-    "brotli": "MIT",
-    "libbz2": "BSD-4-Clause",
-}
 PA_LICENSES = {
     "pulseaudio": "GPL-2.0-or-later",
     "libltdl": "LGPL-2.1-or-later",
@@ -156,9 +109,6 @@ def generate_markdown() -> str:
     packages = PROOT_PINS["packages"]
     pool_root = PROOT_PINS["pool_root"]
 
-    def xvnc_pool(pkg: str) -> str:
-        return XVNC_POOL_X11 if pkg in _X11_PACKAGES else XVNC_POOL_MAIN
-
     def pa_pool(_pkg: str) -> str:
         return PA_POOL
 
@@ -171,7 +121,7 @@ def generate_markdown() -> str:
         "## Source Code Written Offer (GPL-2.0 §3(b) / GPL-3.0 §6(b))",
         "",
         "The complete machine-readable Corresponding Source for the GPL-licensed components",
-        "(PRoot, TigerVNC's Xvnc, PulseAudio, QEMU, talloc and friends) and for this application",
+        "(PRoot, Termux:X11's Xlorie, PulseAudio, QEMU, talloc and friends) and for this application",
         "is available at:",
         f"https://github.com/{REPO_OWNER}/{REPO_NAME}/tree/v{APP_VERSION}/",
         f"and via GitHub Releases at: {GITHUB_RELEASES_URL}",
@@ -215,17 +165,24 @@ def generate_markdown() -> str:
             )
 
     lines.extend(
-        _payload_table(
-            "Native Payloads (Packaged in flet-xvnc)",
-            [
-                "Xvnc (TigerVNC's X server + VNC server in one process) and its runtime",
-                "closure, repackaged verbatim from the Termux repositories:",
-            ],
-            XVNC_PINS,
-            xvnc_pool,
-            XVNC_LICENSES,
-            XVNC_UPSTREAMS,
-        )
+        [
+            "",
+            "## Native Payloads (Packaged in flet-x11)",
+            "",
+            "Termux:X11's Xlorie X server (`libXlorie.so`), its Android UI and the bundled",
+            "xkb/font data are vendored from the pinned upstream Termux:X11 commit and",
+            "nightly APK by the flet-x11 extension (github.com/Nwokike/flet-x11):",
+            "",
+            "| Component | Version | License | Upstream Source |",
+            "|---|---|---|---|",
+            "| `Termux:X11` (lorie Java UI + `libXlorie.so`, arm64-v8a/x86_64) | 1.03.01-cde380c | GPL-3.0 | https://github.com/termux/termux-x11 |",
+            "| `xkeyboard-config` | 2.49 | MIT | https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config |",
+            "| `xorg-fonts-misc` (Latin subset) | 1.0.4 | X11 / MIT | https://gitlab.freedesktop.org/xorg/font/misc-misc |",
+            "| `ttf-dejavu` (Sans, Sans Bold, Sans Mono) | 2.37 | Bitstream Vera / Public Domain | https://dejavu-fonts.github.io |",
+            "",
+            "The complete corresponding source, the adaptation patch and the pinned",
+            "upstream APK are published in the flet-x11 repository.",
+        ]
     )
     lines.extend(
         _payload_table(
@@ -249,9 +206,10 @@ def generate_markdown() -> str:
         "",
         "## Native Payloads (Packaged in flet-qemu)",
         "",
-        "QEMU user-mode emulators (all four non-host architectures) and the extra",
-        "runtime closure they need beyond flet-xvnc/flet-proot. QEMU is GPL-2.0; the",
-        "written offer above covers it:",
+        "QEMU user-mode emulators (all four non-host architectures) and their full",
+        "runtime closure (glib, gnutls, pixman, libc++ and friends — the shared-library",
+        "set the old Xvnc payload used to provide). QEMU is GPL-2.0; the written offer",
+        "above covers it:",
         "",
         "| Package | Version | License | Upstream Source | Termux Pool URL | SHA-256 |",
         "|---|---|---|---|---|---|",
@@ -264,6 +222,22 @@ def generate_markdown() -> str:
         "liblzma": "0BSD / LGPL-2.1-or-later",
         "json-c": "MIT",
         "argp": "GPL-2.0-or-later",
+        "libgnutls": "LGPL-2.1-or-later",
+        "libnettle": "LGPL-2.1-or-later",
+        "libgmp": "LGPL-3.0-or-later",
+        "libpixman": "MIT",
+        "zlib": "Zlib",
+        "zstd": "BSD-3-Clause",
+        "libbz2": "BSD-4-Clause",
+        "libffi": "MIT",
+        "libiconv": "LGPL-2.1-or-later",
+        "libandroid-support": "Apache-2.0",
+        "openssl": "Apache-2.0",
+        "libc++": "Apache-2.0 (LLVM exception)",
+        "p11-kit": "BSD-3-Clause",
+        "libidn2": "GPL-2.0-or-later / LGPL-3.0-or-later",
+        "libunistring": "MIT OR LGPL-3.0-or-later",
+        "libtasn1": "LGPL-2.1-or-later",
     }
     seen_qemu: set[str] = set()
     for pkg, version in _qemu._VERSIONS.items():
@@ -294,12 +268,6 @@ def generate_markdown() -> str:
     lines.extend(
         [
             "",
-            "## Vendored Assets",
-            "",
-            "| Asset | Version | License | Upstream |",
-            "|---|---|---|---|",
-            "| `noVNC` (vnc.html + app/ + core/ + vendor/, vendored verbatim and served by the display stream server) | 1.7.0 | MPL-2.0 | https://github.com/novnc/noVNC |",
-            "",
             "## Python Dependencies",
             "",
             "| Package | License | Upstream |",
@@ -309,9 +277,8 @@ def generate_markdown() -> str:
             "| `flet-ads` | Apache-2.0 | https://github.com/flet-dev/flet |",
             "| `flet-terminal` | MIT | https://github.com/Nwokike/flet-terminal |",
             "| `flet-notifications` | Apache-2.0 | https://github.com/flet-dev/flet |",
-            "| `flet-webview` | Apache-2.0 | https://github.com/flet-dev/flet |",
+            "| `flet-x11` (Termux:X11/Xlorie native display) | GPL-3.0-only | https://github.com/Nwokike/flet-x11 |",
             "| `flet-audio-recorder` | Apache-2.0 | https://github.com/flet-dev/flet |",
-            "| `aiohttp` (display stream server) | Apache-2.0 | https://github.com/aio-libs/aiohttp |",
             "| `aiohappyeyeballs` | PSF-2.0 | https://github.com/aio-libs/aiohappyeyeballs |",
             "| `aiosignal` | Apache-2.0 | https://github.com/aio-libs/aiosignal |",
             "| `attrs` | MIT | https://github.com/python-attrs/attrs |",

@@ -94,18 +94,13 @@ class AppController(
                     state.active_display = None
                     if s is not None and s.status is desk_service.DeskStatus.ERROR:
                         # A crash is never silent: the error text drives the
-                        # viewer's error branch and the tab's Failed rows.
+                        # Display tab's Failed rows.
                         state.display_status = "error"
                         state.display_error = s.error
                     else:
                         state.display_status = "idle"
                         state.display_status_text = ""
-                    state.display_url = ""
-                    self._wakelock(False)
-                    self._lock_orientation(False)
-                    from core.android_ui import set_system_bars_hidden
-
-                    set_system_bars_hidden(False)
+                    state.display_status_text = ""
             await self._update_fgs()
 
         self.page.run_task(_apply_bump)
@@ -122,11 +117,6 @@ class AppController(
     async def init(self) -> None:
         state.app_ready = False
         state.startup_stage = "Starting…"
-        # Warm reopen (the FGS kept the process alive): never land in
-        # chrome-less fullscreen — the toolbar is hidden there, so a stale
-        # flag would leave no on-screen exit.
-        state.display_fullscreen = False
-
         await self.check_probe()
 
         # Housekeeping, off the UI thread: temp/ is throwaway by contract
@@ -147,7 +137,7 @@ class AppController(
         for _entry in self.session_manager.entries.values():
             _entry.mt = None
             _entry.wired = False
-        # Display sessions keep their WebView too — it belongs to the old page.
+        # Display sessions keep their Activity tag; no page-bound widgets.
         self.desk_manager.release_page_bindings()
 
         # Stale pooled-banner controls carry the PREVIOUS session's control
@@ -218,10 +208,8 @@ class AppController(
             start_x_display=self.start_x_display,
             retry_display=self.retry_display,
             resume_display=self.resume_display,
-            leave_display=self.leave_display,
             show_display_logs=self.show_display_logs,
-            set_display_fullscreen=self.set_display_fullscreen,
-            share_display=self.share_display,
+            open_x11_settings=self.open_x11_settings,
             finish_onboarding=self.finish_onboarding,
             exit_app=self.exit_app,
             run_build=self.run_build,
@@ -344,8 +332,6 @@ class AppController(
                 state.docker_token = token
                 if token:
                     os.environ["PD_DOCKER_AUTH"] = token
-        if not (isinstance(saved_settings, str) and saved_settings):
-            await self._apply_battery_defaults()
         saved_terminal = await self.prefs.get(PREF_TERMINAL_SETTINGS)
         from core.state import DEFAULT_TERMINAL_SETTINGS
 

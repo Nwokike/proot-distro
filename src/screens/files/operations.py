@@ -148,7 +148,7 @@ def preview_file(page: ft.Page, container: str, file_path: str) -> None:
                         icon=ft.Icons.DESKTOP_WINDOWS_ROUNDED,
                         on_click=_run_in_display,
                         height=tokens.CONTROL_SM,
-                        tooltip="Run in the viewer (GUI apps)",
+                        tooltip="Run in a display (GUI apps)",
                     ),
                     ft.OutlinedButton(
                         "Terminal",

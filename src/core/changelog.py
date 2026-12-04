@@ -17,6 +17,18 @@ CHANGELOG: dict[str, str] = {
         "• Play device support restored: microphone, touchscreen and leanback are no longer required features\n"
         "• Files list sits closer to the top; banners stay between sections"
     ),
+    "1.3.0": (
+        "• Native X11 display: Termux:X11's Xlorie runs inside the app and renders straight to an Android Surface — a real X server, no browser viewer, no RFB\n"
+        "• The desktop opens as a real Android window with its own toolbar, gestures, soft keyboard/IME, clipboard sync and PiP\n"
+        "• Its X11 settings screen (resolution, scaling, touch mode, extra keys, clipboard) is reachable from the app's display sheet and the Running row\n"
+        "• Multiple displays run side by side, each in its own tagged native window\n"
+        "• Start X display in your shell now exports DISPLAY over the guest's own /tmp (no xauth file), with shared-tmp shells handled\n"
+        "• Audio out and the microphone keep working through the in-app PulseAudio; the microphone is toggled from the persistent notification's Microphone action, which asks Android for the grant when turned on\n"
+        "• Guest app notifications are still forwarded as Android notifications\n"
+        "• The Xvnc, noVNC, WebView and LAN/tunnel sharing payloads are removed; QEMU now ships the shared-library closure itself (QEMU 11.1.4)\n"
+        "• Display options are simplified to what the app owns: display number, login options and audio; rendering lives in the native window's settings\n"
+        "• Updated proot-distro to 5.11.0"
+    ),
     "1.2.0": (
         "• Display engine rebuilt: TigerVNC's X server (Xvnc) runs INSIDE the app\n"
         "• Audio out and microphone for guest apps (PulseAudio, per-display bus)\n"

@@ -375,10 +375,12 @@ def test_views_contain_no_app_header():
 
 
 def test_navigation_bar_hidden_during_session():
-    """NavigationBar must step aside while a session is open, a display is
-    open, or either is in full screen (the display takeover)."""
+    """NavigationBar must step aside while a terminal session is open or the
+    terminal is full screen. The native X11 display is a separate Android
+    Activity and never takes over the Flutter screen."""
     source = (ROOT / "src" / "app_shell.py").read_text(encoding="utf-8")
-    assert "if entry is None and desk_session is None and not fullscreen:" in source
+    assert "if entry is None and not fullscreen:" in source
+    assert "DesktopView" not in source
 
 
 def test_terminal_has_no_hardcoded_quick_commands():
@@ -422,7 +424,7 @@ def test_help_is_the_one_reference_surface():
     for section in (
         "Getting started",
         "Terminal",
-        "Display viewer",
+        "Display window",
         "Resources",
         "Diagnostics",
         "About",
@@ -439,7 +441,6 @@ def test_help_is_the_one_reference_surface():
     for path in (
         "src/components/app_header.py",
         "src/screens/terminal/menu.py",
-        "src/screens/desktop/__init__.py",
         "src/screens/settings/__init__.py",
         "src/screens/onboarding_view.py",
     ):

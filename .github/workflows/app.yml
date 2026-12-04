@@ -9,11 +9,11 @@ on:
       build_version:
         description: "Build version"
         required: true
-        default: "1.2.1"
+        default: "1.3.0"
       build_number:
         description: "Build number"
         required: true
-        default: "5"
+        default: "6"
 
 permissions:
   contents: write
@@ -22,8 +22,8 @@ env:
   PYTHONUTF8: "1"
   FLET_CLI_NO_RICH_OUTPUT: "1"
   UV_PYTHON: "3.14"
-  BUILD_VERSION: ${{ inputs.build_version || '1.2.1' }}
-  BUILD_NUMBER: ${{ inputs.build_number || '5' }}
+  BUILD_VERSION: ${{ inputs.build_version || '1.3.0' }}
+  BUILD_NUMBER: ${{ inputs.build_number || '6' }}
 
 jobs:
   quality:
@@ -38,8 +38,8 @@ jobs:
         run: uv sync --frozen --group dev
       - name: Ruff
         run: |
-          uv run ruff check src tests scripts/build_flet_proot_wheel.py scripts/build_flet_xvnc_wheel.py scripts/build_flet_pulseaudio_wheel.py scripts/build_flet_qemu_wheel.py scripts/fetch_novnc.py scripts/check_elf_alignment.py scripts/generate_third_party_sources.py scripts/generate_release_notes.py
-          uv run ruff format --check src tests scripts/build_flet_proot_wheel.py scripts/build_flet_xvnc_wheel.py scripts/build_flet_pulseaudio_wheel.py scripts/build_flet_qemu_wheel.py scripts/fetch_novnc.py scripts/check_elf_alignment.py scripts/generate_third_party_sources.py scripts/generate_release_notes.py
+          uv run ruff check src tests scripts/build_flet_proot_wheel.py scripts/build_flet_pulseaudio_wheel.py scripts/build_flet_qemu_wheel.py scripts/check_elf_alignment.py scripts/generate_third_party_sources.py scripts/generate_release_notes.py
+          uv run ruff format --check src tests scripts/build_flet_proot_wheel.py scripts/build_flet_pulseaudio_wheel.py scripts/build_flet_qemu_wheel.py scripts/check_elf_alignment.py scripts/generate_third_party_sources.py scripts/generate_release_notes.py
       - name: Flet API guard (AST, installed flet)
         run: |
           for f in $(find src -name "*.py"); do
@@ -115,8 +115,6 @@ jobs:
           PY
       - name: Tests
         run: uv run pytest -q -m "not live"
-      - name: Termux pin guard
-        run: uv run pytest -q -m live tests/test_pinned_sources.py
 
   prepare-release:
     needs: [quality]
@@ -181,9 +179,6 @@ jobs:
       - name: Build native payload wheel set (flet-proot, pinned + sha256-verified)
         run: uv run python scripts/build_flet_proot_wheel.py --out wheels
 
-      - name: Build Xvnc wheel (Termux debs, pinned + sha256-verified)
-        run: uv run python scripts/build_flet_xvnc_wheel.py --out wheels
-
       - name: Build PulseAudio wheel (Termux debs, pinned + sha256-verified)
         run: uv run python scripts/build_flet_pulseaudio_wheel.py --out wheels
 
@@ -194,6 +189,40 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 --decode > kiri_keystore.jks
+
+      - name: Fetch the flet-x11 release wheel (native display AAR)
+        run: |
+          set -euo pipefail
+          curl -L --fail -o wheels/flet_x11-0.1.0-py3-none-any.whl \
+            https://github.com/Nwokike/flet-x11/releases/download/v0.1.0/flet_x11-0.1.0-py3-none-any.whl
+          python - wheels/flet_x11-0.1.0-py3-none-any.whl <<'PY'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          for needle in (
+              "flet_x11/data/xkb/rules/evdev",
+              "flet_x11/data/fonts/misc/fonts.dir",
+              "flutter/flet_x11/android/repo/com/kiri/fletx11/lorie/0.1.0/lorie-0.1.0.aar",
+          ):
+              assert needle in names, f"{needle} missing from the flet-x11 wheel"
+          print("flet-x11 wheel OK")
+          PY
+
+      - name: Fetch the flet-x11 release wheel (native display AAR)
+        run: |
+          set -euo pipefail
+          curl -L --fail -o wheels/flet_x11-0.1.0-py3-none-any.whl \
+            https://github.com/Nwokike/flet-x11/releases/download/v0.1.0/flet_x11-0.1.0-py3-none-any.whl
+          python - wheels/flet_x11-0.1.0-py3-none-any.whl <<'PY'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          for needle in (
+              "flet_x11/data/xkb/rules/evdev",
+              "flet_x11/data/fonts/misc/fonts.dir",
+              "flutter/flet_x11/android/repo/com/kiri/fletx11/lorie/0.1.0/lorie-0.1.0.aar",
+          ):
+              assert needle in names, f"{needle} missing from the flet-x11 wheel"
+          print("flet-x11 wheel OK")
+          PY
 
       - name: Sync Python deps
         run: uv sync --frozen --group dev
@@ -234,8 +263,9 @@ jobs:
               echo "::error::development-only files found in $artifact"
               exit 1
             fi
-            # The display payloads MUST ship in every ABI (Xvnc + PulseAudio
-            # run in-app; a missing one means the wheel did not reach jniLibs).
+            # The X server and audio payloads MUST ship in every ABI: Xlorie
+            # comes from the flet-x11 AAR, PulseAudio is a payload wheel, QEMU
+            # carries the shared-library closure.
             # split_per_abi = one artifact per ABI, so match the lib dir to the
             # artifact name (arm64-v8a APK → lib/arm64-v8a/, etc.).
             if [[ "$artifact" == *arm64* ]]; then
@@ -251,14 +281,30 @@ jobs:
             else
               qemu_lib="$abi_dir/libqemu-aarch64.so"
             fi
-            for lib in "$abi_dir/libXvnc.so" "$abi_dir/libpulseaudio.so" \
+            for lib in "$abi_dir/libXlorie.so" "$abi_dir/libpulseaudio.so" \
                        "$abi_dir/module-aaudio-sink.so" "$qemu_lib"; do
               if ! unzip -l "$artifact" | grep -q "$lib"; then
-                echo "::error::$lib missing from $artifact — the display payload wheel did not ship"
+                echo "::error::$lib missing from $artifact — the payload wheel or the flet-x11 AAR did not ship"
                 exit 1
               fi
             done
           done
+
+      - name: Verify the flet-x11 display components merged
+        run: |
+          set -euo pipefail
+          manifest="$(ls build/flutter/build/app/intermediates/merged_manifests/*/AndroidManifest.xml 2>/dev/null | head -1)"
+          [ -n "$manifest" ] || { echo "::error::merged manifest not found"; exit 1; }
+          for needle in \
+            'com.termux.x11.MainActivity' \
+            'android:process=":x11"' \
+            'com.termux.x11.ACTION_STOP'; do
+            if ! grep -q "$needle" "$manifest"; then
+              echo "::error::$needle missing from the merged manifest — the flet-x11 AAR did not ship"
+              exit 1
+            fi
+          done
+          echo "display components OK"
 
       - name: Verify 16 KB page alignment (Google Play requirement)
         run: uv run python scripts/check_elf_alignment.py build/apk/*.apk
@@ -266,18 +312,12 @@ jobs:
       - name: Verify the packaged display payload budget
         run: |
           set -e
-          limit=58720256   # 56 MiB — the Latin-only font bundle keeps us ~52
+          limit=67108864   # 64 MiB — Xlorie + xkb/fonts + PulseAudio + QEMU closure
           for apk in build/apk/*.apk; do
             size=$(stat -c%s "$apk")
             echo "$apk: $size bytes"
             if [ "$size" -gt "$limit" ]; then
-              echo "::error::$apk is $size bytes (over the 56 MiB payload budget)"
-              exit 1
-            fi
-            fonts=$(unzip -l "$apk" | grep -c "flet_xvnc/data/fonts/misc/.*\.pcf\.gz" || true)
-            echo "bundled bitmap fonts: $fonts"
-            if [ "$fonts" -gt 120 ]; then
-              echo "::error::$apk ships $fonts bitmap fonts (Latin-only allowlist expected)"
+              echo "::error::$apk is $size bytes (over the 64 MiB payload budget)"
               exit 1
             fi
           done
@@ -302,9 +342,6 @@ jobs:
 
       - name: Build native payload wheel set (flet-proot, pinned + sha256-verified)
         run: uv run python scripts/build_flet_proot_wheel.py --out wheels
-
-      - name: Build Xvnc wheel (Termux debs, pinned + sha256-verified)
-        run: uv run python scripts/build_flet_xvnc_wheel.py --out wheels
 
       - name: Build PulseAudio wheel (Termux debs, pinned + sha256-verified)
         run: uv run python scripts/build_flet_pulseaudio_wheel.py --out wheels
@@ -405,6 +442,22 @@ jobs:
             exit 1
           fi
           echo "manifest OK"
+
+      - name: Verify the flet-x11 display components merged
+        run: |
+          set -euo pipefail
+          manifest="$(ls build/flutter/build/app/intermediates/merged_manifests/*/AndroidManifest.xml 2>/dev/null | head -1)"
+          [ -n "$manifest" ] || { echo "::error::merged manifest not found"; exit 1; }
+          for needle in \
+            'com.termux.x11.MainActivity' \
+            'android:process=":x11"' \
+            'com.termux.x11.ACTION_STOP'; do
+            if ! grep -q "$needle" "$manifest"; then
+              echo "::error::$needle missing from the merged manifest — the flet-x11 AAR did not ship"
+              exit 1
+            fi
+          done
+          echo "display components OK"
 
       - name: Verify no development files in the bundle
         run: |

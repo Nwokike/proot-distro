@@ -1,7 +1,7 @@
 """Per-container capability probe — rootfs filesystem reads only.
 
 Instant by design: no proot spawn, no PTY, works offline. The display server
-(Xvnc + PulseAudio) runs in the app, so a container needs nothing installed for
+(Xlorie + PulseAudio) runs in the app, so a container needs nothing installed for
 a display; the probe exists to name the distro in the UI (and to give the
 post-remove/reset invalidation something real to drop).
 """

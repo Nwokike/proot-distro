@@ -16,11 +16,11 @@ from services.desk_service import DeskStatus
 
 
 def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
-    """One card per live session: key, port, Open, and the session menu."""
+    """One card per live session: key, Open, and the session menu."""
     rows = []
     for session in sessions:
-        # An app display runs one command; a bare display is the X server
-        # started from a terminal. The row icon says which.
+        # A bare display is the X server started from a terminal; an app
+        # display runs one command. The row icon says which.
         row_icon = (
             ft.Icons.DESKTOP_WINDOWS if session.mode == "display" else ft.Icons.WINDOW_ROUNDED
         )
@@ -31,6 +31,9 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
 
         def _stop(_e, key=session.key) -> None:
             page.run_task(methods.stop_display, key)
+
+        def _settings(_e, key=session.key) -> None:
+            page.run_task(methods.open_x11_settings, key)
 
         if stopping:
             # Immediate feedback while the stop runs — the row is removed
@@ -49,17 +52,27 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
         else:
             row_controls = [
                 ft.Icon(row_icon, size=tokens.ICON_MD, color=theme.ok()),
-                ft.Text(
-                    session.key,
-                    size=tokens.FONT_LG,
-                    weight=ft.FontWeight.W_600,
-                    color=theme.text(),
+                ft.Column(
+                    controls=[
+                        ft.Text(
+                            session.key,
+                            size=tokens.FONT_LG,
+                            weight=ft.FontWeight.W_600,
+                            color=theme.text(),
+                            max_lines=tokens.MAX_LINES_ONE,
+                            overflow=ft.TextOverflow.ELLIPSIS,
+                        ),
+                        ft.Text(
+                            f"X11 :{session.display} · {session.mode}"
+                            + (f" · {session.app_command}" if session.app_command else ""),
+                            size=tokens.FONT_XS,
+                            color=theme.text_dim(),
+                            max_lines=tokens.MAX_LINES_ONE,
+                            overflow=ft.TextOverflow.ELLIPSIS,
+                        ),
+                    ],
+                    spacing=tokens.SPACE_XXS,
                     expand=True,
-                ),
-                ft.Text(
-                    f"port {session.port}",
-                    size=tokens.FONT_SM,
-                    color=theme.text_dim(),
                 ),
                 ft.FilledButton(
                     "Open",
@@ -75,10 +88,8 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
                     tooltip="More",
                     items=[
                         ft.PopupMenuItem(
-                            content=ft.Text("Share"),
-                            on_click=lambda _e, k=session.key: page.run_task(
-                                methods.share_display, k
-                            ),
+                            content=ft.Text("X11 settings"),
+                            on_click=_settings,
                         ),
                         ft.PopupMenuItem(
                             content=ft.Text("Logs"),
@@ -115,8 +126,7 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
 
 def failed_rows(sessions: list, *, page, methods) -> list[ft.Control]:
     """Crash honesty: a failed display is a VISIBLE row — what happened,
-    its log, a same-shape Retry, and a Dismiss (never silent; device
-    audit 2026-11-13: crashed rows used to vanish without a word)."""
+    its log, a same-shape Retry, and a Dismiss (never silent)."""
     rows = []
     for session in sessions:
 
