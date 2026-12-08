@@ -3,8 +3,19 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from services import shortcut_service
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_shortcut_api_uses_framework_classes_only():
+    """AndroidX shortcut classes are R8-stripped from the release APK."""
+    source = (ROOT / "src" / "services" / "shortcut_service.py").read_text(encoding="utf-8")
+    assert "androidx." not in source
+    assert "Context.SHORTCUT_SERVICE" in source
+    assert "android.content.pm.ShortcutInfo$Builder" in source
 
 
 def test_payload_uri_round_trip():

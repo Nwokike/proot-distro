@@ -72,7 +72,6 @@ def build_display_options_panel(
     values = x11_prefs.read_all()
     facts = x11_prefs.capabilities()
     selected = groups or x11_options.GROUP_ORDER
-    expanded = {group: group == x11_options.OUTPUT for group in selected}
     panel = ft.Column(spacing=tokens.SPACE_SM, tight=True)
 
     def _apply(option: x11_options.X11Option, value: object) -> None:
@@ -206,12 +205,13 @@ def build_display_options_panel(
         ]
         if not options:
             return None
-        return ft.ExpansionTile(
-            title=ft.Text(group, size=tokens.FONT_SM, weight=ft.FontWeight.W_600),
-            expanded=expanded.get(group, False),
-            maintain_state=True,
-            on_change=lambda e, g=group: expanded.__setitem__(g, bool(e.control.expanded)),
-            controls=[_option_row(option) for option in options],
+        return ft.Column(
+            controls=[
+                ft.Text(group, size=tokens.FONT_SM, weight=ft.FontWeight.W_600),
+                *[_option_row(option) for option in options],
+            ],
+            spacing=tokens.SPACE_XS,
+            tight=True,
         )
 
     def _actions() -> ft.Control:
@@ -241,7 +241,11 @@ def build_display_options_panel(
                 color=theme.text_dim(),
             )
         ]
-        rows.extend(group for group in (_group(name) for name in selected) if group is not None)
+        groups_controls = [group for group in (_group(name) for name in selected) if group]
+        for index, group in enumerate(groups_controls):
+            if index:
+                rows.append(ft.Divider(height=1, color=theme.glass_border()))
+            rows.append(group)
         if groups is None:
             rows.append(_actions())
         return rows

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from controller_actions.app_misc import AppMiscMixin
+from controller_actions.session_fgs import SessionFgsMixin
 from core.state import state
 from services.desk_service import x11_runtime
 
@@ -89,3 +90,21 @@ def test_missing_payload_falls_back_to_a_running_display(monkeypatch):
 
     assert calls == ["arch-1"]
     assert state.active_display == "arch:1"
+
+
+def test_fgs_target_includes_a_starting_display():
+    """The first notification carries the real mic/payload instead of being
+    re-posted with different state when the session flips to RUNNING."""
+    session = SimpleNamespace(key="kali-rolling:0")
+
+    class _StartManager:
+        def starting(self):
+            return [session]
+
+        def running(self):
+            return []
+
+    class _FgsController(SessionFgsMixin):
+        desk_manager = _StartManager()
+
+    assert _FgsController()._mic_target() is session

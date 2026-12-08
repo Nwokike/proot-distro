@@ -20,11 +20,6 @@ def build_display_defaults(page: ft.Page, methods, on_change=None) -> ft.Control
         controls=[
             ft.Text("Screen", size=tokens.FONT_XS, color=theme.text_dim()),
             build_display_options_panel(page, methods),
-            ft.Text(
-                "Audio and guest notifications (app-side)",
-                size=tokens.FONT_XS,
-                color=theme.text_dim(),
-            ),
             _advanced_display_controls(on_change),
         ],
         spacing=tokens.SPACE_XS,
