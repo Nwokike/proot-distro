@@ -1,4 +1,4 @@
-"""Android home-screen shortcuts for preset apps (pyjnius + AndroidX)."""
+"""Android home-screen shortcuts for preset apps (framework ShortcutManager)."""
 
 from __future__ import annotations
 
@@ -39,18 +39,22 @@ def _activity():
 
 
 def _icon(activity, icon_path: str | None):
+    """A real .desktop bitmap, else the app icon (framework Icon, API 23+)."""
     from jnius import autoclass
 
-    IconCompat = autoclass("androidx.core.graphics.drawable.IconCompat")
+    Icon = autoclass("android.graphics.drawable.Icon")
     if icon_path:
         try:
             BitmapFactory = autoclass("android.graphics.BitmapFactory")
             bitmap = BitmapFactory.decodeFile(str(Path(icon_path)))
             if bitmap is not None:
-                return IconCompat.createWithBitmap(bitmap)
+                return Icon.createWithBitmap(bitmap)
         except Exception as exc:
             logger.debug("shortcut icon unavailable: %s", exc)
-    return IconCompat.createWithResource(activity, activity.getApplicationInfo().icon)
+    try:
+        return Icon.createWithResource(activity, activity.getApplicationInfo().icon)
+    except Exception:
+        return Icon.createWithResource(activity, autoclass("android.R$drawable").sym_def_app_icon)
 
 
 def pin(
@@ -67,7 +71,13 @@ def pin(
         from jnius import autoclass
 
         activity = _activity()
-        ShortcutManagerCompat = autoclass("androidx.core.content.pm.ShortcutManagerCompat")
+        Build = autoclass("android.os.Build$VERSION")
+        if int(Build.SDK_INT) < 26:
+            return None
+        Context = autoclass("android.content.Context")
+        manager = activity.getSystemService(Context.SHORTCUT_SERVICE)
+        if manager is None:
+            return None
         Intent = autoclass("android.content.Intent")
         Uri = autoclass("android.net.Uri")
         payload = json.dumps(
@@ -81,7 +91,7 @@ def pin(
         intent.putExtra(EXTRA, payload)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        Builder = autoclass("androidx.core.content.pm.ShortcutInfoCompat$Builder")
+        Builder = autoclass("android.content.pm.ShortcutInfo$Builder")
         shortcut = (
             Builder(activity, str(shortcut_id))
             .setActivity(activity.getComponentName())
@@ -91,10 +101,10 @@ def pin(
             .setIcon(_icon(activity, icon_path))
             .build()
         )
-        if ShortcutManagerCompat.isRequestPinShortcutSupported(activity):
-            ShortcutManagerCompat.requestPinShortcut(activity, shortcut, None)
+        if manager.isRequestPinShortcutSupported():
+            manager.requestPinShortcut(shortcut, None)
             return "pinned"
-        ShortcutManagerCompat.pushDynamicShortcut(activity, shortcut)
+        manager.pushDynamicShortcut(shortcut)
         return "dynamic"
     except Exception as exc:
         logger.debug("shortcut pin failed: %s", exc)

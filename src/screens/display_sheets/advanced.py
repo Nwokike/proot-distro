@@ -54,15 +54,18 @@ def _advanced_display_controls(on_change=None) -> ft.Control:
 
     pill = partial(_pill, on_change=on_change)
     switcher = partial(_switch_row, on_change=on_change)
-    return ft.ExpansionTile(
-        title=ft.Text("Audio and notifications", size=tokens.FONT_SM, weight=ft.FontWeight.W_600),
-        subtitle=ft.Text(
-            "Playback, microphone and guest notifications, applied when the display starts.",
-            size=tokens.FONT_XXS,
-            color=theme.text_dim(),
-        ),
-        expanded=False,
+    return ft.Column(
         controls=[
+            ft.Text(
+                "Audio and notifications",
+                size=tokens.FONT_SM,
+                weight=ft.FontWeight.W_600,
+            ),
+            ft.Text(
+                "Playback, microphone and guest notifications, applied when the display starts.",
+                size=tokens.FONT_XXS,
+                color=theme.text_dim(),
+            ),
             _row(
                 [
                     pill(
@@ -155,4 +158,6 @@ def _advanced_display_controls(on_change=None) -> ft.Control:
                 color=theme.text_dim(),
             ),
         ],
+        spacing=tokens.SPACE_XS,
+        tight=True,
     )

@@ -156,20 +156,20 @@ class SessionFgsMixin:
             return None
 
     def _mic_target(self):
-        """The display the notification's Microphone action toggles: the
-        focused one, else the most recently started running display."""
+        """The display the notification targets: focused, else the most
+        recently started running/starting display."""
         manager = getattr(self, "desk_manager", None)
         if manager is None:
             return None
-        running = manager.running()
-        if not running:
+        candidates = manager.running() + manager.starting()
+        if not candidates:
             return None
         from core.state import state
 
-        for session in running:
+        for session in candidates:
             if session.key == state.active_display:
                 return session
-        return running[-1]
+        return candidates[-1]
 
     async def _update_fgs(self, force: bool = False) -> None:
         """Ref-count the foreground service: it runs while ANY shell or

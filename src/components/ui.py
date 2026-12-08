@@ -231,21 +231,65 @@ def pill_dropdown(
     def _text(opt: str) -> str:
         return text_for.get(opt, opt)
 
-    return ft.PopupMenuButton(
+    face = ft.Text(
+        _text(value) if value else label,
+        size=tokens.FONT_XS,
+        weight=ft.FontWeight.W_600,
+        color=theme.primary(),
+        no_wrap=True,
+        overflow=ft.TextOverflow.ELLIPSIS,
+    )
+
+    def _items(selected: str) -> list[ft.PopupMenuItem]:
+        return [
+            ft.PopupMenuItem(
+                content=ft.Row(
+                    controls=[
+                        ft.Text(
+                            _text(opt),
+                            size=tokens.FONT_XS,
+                            weight=(
+                                ft.FontWeight.W_600 if opt == selected else ft.FontWeight.W_400
+                            ),
+                            color=theme.text(),
+                        ),
+                        ft.Icon(
+                            ft.Icons.CHECK_ROUNDED,
+                            size=tokens.ICON_XS,
+                            color=theme.primary(),
+                            visible=opt == selected,
+                        ),
+                    ],
+                    spacing=tokens.SPACE_XS,
+                ),
+                on_click=lambda _e, o=opt: _select(o),
+            )
+            for opt in options
+        ]
+
+    button: ft.PopupMenuButton
+
+    def _select(opt: str) -> None:
+        on_select(opt)
+        # Keep the face and the checkmarks correct even when the caller does
+        # not rebuild the surrounding panel (app-side audio pills, terminal).
+        face.value = _text(opt)
+        button.items = _items(opt)
+        try:
+            button.update()
+        except RuntimeError:
+            pass
+
+    button = ft.PopupMenuButton(
         content=ft.Container(
             content=ft.Row(
                 controls=[
                     ft.Icon(icon, size=tokens.ICON_SM, color=theme.primary()),
-                    ft.Text(
-                        _text(value) if value else label,
-                        size=tokens.FONT_XS,
-                        weight=ft.FontWeight.W_600,
-                        color=theme.primary(),
-                        no_wrap=True,
-                        overflow=ft.TextOverflow.ELLIPSIS,
-                    ),
+                    face,
                     ft.Icon(
-                        ft.Icons.EXPAND_MORE_ROUNDED, size=tokens.ICON_MICRO, color=theme.primary()
+                        ft.Icons.EXPAND_MORE_ROUNDED,
+                        size=tokens.ICON_MICRO,
+                        color=theme.primary(),
                     ),
                 ],
                 spacing=tokens.SPACE_XXS,
@@ -257,37 +301,11 @@ def pill_dropdown(
             border_radius=tokens.RADIUS_PILL,
             bgcolor=ft.Colors.with_opacity(tokens.OPACITY_TINT, theme.primary()),
         ),
-        items=[
-            ft.PopupMenuItem(
-                content=ft.Row(
-                    controls=[
-                        ft.Text(
-                            _text(opt),
-                            size=tokens.FONT_XS,
-                            weight=ft.FontWeight.W_600 if opt == value else ft.FontWeight.W_400,
-                            color=theme.text(),
-                        ),
-                        *(
-                            [
-                                ft.Icon(
-                                    ft.Icons.CHECK_ROUNDED,
-                                    size=tokens.ICON_XS,
-                                    color=theme.primary(),
-                                )
-                            ]
-                            if opt == value
-                            else []
-                        ),
-                    ],
-                    spacing=tokens.SPACE_XS,
-                ),
-                on_click=lambda _e, o=opt: on_select(o),
-            )
-            for opt in options
-        ],
+        items=_items(value),
         menu_position=ft.PopupMenuPosition.UNDER,
         tooltip=tooltip or label,
     )
+    return button
 
 
 def probe_banner(summary: str) -> ft.Control:
