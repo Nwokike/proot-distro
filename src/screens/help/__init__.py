@@ -162,7 +162,7 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
                     _row(
                         ft.Icons.TERMINAL_ROUNDED,
                         "3 · Launch",
-                        "Open shell for a terminal. Open display for one app or a full desktop.",
+                        "Open starts the installed desktop (or offers to install one); the terminal icon opens a shell, and Individual display runs one app or command.",
                     ),
                 ),
             ],

@@ -184,6 +184,10 @@ class SessionListingMixin:
         await self.ad_service.show_interstitial()
         container = entry.container
         settings = self._display_settings()
+        mic = bool(settings.get("mic", True))
+        if mic and not await self._ensure_mic_permission():
+            mic = False
+            self.show_snack("microphone permission not granted; starting without the mic")
         # If the shell was opened with --shared-tmp, the guest /tmp is the app
         # shared dir; the X socket must be created there or the shell cannot see
         # it. The session entry keeps the login options it was opened with.
@@ -194,7 +198,7 @@ class SessionListingMixin:
                 container,
                 bare=True,
                 options={"shared_tmp": shared_tmp},
-                mic=bool(settings.get("mic", False)),
+                mic=mic,
                 audio_latency_ms=int(settings.get("audio_latency_ms", 0) or 0),
                 audio_pm=int(settings.get("audio_pm", 2) or 2),
                 audio_rate=int(settings.get("audio_rate", 0) or 0),

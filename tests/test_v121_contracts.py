@@ -107,7 +107,7 @@ def test_ads_between_display_sections_and_after_the_home_distro_list():
     view = (ROOT / "src" / "screens" / "display_view.py").read_text(encoding="utf-8")
     distros = view.index('_section("Distros"')
     banner = view.index("pooled_banner_ad(AD_SLOT_DISPLAY, page)")
-    presets = view.index('_section("Presets"')
+    presets = view.index('"Individual app presets"')
     assert distros < banner < presets
     assert 'insert_periodic(preset_rows, "display-presets"' in view
     home = (ROOT / "src" / "screens" / "distro" / "__init__.py").read_text(encoding="utf-8")

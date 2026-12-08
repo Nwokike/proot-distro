@@ -12,6 +12,7 @@ from services.desk_service import x11_options, x11_prefs
 def test_keys_are_unique_and_grouped():
     keys = [option.key for option in x11_options.OPTIONS]
     assert len(keys) == len(set(keys))
+    assert len(keys) == 53  # every stored preference in upstream preferences.xml
     assert set(x11_options.GROUP_ORDER) == {option.group for option in x11_options.OPTIONS}
     assert all(x11_options.options_for(group) for group in x11_options.GROUP_ORDER)
 
@@ -79,7 +80,11 @@ def test_custom_resolution_needs_positive_dimensions():
     assert x11_prefs._valid(option, "1600x900")
 
 
-def test_apply_sends_the_receiver_broadcast_with_string_extras(monkeypatch):
+def test_apply_sends_the_receiver_broadcast_with_string_extras(monkeypatch, tmp_path):
+    prefs = tmp_path / "shared_prefs" / "ng.kiri.prootdistro_preferences.xml"
+    prefs.parent.mkdir()
+    monkeypatch.setattr(x11_prefs, "_prefs_path", lambda: prefs)
+
     class FakeIntent:
         def __init__(self, action):
             self.action = action
@@ -107,6 +112,7 @@ def test_apply_sends_the_receiver_broadcast_with_string_extras(monkeypatch):
     activity = FakeActivity()
     monkeypatch.setitem(sys.modules, "jnius", fake_jnius)
     monkeypatch.setattr(x11_prefs, "_activity", lambda: activity)
+    monkeypatch.setattr(x11_prefs, "_schedule_reconcile", lambda _values: None)
 
     assert (
         x11_prefs.apply(
@@ -122,12 +128,83 @@ def test_apply_sends_the_receiver_broadcast_with_string_extras(monkeypatch):
     intent = activity.sent[0]
     assert intent.action == x11_prefs.CHANGE_PREFERENCE
     assert intent.package == "ng.kiri.prootdistro"
-    assert intent.extras == {
-        "fullscreen": "true",
-        "displayScale": "150",
-        "displayResolutionMode": "scaled",
-        "displayResolutionCustom": "1600x900",
+    # Only the changed keys are re-applied; a false accessibility value would
+    # make upstream shut its interceptor down on an unrelated change.
+    assert set(intent.extras) == {
+        "fullscreen",
+        "displayScale",
+        "displayResolutionMode",
+        "displayResolutionCustom",
     }
+    assert intent.extras["fullscreen"] == "true"
+    assert intent.extras["displayScale"] == "150"
+    assert intent.extras["displayResolutionMode"] == "scaled"
+    assert intent.extras["displayResolutionCustom"] == "1600x900"
+
+
+def test_apply_persists_values_for_reopen(monkeypatch, tmp_path):
+    prefs = tmp_path / "shared_prefs" / "ng.kiri.prootdistro_preferences.xml"
+    prefs.parent.mkdir()
+    monkeypatch.setattr(x11_prefs, "_prefs_path", lambda: prefs)
+    monkeypatch.setattr(x11_prefs, "_broadcast", lambda _values: True)
+    monkeypatch.setattr(x11_prefs, "_schedule_reconcile", lambda _values: None)
+
+    assert x11_prefs.apply(
+        {
+            "displayResolutionMode": "native",
+            "forceOrientation": "auto",
+            "fullscreen": True,
+            "touchMode": "3",
+        }
+    )
+    reopened = x11_prefs.read_all()
+    assert reopened["displayResolutionMode"] == "native"
+    assert reopened["forceOrientation"] == "auto"
+    assert reopened["fullscreen"] is True
+    assert reopened["touchMode"] == "3"
+
+
+def test_migration_repairs_fixed_landscape_once(monkeypatch, tmp_path):
+    prefs = tmp_path / "shared_prefs" / "ng.kiri.prootdistro_preferences.xml"
+    prefs.parent.mkdir()
+    prefs.write_text(
+        '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n'
+        "<map>\n"
+        '  <string name="displayResolutionMode">exact</string>\n'
+        '  <string name="displayResolutionExact">1280x1024</string>\n'
+        '  <string name="forceOrientation">landscape</string>\n'
+        "</map>\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(x11_prefs, "_prefs_path", lambda: prefs)
+    monkeypatch.setattr(x11_prefs, "_broadcast", lambda _values: True)
+    monkeypatch.setattr(x11_prefs, "_schedule_reconcile", lambda _values: None)
+
+    x11_prefs.migrate_stale()
+
+    values = x11_prefs.read_all()
+    assert values["displayResolutionMode"] == "native"
+    assert values["forceOrientation"] == "auto"
+
+
+def test_migration_resets_any_fixed_resolution(monkeypatch, tmp_path):
+    prefs = tmp_path / "shared_prefs" / "ng.kiri.prootdistro_preferences.xml"
+    prefs.parent.mkdir()
+    prefs.write_text(
+        '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n'
+        "<map>\n"
+        '  <string name="displayResolutionMode">custom</string>\n'
+        '  <string name="displayResolutionCustom">800x480</string>\n'
+        "</map>\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(x11_prefs, "_prefs_path", lambda: prefs)
+    monkeypatch.setattr(x11_prefs, "_broadcast", lambda _values: True)
+    monkeypatch.setattr(x11_prefs, "_schedule_reconcile", lambda _values: None)
+
+    x11_prefs.migrate_stale()
+
+    assert x11_prefs.read_all()["displayResolutionMode"] == "native"
 
 
 def test_ensure_defaults_writes_only_missing_keys(monkeypatch):

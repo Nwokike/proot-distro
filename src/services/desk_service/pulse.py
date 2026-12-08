@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
-from typing import ClassVar
 
 from core import storage_paths
 
@@ -15,8 +13,6 @@ from .x11_paths import (
     module_path,
     pulseaudio_binary,
 )
-
-logger = logging.getLogger(__name__)
 
 
 def write_pulse_config(
@@ -66,6 +62,7 @@ def write_pulse_config(
         if mic_format:
             mic_args += f" format={mic_format}"
         lines.append(f"load-module {module_path('module-sles-source.so')}{mic_args}")
+        lines.append("set-default-source mic")
     lines.append(
         # serve guest apps over loopback TCP
         f"load-module {module_path('module-native-protocol-tcp.so')}"
@@ -75,44 +72,6 @@ def write_pulse_config(
     path = pa_dir / "default.pa"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
-
-
-def request_mic_permission() -> None:
-    """Grant RECORD_AUDIO at RUNTIME before the mic module loads.
-
-    Android's dangerous permissions need a runtime grant — declaring
-    RECORD_AUDIO in the manifest is not enough, and PulseAudio's sles-source
-    fails with "Failed to initialize OpenSL ES: error 9" until the user allows
-    it (device 2026-11-13). The Activity comes from serious_python's own
-    embedding class; requestPermissions runs on the UI thread."""
-    try:
-        from jnius import PythonJavaClass, autoclass, java_method
-
-        activity = autoclass("com.flet.serious_python_android.PythonActivity").mActivity
-        if activity is None:
-            return
-        PackageManager = autoclass("android.content.pm.PackageManager")
-        if (
-            activity.checkSelfPermission("android.permission.RECORD_AUDIO")
-            == PackageManager.PERMISSION_GRANTED
-        ):
-            return
-
-        def _ask() -> None:
-            activity.requestPermissions(["android.permission.RECORD_AUDIO"], 4713)
-
-        class _UiRunnable(PythonJavaClass):  # pyjnius Java-interface shape
-            __javainterfaces__: ClassVar[list] = ["java/lang/Runnable"]
-            __javacontext__: ClassVar[str] = "app"
-
-            @java_method("()V")
-            def run(self) -> None:
-                _ask()
-
-        activity.runOnUiThread(_UiRunnable())
-        logger.info("display: requested the microphone permission")
-    except Exception as exc:  # desktop/no pyjnius — audio degradation only
-        logger.debug("mic permission request skipped: %s", exc)
 
 
 def pulseaudio_command(
@@ -130,10 +89,9 @@ def pulseaudio_command(
     """The PulseAudio daemon argv + env (one app-wide daemon; the manager starts
     it with the first display and stops it with the last). -n skips the missing
     system default.pa; -F runs ours, which loads every module by absolute path.
-    `mic`/`latency_ms`/`pm` configure the module lines (see write_pulse_config);
-    the RECORD_AUDIO grant is requested only when the mic is enabled."""
-    if mic:
-        request_mic_permission()
+    `mic`/`latency_ms`/`pm` configure the module lines (see write_pulse_config).
+    The controller must obtain the RECORD_AUDIO grant before passing mic=True;
+    this layer cannot await an Android permission dialog."""
     binary = pulseaudio_binary()
     runtime = storage_paths.support_root() / "runtime"
     script = write_pulse_config(

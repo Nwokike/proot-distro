@@ -136,7 +136,7 @@ def build_active_install_banner(page: ft.Page) -> ft.Control | None:
                         expand=True,
                     ),
                     ft.FilledButton(
-                        "Open shell",
+                        "Terminal",
                         icon=ft.Icons.TERMINAL_ROUNDED,
                         on_click=_open,
                         height=tokens.CONTROL_SM,

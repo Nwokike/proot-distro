@@ -32,9 +32,6 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
         def _stop(_e, key=session.key) -> None:
             page.run_task(methods.stop_display, key)
 
-        def _settings(_e, key=session.key) -> None:
-            page.run_task(methods.open_display_settings, key)
-
         def _native_prefs(_e, key=session.key) -> None:
             page.run_task(methods.open_x11_settings, key)
 
@@ -69,7 +66,7 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
                             overflow=ft.TextOverflow.ELLIPSIS,
                         ),
                         ft.Text(
-                            f"X11 :{session.display} · {session.mode}"
+                            f"Individual display :{session.display} · {session.mode}"
                             + (f" · {session.app_command}" if session.app_command else ""),
                             size=tokens.FONT_XS,
                             color=theme.text_dim(),
@@ -93,10 +90,6 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
                     icon_size=tokens.ICON_MD,
                     tooltip="More",
                     items=[
-                        ft.PopupMenuItem(
-                            content=ft.Text("Display settings"),
-                            on_click=_settings,
-                        ),
                         ft.PopupMenuItem(
                             content=ft.Text("Termux:X11 preferences"),
                             on_click=_native_prefs,

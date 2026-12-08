@@ -1,10 +1,11 @@
-"""The display settings dialog must build offline from the option table."""
+"""The inline display options panel must build offline from the table."""
 
 from __future__ import annotations
 
 import flet as ft
 
-from screens.display_settings import _enabled, _visible, show_display_settings
+from core.state import DEFAULT_DISPLAY_SETTINGS, merge_display_settings
+from screens.display_settings import _enabled, _visible, build_display_options_panel
 from services.desk_service import x11_options
 
 
@@ -12,30 +13,33 @@ class _Page:
     width = 420
     height = 860
 
-    def __init__(self) -> None:
-        self.shown: list[ft.AlertDialog] = []
-
-    def show_dialog(self, dialog: ft.AlertDialog) -> None:
-        self.shown.append(dialog)
-
-    def pop_dialog(self) -> None:
-        pass
-
 
 class _Methods:
     def show_snack(self, _text: str) -> None:
         pass
 
-    def open_x11_settings(self, _key=None) -> None:
-        pass
+
+def test_microphone_starts_on_and_settings_are_versioned():
+    assert DEFAULT_DISPLAY_SETTINGS["mic"] is True
+    assert DEFAULT_DISPLAY_SETTINGS["_display_settings_version"] == 2
 
 
-def test_dialog_builds_from_every_option():
-    page = _Page()
-    show_display_settings(page, _Methods())
+def test_old_mic_off_setting_is_migrated_but_a_versioned_choice_is_kept():
+    migrated = merge_display_settings({"mic": False, "audio_pm": 1})
+    assert migrated["mic"] is True
+    assert migrated["_display_settings_version"] == 2
+    assert migrated["audio_pm"] == 1
 
-    assert len(page.shown) == 1
-    assert isinstance(page.shown[0], ft.AlertDialog)
+    chosen = merge_display_settings({"mic": False, "_display_settings_version": 2, "audio_pm": 0})
+    assert chosen["mic"] is False
+    assert chosen["audio_pm"] == 0
+
+
+def test_panel_builds_from_every_option():
+    panel = build_display_options_panel(_Page(), _Methods())
+
+    assert isinstance(panel, ft.Column)
+    assert panel.controls
 
 
 def test_upstream_visibility_and_enable_rules():

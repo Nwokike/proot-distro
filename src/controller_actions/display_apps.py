@@ -26,6 +26,96 @@ class DisplayAppsMixin:
     # old, so an app installed inside a running container appears by itself.
     APPS_STALE_AFTER_SEC = 60.0
 
+    async def pin_shortcut(
+        self,
+        container: str,
+        label: str,
+        command: str,
+        options: dict | None = None,
+        icon_path: str | None = None,
+    ) -> None:
+        """Pin a preset/detected app to the Android home screen."""
+        import asyncio
+        import hashlib
+
+        from services import shortcut_service
+
+        shortcut_id = "pd:" + hashlib.sha256(f"{container}\0{command}".encode()).hexdigest()[:24]
+        result = await asyncio.to_thread(
+            shortcut_service.pin,
+            shortcut_id=shortcut_id,
+            label=label,
+            container=container,
+            command=command,
+            options=options or {},
+            icon_path=icon_path,
+        )
+        if result == "pinned":
+            self.show_snack("confirm the shortcut on your home screen")
+        elif result == "dynamic":
+            self.show_snack("shortcut added to the app's long-press menu")
+        else:
+            self.show_snack("could not add the shortcut")
+
+    async def launch_shortcut(self, payload: dict | None = None) -> None:
+        """Run a preset delivered by a pinned shortcut, if any.
+
+        A cold start delivers the same payload twice (the intent extra and the
+        deep-link route). A running or starting copy of the same command is
+        resumed instead of started again, which also makes a repeated tap on a
+        pinned shortcut focus the window the user already has."""
+        import asyncio
+
+        from services import desk_service, shortcut_service
+
+        if payload is None:
+            payload = await asyncio.to_thread(shortcut_service.launch_payload)
+        if not payload:
+            payload = getattr(self, "_pending_shortcut", None)
+            self._pending_shortcut = None
+        if not payload:
+            return
+        if not state.app_ready:
+            # A route event can arrive before init() has loaded containers;
+            # keep it and launch after the first render.
+            self._pending_shortcut = payload
+            return
+        self._pending_shortcut = None
+        container = str(payload.get("container") or "")
+        command = str(payload.get("command") or "")
+        if not container or not command:
+            return
+        if not any(row.get("name") == container for row in (state.containers or [])):
+            self.show_snack(f"This Linux was removed: {container}")
+            return
+        for session in self.desk_manager.for_container(container):
+            if session.app_command != command:
+                continue
+            if session.status is desk_service.DeskStatus.RUNNING:
+                await self.resume_display(session.key)
+                return
+            if session.status is desk_service.DeskStatus.STARTING:
+                return
+        options = payload.get("options")
+        await self.start_display(
+            container,
+            app_command=command,
+            options=options if isinstance(options, dict) else None,
+        )
+
+    async def on_route_change(self, e) -> None:
+        """Handle a prootdistro:// deep link (cold or warm) from a shortcut."""
+        from services import shortcut_service
+
+        route = str(getattr(e, "route", "") or self.page.route or "")
+        if route.startswith("/launch"):
+            route = "prootdistro://launch" + route[len("/launch") :]
+        elif route.startswith("/"):
+            route = f"prootdistro://launch{route}"
+        payload = shortcut_service.payload_from_uri(route)
+        if payload:
+            await self.launch_shortcut(payload)
+
     async def probe_apps(self, container: str, force: bool = False) -> None:
         """Detect the preset GUI apps this container actually has.
 

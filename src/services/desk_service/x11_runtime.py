@@ -36,7 +36,6 @@ from . import x11_paths
 from .pulse import (
     probe_pulseaudio,
     pulseaudio_command,
-    request_mic_permission,
     write_pulse_config,
 )
 from .x11_paths import (
@@ -76,7 +75,6 @@ __all__ = [
     "probe_pulseaudio",
     "pulseaudio_binary",
     "pulseaudio_command",
-    "request_mic_permission",
     "safe_tag",
     "server_argv",
     "server_env",

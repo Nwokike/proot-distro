@@ -52,6 +52,15 @@ class AppMiscMixin:
         except RuntimeError:
             pass  # session destroyed — nothing left to toggle
 
+    def _restore_wakelock(self) -> None:
+        """Re-apply the lock after a temporary job (an install) finishes."""
+        active = (
+            bool(state.active_display)
+            or bool(getattr(self.session_manager, "entries", None))
+            or bool(self.desk_manager.running())
+        )
+        self._wakelock(active)
+
     async def on_lifecycle(self, e) -> None:
         """Pause → drop the wakelock + persist settings; resume → wakelock back
         iff work is visible. The FGS keeps the processes alive either way."""
@@ -65,6 +74,7 @@ class AppMiscMixin:
             if has_work:
                 self._wakelock(True)
             await self._update_fgs()
+            await self.launch_shortcut()
 
     async def _persist_display_settings(self) -> None:
         prefs = getattr(self, "prefs", None)
@@ -442,6 +452,8 @@ class AppMiscMixin:
         means nothing appears. Titles/bodies are bounded and de-duplicated."""
         notifications = getattr(self, "notifications", None)
         if notifications is None:
+            return
+        if not await self._ensure_notification_permission():
             return
         text = " · ".join(part for part in (summary, body) if part).strip()
         if not text:

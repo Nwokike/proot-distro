@@ -5,6 +5,7 @@ from __future__ import annotations
 import flet as ft
 
 DEFAULT_DISPLAY_SETTINGS: dict = {
+    "_display_settings_version": 2,
     "audio_rate": 0,
     "audio_no_close_hack": False,
     "mic_rate": 0,
@@ -13,7 +14,7 @@ DEFAULT_DISPLAY_SETTINGS: dict = {
     "resample_method": "",
     "audio_latency_ms": 0,
     "audio_pm": 2,
-    "mic": False,  # OFF at start; the toolbar/notification owns it
+    "mic": True,  # ON when a display starts; notification/Running row can turn it off
     "forward_guest_notifications": True,
 }
 
@@ -23,6 +24,20 @@ def _is_online(types) -> bool:
     if not types:
         return True
     return any(getattr(item, "value", item) not in ("none", "None") for item in types)
+
+
+def merge_display_settings(loaded: dict) -> dict:
+    """Defaults + saved values, repairing the 1.3.0 test build's mic default."""
+    try:
+        version = int(loaded.get("_display_settings_version", 0) or 0)
+    except TypeError, ValueError:
+        version = 0
+    if version < 2:
+        # The old build persisted mic=False and had no start-time switch; a
+        # runtime toggle never wrote to this store.
+        loaded["mic"] = True
+        loaded["_display_settings_version"] = 2
+    return {**DEFAULT_DISPLAY_SETTINGS, **loaded}
 
 
 DEFAULT_TERMINAL_SETTINGS: dict = {

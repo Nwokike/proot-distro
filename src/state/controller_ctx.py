@@ -85,18 +85,21 @@ class ControllerMethods:
     # Display / X11 sessions — methods take the session key "container:display"
     # (start_display takes the container and picks a display number).
     open_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
+    open_desktop: Callable[[str], Awaitable[None]] = field(default=_noop_async)
+    open_desktop_install: Callable[[str], Awaitable[None]] = field(default=_noop_async)
+    install_desktop: Callable[[str, str], Awaitable[None]] = field(default=_noop_async)
+    pin_shortcut: Callable[..., Awaitable[None]] = field(default=_noop_async)
     probe_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     probe_apps: Callable[[str, bool], Awaitable[None]] = field(default=_noop_async)
-    start_display: Callable[
-        [str, str | None, str | None, int | None, dict | None], Awaitable[None]
-    ] = field(default=_noop_async)
+    start_display: Callable[[str, str | None, int | None, dict | None, bool], Awaitable[None]] = (
+        field(default=_noop_async)
+    )
     stop_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     set_display_mic: Callable[[str, bool], Awaitable[None]] = field(default=_noop_async)
     start_x_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     retry_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     resume_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     show_display_logs: Callable[[str], Awaitable[None]] = field(default=_noop_async)
-    open_display_settings: Callable[[str | None], Awaitable[None]] = field(default=_noop_async)
     open_x11_settings: Callable[[str | None], Awaitable[None]] = field(default=_noop_async)
 
     # Build / push (Dockerfile → OCI image → registry)

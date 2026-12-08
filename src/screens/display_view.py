@@ -64,12 +64,16 @@ def DisplayView() -> ft.Control:
 
     if running:
         sections.append(
-            _section("Running", None, session_rows(running, page=page, methods=methods))
+            _section("Individual displays", None, session_rows(running, page=page, methods=methods))
         )
 
     failed = manager.failed() if manager else []
     if failed:
-        sections.append(_section("Failed", None, failed_rows(failed, page=page, methods=methods)))
+        sections.append(
+            _section(
+                "Failed individual displays", None, failed_rows(failed, page=page, methods=methods)
+            )
+        )
 
     # The progress card is driven by state.display_status.
     starting_key = ""
@@ -157,6 +161,16 @@ def DisplayView() -> ft.Control:
             None,
         )
 
+        def _pin(_e) -> None:
+            page.run_task(
+                methods.pin_shortcut,
+                container_name,
+                str(preset.get("name", cmd)),
+                with_sandbox(cmd, checked),
+                _preset_options(preset),
+                preset_icon,
+            )
+
         def _run(_e) -> None:
             if not container_name:
                 return
@@ -201,6 +215,12 @@ def DisplayView() -> ft.Control:
                                 on_change=lambda e, c=cmd: set_sandbox(
                                     {**sandbox, c: bool(e.control.value)}
                                 ),
+                            ),
+                            ft.IconButton(
+                                icon=ft.Icons.ADD_TO_HOME_SCREEN,
+                                icon_size=tokens.ICON_SM,
+                                tooltip="Add to home screen",
+                                on_click=_pin,
                             ),
                             ft.IconButton(
                                 icon=ft.Icons.DELETE_OUTLINE_ROUNDED,
@@ -253,8 +273,8 @@ def DisplayView() -> ft.Control:
                             expand=True,
                         ),
                         ft.FilledButton(
-                            "Open display",
-                            icon=ft.Icons.DESKTOP_WINDOWS,
+                            "Individual display",
+                            icon=ft.Icons.WINDOW_ROUNDED,
                             on_click=_open,
                             height=tokens.CONTROL_SM,
                             style=styles.pill_button_style(),
@@ -287,6 +307,16 @@ def DisplayView() -> ft.Control:
                     with_sandbox(command, bool(sandbox.get(command, sandbox_default(command)))),
                     None,
                     None,
+                )
+
+            def _pin_detected(_e, c=container_name, app=app, checked=checked) -> None:
+                page.run_task(
+                    methods.pin_shortcut,
+                    c,
+                    str(app.get("label", "")),
+                    with_sandbox(str(app.get("cmd", "")), checked),
+                    None,
+                    app.get("icon"),
                 )
 
             detected_rows.append(
@@ -336,6 +366,12 @@ def DisplayView() -> ft.Control:
                         spacing=tokens.SPACE_XXS,
                         tight=True,
                     ),
+                    trailing=ft.IconButton(
+                        icon=ft.Icons.ADD_TO_HOME_SCREEN,
+                        icon_size=tokens.ICON_SM,
+                        tooltip="Add to home screen",
+                        on_click=_pin_detected,
+                    ),
                     on_click=_run_detected,
                 )
             )
@@ -375,7 +411,11 @@ def DisplayView() -> ft.Control:
         tight=True,
     )
     sections.append(
-        _section("Presets", refresh_action, [card(preset_content, padding=tokens.SPACE_SM)])
+        _section(
+            "Individual app presets",
+            refresh_action,
+            [card(preset_content, padding=tokens.SPACE_SM)],
+        )
     )
 
     sections.append(ft.Container(height=tokens.NAV_BAR_CLEARANCE))

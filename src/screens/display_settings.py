@@ -1,20 +1,18 @@
-"""Display settings: every native Termux:X11 option, rendered from the table.
+"""Inline builders for every real Termux:X11 display option.
 
-The rows come from ``x11_options.OPTIONS`` — the same keys, defaults and
-allowed values as Termux:X11's own preferences. Nothing is invented here; the
-screen is a renderer for that table. Changes go through ``x11_prefs.apply`` so
-a running display reloads them immediately.
+The controls are rendered in the Settings page and inside the open-display
+sheet, not in a separate settings dialog. Values and allowed choices come from
+``x11_options``; applying them persists the shared-preferences XML and notifies
+a running display through Termux:X11's own receiver.
 """
 
 from __future__ import annotations
 
 import flet as ft
 
-from components.ui import house_field, switch_row
+from components.ui import house_field, pill_dropdown, switch_row
 from core import theme, tokens
 from services.desk_service import x11_options, x11_prefs
-
-from .display_sheets.common import _dialog_height, _sheet_width
 
 
 def _visible(option: x11_options.X11Option, values: dict, facts: dict) -> bool:
@@ -63,85 +61,19 @@ def _enabled(option: x11_options.X11Option, values: dict, facts: dict) -> bool:
     return True
 
 
-def _dropdown(
-    option: x11_options.X11Option, value: str, on_select, *, disabled: bool
-) -> ft.Dropdown:
-    return ft.Dropdown(
-        label=option.label,
-        value=str(value),
-        options=[ft.DropdownOption(key=key, text=text) for key, text in option.choices],
-        on_select=lambda e: on_select(e.control.value),
-        disabled=disabled,
-        text_size=tokens.FONT_XS,
-        dense=True,
-        filled=True,
-        fill_color=ft.Colors.with_opacity(tokens.OPACITY_TINT, theme.text()),
-        border=ft.OutlineInputBorder(
-            border_radius=tokens.RADIUS_MD,
-            side=ft.BorderSide(0),
-        ),
-        content_padding=ft.Padding(
-            tokens.SPACE_MD, tokens.SPACE_XS, tokens.SPACE_MD, tokens.SPACE_XS
-        ),
-        menu_height=320,
-        enable_search=True,
-    )
-
-
-def _slider(option: x11_options.X11Option, value: int, on_change, *, disabled: bool) -> ft.Control:
-    def _done(e) -> None:
-        raw = float(e.control.value)
-        step = max(1, int(option.step))
-        snapped = int(round(raw / step) * step)
-        snapped = max(int(option.minimum), min(int(option.maximum), snapped))
-        on_change(snapped)
-
-    return ft.Column(
-        controls=[
-            ft.Row(
-                controls=[
-                    ft.Text(option.label, size=tokens.FONT_XS, color=theme.text()),
-                    ft.Text(
-                        f"{value}{option.suffix}",
-                        size=tokens.FONT_XS,
-                        color=theme.text_dim(),
-                    ),
-                ],
-                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-            ),
-            ft.Slider(
-                min=float(option.minimum),
-                max=float(option.maximum),
-                divisions=max(
-                    1, (int(option.maximum) - int(option.minimum)) // max(1, option.step)
-                ),
-                value=float(value),
-                label=f"{value}{option.suffix}",
-                on_change_end=_done,
-                disabled=disabled,
-            ),
-        ],
-        spacing=tokens.SPACE_XXS,
-        tight=True,
-    )
-
-
-def show_display_settings(page: ft.Page, methods, key: str | None = None) -> None:
-    """Open the complete native display option surface."""
+def build_display_options_panel(
+    page: ft.Page, methods, *, groups: tuple[str, ...] | None = None
+) -> ft.Control:
+    """Render the real options inline; changes persist and apply live."""
+    try:
+        x11_prefs.ensure_defaults()
+    except Exception:
+        pass
     values = x11_prefs.read_all()
     facts = x11_prefs.capabilities()
-    expanded = {group: group == x11_options.OUTPUT for group in x11_options.GROUP_ORDER}
-    dlg: ft.AlertDialog
-
-    def _reload() -> None:
-        rows: list[ft.Control] = [
-            *_intro(),
-            _actions(),
-            *_groups(),
-        ]
-        body.controls = rows
-        if dlg.open:
-            dlg.update()
+    selected = groups or x11_options.GROUP_ORDER
+    expanded = {group: group == x11_options.OUTPUT for group in selected}
+    panel = ft.Column(spacing=tokens.SPACE_SM, tight=True)
 
     def _apply(option: x11_options.X11Option, value: object) -> None:
         if option.key == "extra_keys_config" and not str(value).strip():
@@ -157,7 +89,7 @@ def show_display_settings(page: ft.Page, methods, key: str | None = None) -> Non
             elif option.key == "displayResolutionCustom":
                 methods.show_snack("use WIDTHxHEIGHT, for example 1600x900")
             else:
-                methods.show_snack(f"could not apply {option.label.lower()}")
+                methods.show_snack(f"could not save {option.label.lower()}")
             _reload()  # a rejected switch must snap back to the stored value
             return
         values[option.key] = value
@@ -165,7 +97,7 @@ def show_display_settings(page: ft.Page, methods, key: str | None = None) -> Non
 
     def _option_row(option: x11_options.X11Option) -> ft.Control:
         value = values.get(option.key, option.default)
-        disabled = not _enabled(option, values, facts)
+        enabled = _enabled(option, values, facts)
         control: ft.Control
         if option.kind == "bool":
             control = switch_row(
@@ -174,21 +106,69 @@ def show_display_settings(page: ft.Page, methods, key: str | None = None) -> Non
                 lambda e, o=option: _apply(o, bool(e.control.value)),
                 tooltip=option.summary,
             )
-            if disabled:
+            if not enabled:
                 control = ft.Container(content=control, disabled=True)
         elif option.kind == "list":
-            control = _dropdown(
-                option,
-                str(value),
-                lambda v, o=option: _apply(o, v),
-                disabled=disabled,
+            labels = dict(option.choices)
+            control = ft.Column(
+                controls=[
+                    ft.Text(option.label, size=tokens.FONT_XS, color=theme.text_dim()),
+                    pill_dropdown(
+                        option.label,
+                        ft.Icons.TUNE_ROUNDED,
+                        [key for key, _text in option.choices],
+                        str(value),
+                        lambda selected, o=option: _apply(o, selected),
+                        tooltip=option.summary or option.label,
+                        labels=labels,
+                    ),
+                ],
+                spacing=tokens.SPACE_XXS,
+                tight=True,
             )
+            if not enabled:
+                control = ft.Container(content=control, disabled=True)
         elif option.kind == "int":
-            control = _slider(
-                option,
-                int(value),
-                lambda v, o=option: _apply(o, v),
-                disabled=disabled,
+
+            def _done(e, o=option) -> None:
+                step = max(1, int(o.step))
+                snapped = int(round(float(e.control.value) / step) * step)
+                snapped = max(int(o.minimum), min(int(o.maximum), snapped))
+                _apply(o, snapped)
+
+            control = ft.Column(
+                controls=[
+                    ft.Row(
+                        controls=[
+                            ft.Text(
+                                option.label,
+                                size=tokens.FONT_XS,
+                                color=theme.text(),
+                                expand=True,
+                            ),
+                            ft.Text(
+                                f"{int(value)}{option.suffix}",
+                                size=tokens.FONT_XS,
+                                color=theme.text_dim(),
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    ),
+                    ft.Slider(
+                        min=float(option.minimum),
+                        max=float(option.maximum),
+                        divisions=max(
+                            1,
+                            (int(option.maximum) - int(option.minimum)) // max(1, option.step),
+                        ),
+                        value=float(int(value)),
+                        label=f"{int(value)}{option.suffix}",
+                        on_change_end=_done,
+                        disabled=not enabled,
+                    ),
+                ],
+                spacing=tokens.SPACE_XXS,
+                tight=True,
             )
         else:
             multiline = option.key == "extra_keys_config"
@@ -205,7 +185,7 @@ def show_display_settings(page: ft.Page, methods, key: str | None = None) -> Non
                 on_submit=lambda e, o=option: _apply(o, e.control.value),
                 on_blur=lambda e, o=option: _apply(o, e.control.value),
             )
-            if disabled:
+            if not enabled:
                 control = ft.Container(content=control, disabled=True)
         if option.summary and option.kind != "string":
             control = ft.Column(
@@ -218,57 +198,32 @@ def show_display_settings(page: ft.Page, methods, key: str | None = None) -> Non
             )
         return control
 
-    def _groups() -> list[ft.Control]:
-        groups: list[ft.Control] = []
-        for group in x11_options.GROUP_ORDER:
-            options = [
-                option
-                for option in x11_options.options_for(group)
-                if _visible(option, values, facts)
-            ]
-            if not options:
-                continue
-            groups.append(
-                ft.ExpansionTile(
-                    title=ft.Text(group, size=tokens.FONT_SM, weight=ft.FontWeight.W_600),
-                    expanded=expanded.get(group, False),
-                    maintain_state=True,
-                    on_change=lambda e, g=group: expanded.__setitem__(g, bool(e.control.expanded)),
-                    controls=[_option_row(option) for option in options],
-                )
-            )
-        return groups
-
-    def _intro() -> list[ft.Control]:
-        rows = [
-            ft.Text(
-                "Rendering, input, keyboard and extra-key options are Termux:X11's own; "
-                "changes apply to the running display immediately.",
-                size=tokens.FONT_XXS,
-                color=theme.text_dim(),
-            )
+    def _group(group: str) -> ft.Control | None:
+        options = [
+            option
+            for option in x11_options.options_for(group)
+            if not option.hidden and _visible(option, values, facts)
         ]
-        if values.get("storeSecondaryDisplayPreferencesSeparately"):
-            rows.append(
-                ft.Text(
-                    "Secondary-display preferences are stored per display; open "
-                    "Termux:X11 preferences on that display to edit its own set.",
-                    size=tokens.FONT_XXS,
-                    color=theme.text_dim(),
-                )
-            )
-        return rows
+        if not options:
+            return None
+        return ft.ExpansionTile(
+            title=ft.Text(group, size=tokens.FONT_SM, weight=ft.FontWeight.W_600),
+            expanded=expanded.get(group, False),
+            maintain_state=True,
+            on_change=lambda e, g=group: expanded.__setitem__(g, bool(e.control.expanded)),
+            controls=[_option_row(option) for option in options],
+        )
 
     def _actions() -> ft.Control:
         return ft.Row(
             controls=[
-                ft.OutlinedButton(
+                ft.TextButton(
                     "Termux:X11 preferences",
                     icon=ft.Icons.TUNE_ROUNDED,
-                    on_click=lambda _e: page.run_task(methods.open_x11_settings, key),
+                    on_click=lambda _e: page.run_task(methods.open_x11_settings, None),
                 ),
-                ft.OutlinedButton(
-                    "Accessibility settings",
+                ft.TextButton(
+                    "Android accessibility settings",
                     icon=ft.Icons.ACCESSIBILITY_ROUNDED,
                     on_click=lambda _e: x11_prefs.open_accessibility_settings(),
                 ),
@@ -277,20 +232,27 @@ def show_display_settings(page: ft.Page, methods, key: str | None = None) -> Non
             wrap=True,
         )
 
-    body = ft.Column(
-        controls=[*_intro(), _actions(), *_groups()],
-        spacing=tokens.SPACE_SM,
-        tight=True,
-        width=_sheet_width(page),
-    )
-    dlg = ft.AlertDialog(
-        title=ft.Text("Display settings", size=tokens.FONT_LG, weight=ft.FontWeight.BOLD),
-        content=ft.Column(
-            controls=[body],
-            scroll=ft.ScrollMode.AUTO,
-            width=_sheet_width(page),
-            height=_dialog_height(page),
-        ),
-        actions=[ft.TextButton("Close", on_click=lambda _e: page.pop_dialog())],
-    )
-    page.show_dialog(dlg)
+    def _rows() -> list[ft.Control]:
+        rows: list[ft.Control] = [
+            ft.Text(
+                "Native follows the current window size and rotation. "
+                "Exact/Custom fix a resolution; Stretch and Adjust apply to those.",
+                size=tokens.FONT_XXS,
+                color=theme.text_dim(),
+            )
+        ]
+        rows.extend(group for group in (_group(name) for name in selected) if group is not None)
+        if groups is None:
+            rows.append(_actions())
+        return rows
+
+    def _reload() -> None:
+        rows = _rows()
+        panel.controls = rows
+        try:
+            panel.update()
+        except RuntimeError:
+            pass
+
+    _reload()
+    return panel

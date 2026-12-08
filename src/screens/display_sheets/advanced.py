@@ -26,6 +26,7 @@ def _pill(
     *,
     default: str,
     tooltip: str = "",
+    on_change=None,
 ) -> ft.Control:
     current = str((state.display_settings or {}).get(key, default))
     values = [value for value, _text in choices]
@@ -37,7 +38,7 @@ def _pill(
         icon,
         values,
         current,
-        lambda value, k=key: _set_setting(k, value),
+        lambda value, k=key: _set_setting(k, value, on_change),
         tooltip=tooltip,
         labels=labels,
     )
@@ -47,8 +48,12 @@ def _row(controls: list[ft.Control]) -> ft.Row:
     return ft.Row(controls=controls, spacing=tokens.SPACE_SM, wrap=True)
 
 
-def _advanced_display_controls() -> ft.Control:
+def _advanced_display_controls(on_change=None) -> ft.Control:
     """Real PulseAudio options — each threads 1:1 into the module lines."""
+    from functools import partial
+
+    pill = partial(_pill, on_change=on_change)
+    switcher = partial(_switch_row, on_change=on_change)
     return ft.ExpansionTile(
         title=ft.Text("Audio and notifications", size=tokens.FONT_SM, weight=ft.FontWeight.W_600),
         subtitle=ft.Text(
@@ -60,7 +65,7 @@ def _advanced_display_controls() -> ft.Control:
         controls=[
             _row(
                 [
-                    _pill(
+                    pill(
                         "audio_pm",
                         "Audio mode",
                         ft.Icons.GRAPHIC_EQ_ROUNDED,
@@ -68,7 +73,7 @@ def _advanced_display_controls() -> ft.Control:
                         default="2",
                         tooltip="AAudio performance mode (pm=)",
                     ),
-                    _pill(
+                    pill(
                         "audio_latency_ms",
                         "Audio latency",
                         ft.Icons.AV_TIMER_ROUNDED,
@@ -76,7 +81,7 @@ def _advanced_display_controls() -> ft.Control:
                         default="0",
                         tooltip="AAudio latency= (0-2000 ms)",
                     ),
-                    _pill(
+                    pill(
                         "audio_rate",
                         "Speaker rate",
                         ft.Icons.SPEAKER_ROUNDED,
@@ -88,7 +93,7 @@ def _advanced_display_controls() -> ft.Control:
             ),
             _row(
                 [
-                    _pill(
+                    pill(
                         "mic_rate",
                         "Mic rate",
                         ft.Icons.MIC_ROUNDED,
@@ -101,7 +106,7 @@ def _advanced_display_controls() -> ft.Control:
                         default="0",
                         tooltip="sles-source rate=",
                     ),
-                    _pill(
+                    pill(
                         "mic_format",
                         "Mic format",
                         ft.Icons.GRAPHIC_EQ_ROUNDED,
@@ -109,7 +114,7 @@ def _advanced_display_controls() -> ft.Control:
                         default="",
                         tooltip="sles-source format=",
                     ),
-                    _pill(
+                    pill(
                         "mic_channels",
                         "Mic channels",
                         ft.Icons.SURROUND_SOUND_ROUNDED,
@@ -121,7 +126,7 @@ def _advanced_display_controls() -> ft.Control:
             ),
             _row(
                 [
-                    _pill(
+                    pill(
                         "resample_method",
                         "Resampler",
                         ft.Icons.TUNE_ROUNDED,
@@ -134,8 +139,9 @@ def _advanced_display_controls() -> ft.Control:
                         default="",
                         tooltip="PulseAudio --resample-method",
                     ),
-                    _switch_row("AAudio workaround", "audio_no_close_hack", False),
-                    _switch_row(
+                    switcher("Microphone when the display starts", "mic", True),
+                    switcher("AAudio workaround", "audio_no_close_hack", False),
+                    switcher(
                         "Forward guest notifications",
                         "forward_guest_notifications",
                         True,
@@ -143,8 +149,8 @@ def _advanced_display_controls() -> ft.Control:
                 ]
             ),
             ft.Text(
-                "The microphone is off at start; turn it on from the display "
-                "notification action (the native window has no mic button).",
+                "The microphone is on when the display starts and can be turned off from the "
+                "notification or the Running row. Apps see it from the beginning.",
                 size=tokens.FONT_XXS,
                 color=theme.text_dim(),
             ),
