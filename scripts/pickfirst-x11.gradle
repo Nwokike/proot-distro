@@ -1,0 +1,12 @@
+// serious_python and flet-x11 both ship libandroid-support.so; keep one.
+allprojects { project ->
+    project.plugins.withId("com.android.application") {
+        project.android {
+            packaging {
+                jniLibs {
+                    pickFirsts.add("lib/**/libandroid-support.so")
+                }
+            }
+        }
+    }
+}

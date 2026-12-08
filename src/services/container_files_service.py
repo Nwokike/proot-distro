@@ -188,10 +188,16 @@ def zip_folder(container: str, guest_dir_path: str, dest_zip_path: str) -> None:
                     logger.debug("Skipping unreadable file during zip: %s (%s)", full_path, exc)
 
 
+def _safe_child_name(name: str) -> str:
+    if not name or name in (".", "..") or "/" in name or "\\" in name or "\0" in name:
+        raise ValueError(f"invalid file name: {name!r}")
+    return name
+
+
 def write_file_bytes(container: str, guest_dir: str, filename: str, data: bytes) -> str:
     """Write binary data to a file inside the container."""
     _, host_dir = resolve_guest_path(container, guest_dir)
-    target = host_dir / filename
+    target = host_dir / _safe_child_name(filename)
     target.write_bytes(data)
     return str(target)
 
@@ -200,6 +206,6 @@ def copy_local_file_in(container: str, guest_dir: str, local_src_path: str) -> s
     """Copy a host file into the container."""
     _, host_dir = resolve_guest_path(container, guest_dir)
     src = Path(local_src_path)
-    target = host_dir / src.name
+    target = host_dir / _safe_child_name(src.name)
     shutil.copy2(src, target)
     return str(target)

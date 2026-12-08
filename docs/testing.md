@@ -93,7 +93,7 @@ Device: ____________________  Android: ______  Build: 1.2.1 (build 5)
 
 ## 7. Updates
 
-- [ ] About shows "Version 1.3.0 · build 6 · Flet 1.1.2", or "Update available · tap to view" when the feed is ahead.
+- [ ] About shows "Version 1.3.0 · build 6 · Flet 1.1.4", or "Update available · tap to view" when the feed is ahead.
 - [ ] The GitHub release for the tag carries the changelog bullets as a proper Markdown list.
 
 ## 8. Native display window
@@ -101,10 +101,13 @@ Device: ____________________  Android: ______  Build: 1.2.1 (build 5)
 - [ ] Starting a display opens a real Android Activity (no WebView): the guest app or desktop renders natively.
 - [ ] **Two-finger drag** scrolls inside the guest app. **One finger** drags the mouse. **Pinch** zooms.
 - [ ] The on-screen keyboard opens from the window's own toolbar; typing reaches the guest app with autocorrect.
-- [ ] The window's **X11 settings** (also linked from the app's sheet and the Running row) cover resolution, scaling, touch mode, extra keys, clipboard and PiP, and apply live.
+- [ ] The app's **Display settings** (sheet, Running row, Settings) shows every Termux:X11 option: resolution mode/scale/exact/custom, filtering, stretch, PiP, fullscreen, screen orientation, cutout, idle timeout, touch mode, pointer capture/transform/speed, stylus, keyboard, extra keys, user actions and clipboard. Changes apply to the running display immediately; the native Preferences screen stays reachable for its own dialogs.
+- [ ] **Native Preferences** (from Display settings): the ActionBar title and the whole list sit inside the status/navigation bars — nothing under the clock or past the gesture bar — and every category scrolls to its last row.
 - [ ] **Clipboard**: copy in the guest, paste in an Android app; copy in Android, paste in the guest.
-- [ ] **Exit**: closing the native window stops the X server and the guest tree; the Running row disappears within 3 seconds.
-- [ ] **Mic**: the mic starts off. Toggle it from the display notification action: Android asks once; on Allow the snack says "microphone on". Deny leaves it off.
+- [ ] **Close the native window**: the desktop, guest apps and audio keep running. Tap the persistent notification (or its **Open display** action), or the Running row's **Open**: the same window returns with its state.
+- [ ] **Close the app**: swipe the Flet app away from recents (not Exit). The notification stays. Tap it: the native display reopens where it was. Reopen the app: the Running row still lists the session.
+- [ ] **Stop**: the Running row's Stop (or the notification's Exit) kills the X server and the guest tree; the Running row disappears.
+- [ ] **Mic**: the mic starts off. Toggle it from the notification action or the Running row's microphone item: Android asks once; on Allow the snack says "microphone on". Deny leaves it off.
 - [ ] **Multiple windows**: start a second display; it opens its own window and both keep running.
 
 ## 9. Guest notifications

@@ -1,24 +1,4 @@
-"""DeskManager — N X11 display sessions per container (keyed `container:display`).
-
-ARCHITECTURE: the X server is Termux:X11's Xlorie (`libXlorie.so` from the
-``flet-x11`` extension), started by the app as an ``app_process`` child. The
-display is a native Android Activity (``com.termux.x11.MainActivity``) shipped
-inside the same APK, running in its own ``:x11`` process. The guest container
-only runs the command (desktop or single app) and connects to the X Unix socket
-in its own ``/tmp``; nothing X-related is installed in the guest. PulseAudio
-still runs in the app from the ``flet-pulseaudio`` payload.
-
-Lifecycle: IDLE → STARTING (start the server, wait for the socket, start the
-guest and the Activity) → RUNNING → STOPPING → IDLE, or ERROR with a bounded log
-tail and an explicit Retry. The guest tree is its own process group
-(`start_new_session`), so SIGKILL tears it down; the X server has its own group.
-Either side dying marks the session ERROR; the Activity's onDestroy marker closes
-the session when the user exits the native window.
-
-The manager is a process-wide singleton (like SessionManager): the FGS keeps the
-process alive across activity destroy/recreate, so a reopened app re-adopts the
-still-running display sessions instead of losing them.
-"""
+"""One X11 display session per container."""
 
 from __future__ import annotations
 

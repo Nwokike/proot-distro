@@ -160,8 +160,8 @@ jobs:
           tag_name: ${{ steps.tag_info.outputs.TAG_NAME }}
           name: ${{ steps.tag_info.outputs.RELEASE_NAME }}
           body_path: release_notes.md
+          draft: true
           prerelease: ${{ steps.tag_info.outputs.IS_PRERELEASE }}
-          make_latest: ${{ steps.tag_info.outputs.MAKE_LATEST }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -193,26 +193,10 @@ jobs:
       - name: Fetch the flet-x11 release wheel (native display AAR)
         run: |
           set -euo pipefail
-          curl -L --fail -o wheels/flet_x11-0.1.0-py3-none-any.whl \
-            https://github.com/Nwokike/flet-x11/releases/download/v0.1.0/flet_x11-0.1.0-py3-none-any.whl
-          python - wheels/flet_x11-0.1.0-py3-none-any.whl <<'PY'
-          import sys, zipfile
-          names = zipfile.ZipFile(sys.argv[1]).namelist()
-          for needle in (
-              "flet_x11/data/xkb/rules/evdev",
-              "flet_x11/data/fonts/misc/fonts.dir",
-              "flutter/flet_x11/android/repo/com/kiri/fletx11/lorie/0.1.0/lorie-0.1.0.aar",
-          ):
-              assert needle in names, f"{needle} missing from the flet-x11 wheel"
-          print("flet-x11 wheel OK")
-          PY
-
-      - name: Fetch the flet-x11 release wheel (native display AAR)
-        run: |
-          set -euo pipefail
-          curl -L --fail -o wheels/flet_x11-0.1.0-py3-none-any.whl \
-            https://github.com/Nwokike/flet-x11/releases/download/v0.1.0/flet_x11-0.1.0-py3-none-any.whl
-          python - wheels/flet_x11-0.1.0-py3-none-any.whl <<'PY'
+          curl -L --fail -o wheels/flet_x11-0.1.3-py3-none-any.whl \
+            https://github.com/Nwokike/flet-x11/releases/download/v0.1.3/flet_x11-0.1.3-py3-none-any.whl
+          echo "c96f315cdc932f97b53a2548429334cfcb433b81a1a0c90ef47145045c463a36  wheels/flet_x11-0.1.3-py3-none-any.whl" | sha256sum -c -
+          python - wheels/flet_x11-0.1.3-py3-none-any.whl <<'PY'
           import sys, zipfile
           names = zipfile.ZipFile(sys.argv[1]).namelist()
           for needle in (
@@ -226,6 +210,12 @@ jobs:
 
       - name: Sync Python deps
         run: uv sync --frozen --group dev
+
+      - name: Allow the shared Termux compatibility library
+        # serious_python and flet-x11 both ship libandroid-support.so.
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp scripts/pickfirst-x11.gradle "$HOME/.gradle/init.d/pickfirst-x11.gradle"
 
       - name: Build APK (split per ABI, legacy packaging)
         env:
@@ -281,7 +271,11 @@ jobs:
             else
               qemu_lib="$abi_dir/libqemu-aarch64.so"
             fi
-            for lib in "$abi_dir/libXlorie.so" "$abi_dir/libpulseaudio.so" \
+            for lib in "$abi_dir/libXlorie.so" "$abi_dir/libxkbcomp.so" \
+                       "$abi_dir/libX11.so" "$abi_dir/libxcb.so" \
+                       "$abi_dir/libXau.so" "$abi_dir/libXdmcp.so" \
+                       "$abi_dir/libxkbfile.so" "$abi_dir/libandroid-support.so" \
+                       "$abi_dir/libpulseaudio.so" \
                        "$abi_dir/module-aaudio-sink.so" "$qemu_lib"; do
               if ! unzip -l "$artifact" | grep -q "$lib"; then
                 echo "::error::$lib missing from $artifact — the payload wheel or the flet-x11 AAR did not ship"
@@ -293,7 +287,10 @@ jobs:
       - name: Verify the flet-x11 display components merged
         run: |
           set -euo pipefail
-          manifest="$(ls build/flutter/build/app/intermediates/merged_manifests/*/AndroidManifest.xml 2>/dev/null | head -1)"
+          manifest="$(find build/flutter/build/app/intermediates -type f -name AndroidManifest.xml 2>/dev/null | grep -m1 -E 'packaged_manifests|merged_manifests' || true)"
+          if [ -z "$manifest" ]; then
+            manifest="$(find build -type f -name AndroidManifest.xml 2>/dev/null | grep -m1 -E 'packaged_manifests|merged_manifests' || true)"
+          fi
           [ -n "$manifest" ] || { echo "::error::merged manifest not found"; exit 1; }
           for needle in \
             'com.termux.x11.MainActivity' \
@@ -327,6 +324,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-release.outputs.TAG_NAME }}
+          draft: true
           files: build/apk/*.apk
 
   aab:
@@ -354,8 +352,32 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 --decode > kiri_keystore.jks
 
+      - name: Fetch the flet-x11 release wheel (native display AAR)
+        run: |
+          set -euo pipefail
+          curl -L --fail -o wheels/flet_x11-0.1.3-py3-none-any.whl \
+            https://github.com/Nwokike/flet-x11/releases/download/v0.1.3/flet_x11-0.1.3-py3-none-any.whl
+          echo "c96f315cdc932f97b53a2548429334cfcb433b81a1a0c90ef47145045c463a36  wheels/flet_x11-0.1.3-py3-none-any.whl" | sha256sum -c -
+          python - wheels/flet_x11-0.1.3-py3-none-any.whl <<'PY'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          for needle in (
+              "flet_x11/data/xkb/rules/evdev",
+              "flet_x11/data/fonts/misc/fonts.dir",
+              "flutter/flet_x11/android/repo/com/kiri/fletx11/lorie/0.1.0/lorie-0.1.0.aar",
+          ):
+              assert needle in names, f"{needle} missing from the flet-x11 wheel"
+          print("flet-x11 wheel OK")
+          PY
+
       - name: Sync Python deps
         run: uv sync --frozen --group dev
+
+      - name: Allow the shared Termux compatibility library
+        # serious_python and flet-x11 both ship libandroid-support.so.
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp scripts/pickfirst-x11.gradle "$HOME/.gradle/init.d/pickfirst-x11.gradle"
 
       - name: Build AAB (Play bundle)
         env:
@@ -446,7 +468,10 @@ jobs:
       - name: Verify the flet-x11 display components merged
         run: |
           set -euo pipefail
-          manifest="$(ls build/flutter/build/app/intermediates/merged_manifests/*/AndroidManifest.xml 2>/dev/null | head -1)"
+          manifest="$(find build/flutter/build/app/intermediates -type f -name AndroidManifest.xml 2>/dev/null | grep -m1 -E 'packaged_manifests|merged_manifests' || true)"
+          if [ -z "$manifest" ]; then
+            manifest="$(find build -type f -name AndroidManifest.xml 2>/dev/null | grep -m1 -E 'packaged_manifests|merged_manifests' || true)"
+          fi
           [ -n "$manifest" ] || { echo "::error::merged manifest not found"; exit 1; }
           for needle in \
             'com.termux.x11.MainActivity' \
@@ -458,6 +483,28 @@ jobs:
             fi
           done
           echo "display components OK"
+
+      - name: Verify the native display payload in the AAB
+        run: |
+          set -euo pipefail
+          aab="$(ls build/aab/*.aab | head -1)"
+          [ -n "$aab" ] || { echo "::error::AAB not found"; exit 1; }
+          for abi in arm64-v8a x86_64; do
+            for lib in libXlorie.so libxkbcomp.so libX11.so libxcb.so libXau.so \
+                       libXdmcp.so libxkbfile.so libandroid-support.so \
+                       libpulseaudio.so module-aaudio-sink.so; do
+              if ! unzip -l "$aab" | grep -q "base/lib/$abi/$lib"; then
+                echo "::error::base/lib/$abi/$lib missing from the AAB"
+                exit 1
+              fi
+            done
+            if [ "$abi" = arm64-v8a ]; then qemu=libqemu-x86_64.so; else qemu=libqemu-aarch64.so; fi
+            if ! unzip -l "$aab" | grep -q "base/lib/$abi/$qemu"; then
+              echo "::error::base/lib/$abi/$qemu missing from the AAB"
+              exit 1
+            fi
+          done
+          echo "native display/audio/QEMU payload OK"
 
       - name: Verify no development files in the bundle
         run: |
@@ -485,6 +532,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-release.outputs.TAG_NAME }}
+          draft: true
           files: |
             build/aab/*.aab
             THIRD-PARTY-SOURCES.md

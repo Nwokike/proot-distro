@@ -1,8 +1,4 @@
-"""One X11 display session per container: spawn, readiness, teardown.
-
-The class is assembled from mixins (spawn, audio, process) so each file stays
-small; models.py holds DeskSession/DeskStatus and the guest-script writer.
-"""
+"""Display session lifecycle: spawn, readiness, teardown."""
 
 from __future__ import annotations
 

@@ -33,12 +33,9 @@ def DistroView() -> ft.Control:
     arch_choice, set_arch_choice = ft.use_state("host")
     insecure, set_insecure = ft.use_state(False)
     search_limit, set_search_limit = ft.use_state("25")
-    # Sherlock's email/username swap: one bar, two modes.
     mode, set_mode = ft.use_state("install")  # "install" | "search"
 
-    # Upstream's own accepted architectures: the list is DERIVED from
-    # proot_distro.arch (native names, Docker names and linux/ platform
-    # strings, each validated through normalize_arch), never hardcoded here.
+    # Derived from upstream's arch module, never hardcoded.
     _ARCH_CHOICES = proot_service.arch_choices()
 
     is_narrow = layout.is_mobile_layout(page)

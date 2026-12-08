@@ -209,6 +209,7 @@ class AppController(
             retry_display=self.retry_display,
             resume_display=self.resume_display,
             show_display_logs=self.show_display_logs,
+            open_display_settings=self.open_display_settings,
             open_x11_settings=self.open_x11_settings,
             finish_onboarding=self.finish_onboarding,
             exit_app=self.exit_app,
@@ -300,6 +301,8 @@ class AppController(
             import flet_audio_recorder as far
 
             self.mic_recorder = far.AudioRecorder()
+            if self.mic_recorder not in self.page.services:
+                self.page.services.append(self.mic_recorder)
         except Exception as exc:
             logger.debug("audio recorder service unavailable: %s", exc)
             self.mic_recorder = None
@@ -328,10 +331,13 @@ class AppController(
                 # pulls (upstream needs user:token) — never apply it.
                 logger.warning("ignoring a malformed persisted Docker credential")
                 state.docker_token = ""
+                os.environ.pop("PD_DOCKER_AUTH", None)
             else:
                 state.docker_token = token
                 if token:
                     os.environ["PD_DOCKER_AUTH"] = token
+                else:
+                    os.environ.pop("PD_DOCKER_AUTH", None)
         saved_terminal = await self.prefs.get(PREF_TERMINAL_SETTINGS)
         from core.state import DEFAULT_TERMINAL_SETTINGS
 

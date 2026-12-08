@@ -42,6 +42,16 @@ _THEME_ORDER = ("light", "dark", "system")
 
 
 class AppMiscMixin:
+    def _wakelock(self, enabled: bool) -> None:
+        """Toggle the shared Wakelock service; no-op before it mounts."""
+        wl = getattr(self.page, "wakelock", None)
+        if wl is None:
+            return
+        try:
+            self.page.run_task(wl.enable if enabled else wl.disable)
+        except RuntimeError:
+            pass  # session destroyed — nothing left to toggle
+
     async def on_lifecycle(self, e) -> None:
         """Pause → drop the wakelock + persist settings; resume → wakelock back
         iff work is visible. The FGS keeps the processes alive either way."""
@@ -171,9 +181,9 @@ class AppMiscMixin:
                 pass
         try:
             data = await check_for_update()
-        except Exception:
-            logger.exception("Startup update check failed")
-            raise
+        except Exception as exc:
+            logger.debug("Startup update check skipped: %s", exc)
+            return
         if self.prefs is not None:
             try:
                 await self.prefs.set(PREF_UPDATE_CHECKED_AT, str(time.time()))
@@ -352,11 +362,15 @@ class AppMiscMixin:
     # ── sessions ──────────────────────────────────────────────────────────────
 
     async def _on_notification_action(self, e) -> None:
-        """Notification action buttons — Exit tears down, Microphone toggles
-        the focused display's mic (the native window has no mic button)."""
+        """Notification action buttons — Open returns to the display, Exit
+        tears down, Microphone toggles the focused display's mic (the native
+        window has no mic button)."""
         action = getattr(e, "action_id", "")
         if action == "exit":
             self.page.run_task(self.exit_app)
+            return
+        if action == "open":
+            self._open_notification_target(getattr(e, "payload", None))
             return
         if action == "mic":
             session = self._mic_target()
@@ -365,19 +379,55 @@ class AppMiscMixin:
                 return
             await self.set_display_mic(session.key, not session.mic)
 
+    def _open_notification_target(self, payload: str | None = None) -> None:
+        """Open the display (or shell) the notification points at.
+
+        The notification carries ``display:<key>`` / ``shell:<key>``. A display
+        is reopened through the native Activity, not through Flet state: the
+        X server and its tag outlive the Flet activity, so this also works
+        after the app was closed and reopened. A display the manager no longer
+        knows is still opened by deriving the tag from the key — the running
+        X server reconnects to it."""
+        from services.desk_service import x11_runtime
+
+        payload = payload or ""
+        kind, _, key = payload.partition(":")
+        manager = getattr(self, "desk_manager", None)
+        if kind == "shell" and key:
+            state.active_session = key
+            return
+        session = manager.get(key) if manager is not None and key else None
+        if session is None and kind == "display" and ":" in key:
+            # The payload names which display the notification belongs to; if
+            # the manager no longer holds it, reopen its tag rather than some
+            # other running display.
+            container, _, display = key.rpartition(":")
+            session_tag = x11_runtime.safe_tag(f"{container}-{display}")
+            try:
+                x11_runtime.start_activity(session_tag)
+            except Exception as exc:
+                logger.debug("notification open failed: %s", exc)
+            return
+        if session is None and manager is not None:
+            running = manager.running()
+            session = running[-1] if running else None
+        if session is not None:
+            state.active_display = session.key
+        else:
+            entries = list(self.session_manager.entries.values())
+            if entries and not state.active_session:
+                state.active_session = entries[-1].key
+            return
+        try:
+            x11_runtime.start_activity(session.tag)
+        except Exception as exc:
+            logger.debug("notification open failed: %s", exc)
+
     def _on_notification_tap(self, e) -> None:
         """Tapping the persistent notification returns to the running work:
-        the display if one is up (from ANY screen — the old early-return made
-        the tap dead while inside a terminal, device 2026-11-17), else the
-        last live shell."""
-        manager = getattr(self, "desk_manager", None)
-        running = manager.running() if manager is not None else []
-        if running:
-            state.active_display = running[-1].key
-            return
-        entries = list(self.session_manager.entries.values())
-        if entries and not state.active_session:
-            state.active_session = entries[-1].key
+        the display if one is up, else the last live shell. The payload keeps
+        the route stable across a Flet activity destroy/recreate."""
+        self._open_notification_target(getattr(e, "payload", None))
 
     # ── guest notifications → Android ─────────────────────────────────────────
 

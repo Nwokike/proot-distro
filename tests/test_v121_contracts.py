@@ -89,14 +89,13 @@ def test_sandbox_flag_is_per_preset_with_sensible_defaults():
     assert "sandbox_prone" not in (ROOT / "src/services/proot_service/_queries.py").read_text(
         encoding="utf-8"
     )
-    sheet = (ROOT / "src" / "screens" / "display_sheets" / "launcher_sheet.py").read_text(
-        encoding="utf-8"
-    )
-    assert "sandbox_checks.setdefault(cmd, sandbox_default(cmd))" in sheet
-    assert "sandbox_checks.setdefault(cmd, False)" in sheet  # saved preset
     view = (ROOT / "src" / "screens" / "display_view.py").read_text(encoding="utf-8")
     assert "sandbox.get(cmd, sandbox_default(cmd))" in view
     assert "sandbox.get(cmd, False)" in view
+    sheet = (ROOT / "src" / "screens" / "display_sheets" / "launcher_sheet.py").read_text(
+        encoding="utf-8"
+    )
+    assert "Preset apps" not in sheet and "Your presets" not in sheet
     parts = (ROOT / "src" / "screens" / "display_sheets" / "sheet_parts.py").read_text(
         encoding="utf-8"
     )
@@ -296,7 +295,9 @@ NATIVE_DISPLAY_SENTENCE = "Native X11 display"
 
 def test_release_notes_are_per_version_and_historically_honest():
     """The shipped 1.2.1 entry is immutable history (it DID ship noVNC); the
-    native display belongs to 1.3.0, and the feed mirrors 1.3.0 verbatim."""
+    native display belongs to 1.3.0, including its startup fixes. The feed,
+    when committed, mirrors the current entry verbatim (it is held back until
+    the verified release is live)."""
     import json
 
     from core.changelog import CHANGELOG
@@ -305,15 +306,19 @@ def test_release_notes_are_per_version_and_historically_honest():
     assert NATIVE_DISPLAY_SENTENCE not in CHANGELOG["1.2.1"]
     assert NATIVE_DISPLAY_SENTENCE in CHANGELOG["1.3.0"]
     assert "no browser viewer" in CHANGELOG["1.3.0"]
-    feed = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))
-    assert feed["version"] == "1.3.0" and feed["build_number"] == 6
-    assert feed["release_notes"] == CHANGELOG["1.3.0"]
+    assert "The Android runtime bridge (pyjnius)" in CHANGELOG["1.3.0"]
+    assert "keeps Android's own linker path" in CHANGELOG["1.3.0"]
+    assert "Pause/resume no longer throws" in CHANGELOG["1.3.0"]
+    feed_path = ROOT / "version.json"
+    if feed_path.exists():
+        feed = json.loads(feed_path.read_text(encoding="utf-8"))
+        assert feed["version"] == "1.3.0" and feed["build_number"] == 6
+        assert feed["release_notes"] == CHANGELOG["1.3.0"]
 
 
 def test_preset_rows_reserve_three_lines():
     for rel in (
         "src/screens/display_view.py",
-        "src/screens/display_sheets/launcher_sheet.py",
         "src/screens/display_sheets/sheet_parts.py",
     ):
         text = (ROOT / rel).read_text(encoding="utf-8")
