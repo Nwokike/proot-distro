@@ -1,8 +1,7 @@
-"""Session spawn, log tailing, readiness and the Activity watcher."""
+"""Session spawn, log tailing and readiness."""
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import subprocess
 import threading
@@ -12,7 +11,7 @@ from pathlib import Path
 from core import storage_paths
 from services import session_service
 
-from . import x11_runtime
+from . import x11_prefs, x11_runtime
 from .models import (
     MAX_LOG_BYTES,
     X11_READY_TIMEOUT,
@@ -72,7 +71,7 @@ class SpawnMixin:
         session._log_file = log_file
 
         try:
-            extra: list[str] = []
+            extra: list[str] = ["-nolisten", "tcp"]
             if fonts is not None:
                 extra.extend(["-fp", str(fonts)])
             env = x11_runtime.server_env(
@@ -188,8 +187,8 @@ class SpawnMixin:
             # window on the same tag must not kill this one (numbers are
             # reused), so consume it first.
             x11_runtime.consume_closed_marker(session.tag)
+            x11_prefs.ensure_defaults()
             x11_runtime.start_activity(session.tag)
-            threading.Thread(target=self._watch_activity, args=(session,), daemon=True).start()
             if session.guest_notifications and session._process is not None:
                 threading.Thread(
                     target=self._watch_guest_notifications, args=(session,), daemon=True
@@ -290,6 +289,7 @@ class SpawnMixin:
                     session, f"the X server exited (code {process.returncode})", session.log_tail
                 )
                 self._kill_session(session)
+                self._maybe_stop_pulseaudio()
                 try:
                     x11_runtime.stop_activity(session.tag)
                 except Exception:
@@ -312,30 +312,7 @@ class SpawnMixin:
                 except Exception:
                     pass
                 self._kill_session(session)
-
-    def _watch_activity(self, session: DeskSession) -> None:
-        """Stop the whole session when the user closes the native window.
-
-        MainActivity writes ``<files>/x11-closed/<tag>`` from onDestroy when
-        isFinishing(); this thread polls it and schedules the async stop on the
-        manager loop. The X server and the guest tree are owned by the app, so
-        they must not outlive the window.
-        """
-        while session.status in (DeskStatus.STARTING, DeskStatus.RUNNING):
-            try:
-                if x11_runtime.consume_closed_marker(session.tag):
-                    loop = session._loop
-                    if loop is not None and not loop.is_closed():
-                        asyncio.run_coroutine_threadsafe(self.stop(session.key), loop)
-                    else:
-                        with self._lock:
-                            session.status = DeskStatus.STOPPING
-                        self._stop_sync(session)
-                        self._notify_changed()
-                    return
-            except Exception:
-                logger.debug("activity marker poll failed", exc_info=True)
-            time.sleep(0.5)
+                self._maybe_stop_pulseaudio()
 
     def _watch_guest_notifications(self, session: DeskSession) -> None:
         """Daemon: tail the guest's notification log and forward each Notify.

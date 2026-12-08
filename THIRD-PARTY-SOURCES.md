@@ -38,6 +38,9 @@ nightly APK by the flet-x11 extension (github.com/Nwokike/flet-x11):
 | Component | Version | License | Upstream Source |
 |---|---|---|---|
 | `Termux:X11` (lorie Java UI + `libXlorie.so`, arm64-v8a/x86_64) | 1.03.01-cde380c | GPL-3.0 | https://github.com/termux/termux-x11 |
+| `xorg-xkbcomp` (the X server invokes it at startup) | 1.5.0 | MIT | https://gitlab.freedesktop.org/xorg/app/xkbcomp |
+| `libX11` / `libxcb` / `libXau` / `libXdmcp` / `libxkbfile` (xkbcomp closure) | 1.8.14 / 1.17.0 / 1.0.12 / 1.1.5 / 1.2.0 | MIT | https://gitlab.freedesktop.org/xorg/lib |
+| `libandroid-support` (Termux compatibility) | 29 | Apache-2.0 | https://github.com/termux/libandroid-support |
 | `xkeyboard-config` | 2.49 | MIT | https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config |
 | `xorg-fonts-misc` (Latin subset) | 1.0.4 | X11 / MIT | https://gitlab.freedesktop.org/xorg/font/misc-misc |
 | `ttf-dejavu` (Sans, Sans Bold, Sans Mono) | 2.37 | Bitstream Vera / Public Domain | https://dejavu-fonts.github.io |
@@ -90,7 +93,7 @@ above covers it:
 | `zlib` | 1.4 | Zlib | [zlib](https://github.com/termux/termux-packages) | [zlib_1.4_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/z/zlib/zlib_1.4_aarch64.deb) | `e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e` |
 | `zstd` | 1.6.0 | BSD-3-Clause | [zstd](https://github.com/termux/termux-packages) | [zstd_1.6.0_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/z/zstd/zstd_1.6.0_aarch64.deb) | `c487af7d68664585cc5187330acc7a7a054614cb742fcbb1d8a62e214bb3368a` |
 | `libbz2` | 1.0.8-8 | BSD-4-Clause | [libbz2](https://github.com/termux/termux-packages) | [libbz2_1.0.8-8_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/libb/libbz2/libbz2_1.0.8-8_aarch64.deb) | `4335d7f060650b0aabef545d1334c2f9f280223d5962e13c24a00ec934b794ba` |
-| `libffi` | 3.8.2 | MIT | [libffi](https://github.com/termux/termux-packages) | [libffi_3.8.2_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/libf/libffi/libffi_3.8.2_aarch64.deb) | `24e32ef321a2c8969cece066422d94928b1062f8fb4ed44b2e3d55bd85903863` |
+| `libffi` | 3.8.3 | MIT | [libffi](https://github.com/termux/termux-packages) | [libffi_3.8.3_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/libf/libffi/libffi_3.8.3_aarch64.deb) | `b02d4d1ce52c70c621f2c550d4b79b465b5ab4b89a0f29719657ccef946de73b` |
 | `libiconv` | 1.19.1 | LGPL-2.1-or-later | [libiconv](https://github.com/termux/termux-packages) | [libiconv_1.19.1_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb) | `a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1` |
 | `libandroid-support` | 29-1 | Apache-2.0 | [libandroid-support](https://github.com/termux/termux-packages) | [libandroid-support_29-1_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-support/libandroid-support_29-1_aarch64.deb) | `f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517` |
 | `openssl` | 1:3.6.5 | Apache-2.0 | [openssl](https://github.com/termux/termux-packages) | [openssl_1:3.6.5_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/o/openssl/openssl_1%3A3.6.5_aarch64.deb) | `a2fb7856875e63ef6b90442752e05974813372c3ca86d2513a78ea43c67a0f8b` |
@@ -115,6 +118,7 @@ above covers it:
 | `flet-terminal` | MIT | https://github.com/Nwokike/flet-terminal |
 | `flet-notifications` | Apache-2.0 | https://github.com/flet-dev/flet |
 | `flet-x11` (Termux:X11/Xlorie native display) | GPL-3.0-only | https://github.com/Nwokike/flet-x11 |
+| `pyjnius` (Android Activity bridge used by flet-x11) | MIT | https://github.com/kivy/pyjnius |
 | `flet-audio-recorder` | Apache-2.0 | https://github.com/flet-dev/flet |
 | `aiohappyeyeballs` | PSF-2.0 | https://github.com/aio-libs/aiohappyeyeballs |
 | `aiosignal` | Apache-2.0 | https://github.com/aio-libs/aiosignal |

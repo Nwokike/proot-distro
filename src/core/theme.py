@@ -225,5 +225,5 @@ def follow_platform_brightness(page: ft.Page) -> bool:
     if _state.theme_mode != "system":
         return False
     _state.theme_revision += 1  # subscribed views re-render with the new palette
-    apply_theme_mode(page, "light" if is_light_theme(page) else "dark")
+    apply_theme_mode(page, "system")
     return True

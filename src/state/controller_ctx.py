@@ -96,6 +96,7 @@ class ControllerMethods:
     retry_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     resume_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     show_display_logs: Callable[[str], Awaitable[None]] = field(default=_noop_async)
+    open_display_settings: Callable[[str | None], Awaitable[None]] = field(default=_noop_async)
     open_x11_settings: Callable[[str | None], Awaitable[None]] = field(default=_noop_async)
 
     # Build / push (Dockerfile → OCI image → registry)

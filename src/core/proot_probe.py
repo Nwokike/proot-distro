@@ -36,13 +36,7 @@ def is_android() -> bool:
 
 
 def _native_dir_from_maps() -> Path | None:
-    """Derive the APK native lib dir from this process's loaded libraries.
-
-    The Flutter engine (libflutter.so) always loads from the same
-    `lib/<abi>` directory our proot payload is extracted into, so
-    `/proc/self/maps` names that directory — and unlike the env var it is
-    always readable from inside the app process.
-    """
+    """Find the APK native lib dir from /proc/self/maps."""
     try:
         with open("/proc/self/maps", "rb") as f:
             blob = f.read().decode("utf-8", "replace")
@@ -55,7 +49,6 @@ def _native_dir_from_maps() -> Path | None:
         path = Path(parts[5])
         if _PACKAGE_NAME not in str(path):
             continue
-        # .../<pkg>-<hash>/lib/<abi>/libfoo.so → .../lib/<abi>
         if path.parent.parent.name == "lib" and path.parent.name in _ABI_DIRS:
             return path.parent
     return None
@@ -65,13 +58,7 @@ _EMULATOR_ARCHS = ("x86_64", "i386", "arm", "riscv64", "aarch64")
 
 
 def _link_qemu_emulators(native: Path, res: ProbeResult) -> None:
-    """Expose the bundled QEMU user-mode emulators BY NAME.
-
-    proot-distro resolves the interpreter with `shutil.which("qemu-<arch>")`
-    on the APP process PATH, so `<app>/bin/qemu-<arch>` symlinks into the APK
-    native dir are what make foreign-arch containers run. Exec through a
-    symlink resolves to the native dir's inode (exec-allowed) — the same
-    pattern the display uses for xkbcomp."""
+    """Symlink bundled QEMU emulators into <app>/bin for `which`."""
     from core import storage_paths
 
     app_root = storage_paths.app_root()
@@ -107,18 +94,12 @@ def _native_library_dir() -> Path | None:
     if native and Path(native).is_dir():
         return Path(native)
     if os.environ.get("PD_PROOT_BIN"):
-        # A previously resolved payload (e.g. by ensure_proot_env) wins over
-        # re-globbing: its parent is the dir the binary was proven to be in.
         candidate = Path(os.environ["PD_PROOT_BIN"]).parent
         if candidate.is_dir():
             return candidate
-    # This process's own loaded native libraries name the directory (the
-    # Flutter engine lives beside the proot payload).
     from_maps = _native_dir_from_maps()
     if from_maps is not None:
         return from_maps
-    # Dev fallback: support Android 11+ (~~), legacy /data/app, and nested
-    # "~~" base64 directory layouts used by modern installers.
     for pattern in (
         "~~*/ng.kiri.prootdistro-*/lib/*",
         "*/ng.kiri.prootdistro-*/lib/*",

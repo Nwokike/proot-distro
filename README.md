@@ -145,7 +145,8 @@ Termux:X11's X server (Xlorie) runs inside the app and the desktop opens as a
 no browser viewer, no RFB: native touch/trackpad gestures, the soft keyboard with
 autocorrect, clipboard both ways, extra keys, PiP and multiple displays, each
 with its own window. PulseAudio runs in the app too, so a container needs nothing
-installed for sound either.
+installed for sound either. Closing the window — or the whole app — leaves the
+session running; tapping the persistent notification reopens it where it was.
 
 <table>
   <tr>
@@ -156,7 +157,7 @@ installed for sound either.
   <tr>
     <td>
       <b>Real gestures, real keyboard.</b><br/><br/>
-      One finger drags the mouse, two fingers scroll, pinch zooms. The native window's own toolbar opens the keyboard and extra keys; its X11 settings cover resolution, scaling, touch mode, clipboard and PiP. The Display tab keeps each session's log with a Copy button so a failure can be reported.
+      One finger drags the mouse, two fingers scroll, pinch zooms. The native window's own toolbar opens the keyboard and extra keys; the app's Display settings expose every Termux:X11 option — resolution, scaling, orientation, input, keyboard, extra keys, user actions and clipboard — with changes applied live. The Display tab keeps each session's log with a Copy button so a failure can be reported.
     </td>
   </tr>
 </table>
@@ -165,9 +166,10 @@ installed for sound either.
 
 Audio out and the microphone both run inside the app through PulseAudio, so guest
 apps play sound with nothing installed. The microphone is off at display start:
-the persistent notification's **Microphone** action is the only switch (the native
-window has no mic button of its own), and it asks Android for the recording
-permission the moment you turn it on. Playback is unaffected by the mic state.
+the persistent notification's **Microphone** action or the Running row's
+microphone item toggles it (the native window has no mic button of its own), and
+it asks Android for the recording permission the moment you turn it on. Playback
+is unaffected by the mic state.
 
 The audio surface is real: AAudio performance mode, latency, speaker rate, mic
 rate, mic format, mic channels and the PulseAudio resampler are all in the
@@ -231,12 +233,13 @@ tar format.
 | Area | Options |
 | :--- | :--- |
 | **Display** | Display number, defaults to the next free one |
-| **Rendering/input** | Resolution, scaling, filtering, touch mode, extra keys, clipboard, PiP — the native window's own X11 settings screen |
+| **Rendering/input** | Every Termux:X11 option — resolution modes, scale, exact/custom size, filtering, stretch, PiP, fullscreen, orientation, cutout, idle timeout, touch mode, pointer capture, stylus, keyboard, extra keys, user actions, clipboard |
 | **Audio** | Playback and mic, AAudio mode, latency, rates, format, channels, resampler, guest notifications |
 | **Login** | User, work dir, env, binds, shared tmp/home, isolated, low ports, hostname, kernel, emulator |
 
 The audio and login options live in Settings, so every new display starts with
-your choices; rendering options live where they act, in the native window.
+your choices; rendering options live in the app's Display settings and apply to
+a running display immediately.
 
 ---
 

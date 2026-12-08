@@ -1,8 +1,4 @@
-"""Mutating operations: install/remove/reset/backup/restore/copy/sync/cache/kill/build/push.
-
-`quiet=`/`verbose=` are passed through one-to-one because upstream's handlers
-accept them; the UI does not set them today (output is always captured) — they
-are API parity, not dead parameters."""
+"""Mutating container operations."""
 
 from __future__ import annotations
 
@@ -36,13 +32,7 @@ def install(
     override_arch: str | None = None,
     allow_insecure: bool = False,
 ) -> Outcome:
-    """Install `image` as `name`, forwarding upstream stage lines live.
-
-    `image` is any reference upstream accepts (debian:bookworm,
-    alpine@sha256:…, ./path.tar.gz, https://…). Empty name → upstream derives.
-    `override_arch` is a proot-distro arch (aarch64, x86_64, …) or Docker
-    platform string; `allow_insecure` permits HTTP/untrusted-TLS custom registries.
-    """
+    """Install an image as a container, forwarding stage lines."""
     return _run_command(
         "proot_distro.commands.install",
         "command_install",
@@ -76,10 +66,7 @@ def remove_cached_image(
     verbose: bool = False,
     quiet: bool = False,
 ) -> Outcome:
-    """Delete one cached image's layers (storage reclaim; containers stay).
-
-    `identifier` is a reference, an image-ID prefix (≥4 chars), or a cache key.
-    """
+    """Delete one cached image's layers."""
     return _run_command(
         "proot_distro.commands.remove",
         "command_remove",
@@ -90,14 +77,7 @@ def remove_cached_image(
 
 
 def _ensure_build_engine_env() -> None:
-    """Make RUN steps executable on Android.
-
-    Upstream's build engine constructs the child environment for RUN from
-    scratch (no os.environ inheritance), and the proot it shells out to is an
-    UNBUNDLED-LOADER build: without PROOT_LOADER / LD_LIBRARY_PATH /
-    PROOT_TMP_DIR it cannot start. Our session layer injects those three for
-    every PTY session; the build path has no equivalent — so wrap the engine's
-    env builder and add exactly those keys (the same contract, nothing else)."""
+    """Add the proot loader env upstream's RUN child environment omits."""
     import os
 
     try:

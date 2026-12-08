@@ -381,7 +381,10 @@ def SettingsView() -> ft.Control:
                 "Applied to every new desktop and app display",
             ),
             ft.Container(
-                content=build_display_defaults(_persist_display),
+                content=build_display_defaults(
+                    _persist_display,
+                    on_open=lambda _e: page.run_task(methods.open_display_settings),
+                ),
                 padding=ft.Padding(tokens.SPACE_LG, 0, tokens.SPACE_LG, tokens.SPACE_SM),
             ),
             ft.Divider(height=tokens.HAIRLINE, color=theme.glass_border()),

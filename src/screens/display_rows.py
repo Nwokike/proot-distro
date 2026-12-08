@@ -33,7 +33,13 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
             page.run_task(methods.stop_display, key)
 
         def _settings(_e, key=session.key) -> None:
+            page.run_task(methods.open_display_settings, key)
+
+        def _native_prefs(_e, key=session.key) -> None:
             page.run_task(methods.open_x11_settings, key)
+
+        def _mic(_e, key=session.key, enabled=session.mic) -> None:
+            page.run_task(methods.set_display_mic, key, not enabled)
 
         if stopping:
             # Immediate feedback while the stop runs — the row is removed
@@ -88,8 +94,18 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
                     tooltip="More",
                     items=[
                         ft.PopupMenuItem(
-                            content=ft.Text("X11 settings"),
+                            content=ft.Text("Display settings"),
                             on_click=_settings,
+                        ),
+                        ft.PopupMenuItem(
+                            content=ft.Text("Termux:X11 preferences"),
+                            on_click=_native_prefs,
+                        ),
+                        ft.PopupMenuItem(
+                            content=ft.Text(
+                                "Turn microphone off" if session.mic else "Turn microphone on"
+                            ),
+                            on_click=_mic,
                         ),
                         ft.PopupMenuItem(
                             content=ft.Text("Logs"),

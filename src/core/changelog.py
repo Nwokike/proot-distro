@@ -18,15 +18,22 @@ CHANGELOG: dict[str, str] = {
         "• Files list sits closer to the top; banners stay between sections"
     ),
     "1.3.0": (
+        "• The Android runtime bridge (pyjnius) and Xorg's keyboard compiler (xkbcomp) ship inside the app, so the native display starts on a clean install\n"
+        "• The X server process keeps Android's own linker path; only xkbcomp gets the bundled X11 libraries (fixes the system sqlite/OpenSSL link error)\n"
+        "• Pause/resume no longer throws the wakelock lifecycle error\n"
         "• Native X11 display: Termux:X11's Xlorie runs inside the app and renders straight to an Android Surface — a real X server, no browser viewer, no RFB\n"
         "• The desktop opens as a real Android window with its own toolbar, gestures, soft keyboard/IME, clipboard sync and PiP\n"
-        "• Its X11 settings screen (resolution, scaling, touch mode, extra keys, clipboard) is reachable from the app's display sheet and the Running row\n"
+        "• Closing the window leaves the desktop, its apps and audio running in the background; reopen it from the Running row\n"
+        "• Tapping the session notification (or its Open display action) returns to the running desktop, even after the app was closed\n"
+        "• Fresh installs open the display fullscreen; Android's split-screen and freeform controls stay available\n"
+        "• Every Termux:X11 preference is exposed in the app's Display settings — resolution, scale, orientation, fullscreen, touch mode, pointer capture, keyboard, extra keys, user actions and clipboard — and changes apply to a running display immediately\n"
+        "• The native Preferences screen keeps its header and list inside the status/navigation bars (safe area)\n"
+        "• Detected .desktop apps show their real icons; apps without one keep the generic icon\n"
         "• Multiple displays run side by side, each in its own tagged native window\n"
         "• Start X display in your shell now exports DISPLAY over the guest's own /tmp (no xauth file), with shared-tmp shells handled\n"
         "• Audio out and the microphone keep working through the in-app PulseAudio; the microphone is toggled from the persistent notification's Microphone action, which asks Android for the grant when turned on\n"
         "• Guest app notifications are still forwarded as Android notifications\n"
         "• The Xvnc, noVNC, WebView and LAN/tunnel sharing payloads are removed; QEMU now ships the shared-library closure itself (QEMU 11.1.4)\n"
-        "• Display options are simplified to what the app owns: display number, login options and audio; rendering lives in the native window's settings\n"
         "• Updated proot-distro to 5.11.0"
     ),
     "1.2.0": (

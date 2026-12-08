@@ -1,14 +1,4 @@
-"""Display tab.
-
-Running and failed displays on top. Then one card per container (Distros) and
-finally the Presets list: the apps each container actually has (its .desktop
-entries) plus the user's own saved commands. Everything starts from the one
-display sheet. The Presets block refreshes on its own (apps appear after an
-in-container install without restarting the app) and can be refreshed by hand.
-
-The starting card is driven by the OBSERVABLE state (state.display_status), so
-it appears the instant start_display begins, with no tab switch needed.
-"""
+"""Display tab: running sessions, distro cards, and presets."""
 
 from __future__ import annotations
 
@@ -17,6 +7,7 @@ import asyncio
 import flet as ft
 
 from components import card, containers_required_empty_state, section_header
+from components.app_icon import app_icon
 from components.banner_ad import insert_periodic, pooled_banner_ad
 from core import styles, theme, tokens
 from core.constants import AD_SLOT_DISPLAY
@@ -45,14 +36,9 @@ def DisplayView() -> ft.Control:
     controller = getattr(page, "_controller", None)
     manager = getattr(controller, "desk_manager", None)
     refreshing, set_refreshing = ft.use_state(False)
-    # Per-app "--no-sandbox" checkbox state (keyed by command), so it survives
-    # the re-renders caused by session transitions or probe results.
     sandbox, set_sandbox = ft.use_state({})
 
-    # Probe every installed container: display facts (rootfs reads) and the
-    # preset GUI apps it actually has. probe_apps is idempotent (no-op while
-    # fresh, deduped while in flight), so calling it on every render lets a
-    # stale list refresh itself without an app restart.
+    # Idempotent probes let a stale list refresh without an app restart.
     for row in st.containers or []:
         name = row.get("name", "")
         if not name:
@@ -62,12 +48,10 @@ def DisplayView() -> ft.Control:
         page.run_task(methods.probe_apps, name)
 
     sections: list[ft.Control] = []
-    # Reading display_sessions_rev subscribes this view to DeskManager
-    # transitions (start/stop), so rows appear/vanish without a tab switch.
+    # Subscribes this view to session transitions.
     _ = st.display_sessions_rev
     running = manager.visible() if manager else []
 
-    # Errors render ABOVE the content — never under the banner.
     if state.display_error:
         sections.append(
             ft.Text(
@@ -87,9 +71,7 @@ def DisplayView() -> ft.Control:
     if failed:
         sections.append(_section("Failed", None, failed_rows(failed, page=page, methods=methods)))
 
-    # A display still starting gets a live progress card — driven by the
-    # OBSERVABLE display_status (set the instant start_display begins), so it
-    # appears without any tab switch. The manager lookup only supplies the key.
+    # The progress card is driven by state.display_status.
     starting_key = ""
     if st.display_status == "starting":
         starting = manager.starting() if manager else []
@@ -127,8 +109,7 @@ def DisplayView() -> ft.Control:
     if not containers and not running and not starting_key:
         return containers_required_empty_state(page, ad_slot="display-empty")
 
-    # How the native window behaves is not guessable: say it up front
-    # (owner 2026-11-17, "I didn't notice the hints of two fingers to swipe").
+    # State the native-window gestures up front.
     sections.append(ft.Text(GESTURE_HINT, size=tokens.FONT_XXS, color=theme.text_dim()))
 
     def _refresh_presets(_e=None) -> None:
@@ -145,10 +126,7 @@ def DisplayView() -> ft.Control:
 
         page.run_task(_do)
 
-    # ── Distros first (Open display per container), Presets LAST ─────────────
-    # Owner ruling 2026-11-16: presets grow with installed apps, so they sit
-    # after the distro cards. Detected apps (from .desktop entries) AND manual
-    # presets are listed together, each row naming its container.
+    # Distros first; presets last because they grow with installed apps.
     def _preset_options(preset: dict) -> dict | None:
         if not (preset.get("work_dir") or preset.get("env")):
             return None
@@ -166,16 +144,25 @@ def DisplayView() -> ft.Control:
         return _handler
 
     def _manual_preset_row(preset: dict) -> ft.Control:
-        """A saved preset: UNCHECKED sandbox by default (the user's command),
-        toggleable like a detected app, with the same live command preview."""
+        """A saved preset row."""
         cmd = str(preset.get("cmd", ""))
         container_name = str(preset.get("container", ""))
         checked = bool(sandbox.get(cmd, False))
+        preset_icon = next(
+            (
+                app.get("icon")
+                for app in (st.detected_apps or {}).get(container_name, [])
+                if app.get("cmd") == cmd
+            ),
+            None,
+        )
 
         def _run(_e) -> None:
+            if not container_name:
+                return
             page.run_task(
                 methods.start_display,
-                container_name or (containers[0] if containers else ""),
+                container_name,
                 with_sandbox(cmd, bool(sandbox.get(cmd, False))),
                 None,
                 _preset_options(preset),
@@ -183,7 +170,11 @@ def DisplayView() -> ft.Control:
 
         return ft.ListTile(
             is_three_line=True,
-            leading=ft.Icon(ft.Icons.BOOKMARK_ROUNDED, color=theme.primary()),
+            leading=app_icon(
+                preset_icon,
+                fallback=ft.Icons.BOOKMARK_ROUNDED,
+                color=theme.primary(),
+            ),
             title=ft.Text(
                 str(preset.get("name", "")),
                 size=tokens.FONT_SM,
@@ -199,8 +190,6 @@ def DisplayView() -> ft.Control:
                         size=tokens.FONT_XS,
                         color=theme.text_dim(),
                     ),
-                    # Checkbox and delete share a line UNDER the text, never
-                    # the trailing edge (narrow-screen house rule).
                     ft.Row(
                         controls=[
                             ft.Checkbox(
@@ -282,17 +271,13 @@ def DisplayView() -> ft.Control:
 
     if containers:
         sections.append(_section("Distros", None, [_display_card(n) for n in containers]))
-        # One banner between the two sections (owner ruling 2026-11-17).
         sections.append(pooled_banner_ad(AD_SLOT_DISPLAY, page))
 
-    # ── Presets (last, grows with installed apps) ─────────────────────────────
     detected_rows: list[ft.Control] = []
     for container_name, apps in sorted((st.detected_apps or {}).items()):
         for app in apps:
             cmd = str(app.get("cmd", ""))
-            # Detected apps default to checked only for Chromium/Electron
-            # families; a GTK app rejects the unknown flag. The subtitle shows
-            # the real command.
+            # Only Chromium/Electron families default to --no-sandbox.
             checked = bool(sandbox.get(cmd, sandbox_default(cmd)))
 
             def _run_detected(_e, c=container_name, command=cmd) -> None:
@@ -307,7 +292,10 @@ def DisplayView() -> ft.Control:
             detected_rows.append(
                 ft.ListTile(
                     is_three_line=True,
-                    leading=ft.Icon(ft.Icons.APPS_ROUNDED, color=theme.primary()),
+                    leading=app_icon(
+                        app.get("icon"),
+                        color=theme.primary(),
+                    ),
                     title=ft.Text(
                         app["label"],
                         size=tokens.FONT_SM,
@@ -328,9 +316,6 @@ def DisplayView() -> ft.Control:
                                 size=tokens.FONT_XS,
                                 color=theme.text_dim(),
                             ),
-                            # The checkbox sits on its OWN line: pushed to the
-                            # trailing edge it squeezed the title on a narrow
-                            # phone (device 2026-11-17).
                             ft.Row(
                                 controls=[
                                     ft.Checkbox(
@@ -355,9 +340,10 @@ def DisplayView() -> ft.Control:
                 )
             )
     preset_rows: list[ft.Control] = list(detected_rows)
-    preset_rows.extend(_manual_preset_row(preset) for preset in st.app_presets or [])
-    # A banner after every 5th preset, never after the last (owner ruling:
-    # the same cadence as the Docker Hub search results).
+    preset_rows.extend(
+        _manual_preset_row(preset) for preset in st.app_presets or [] if preset.get("container")
+    )
+    # Banner every 5 presets, never after the last.
     preset_rows = insert_periodic(preset_rows, "display-presets", page=page)
     preset_content: ft.Control = (
         ft.Column(controls=preset_rows, spacing=tokens.SPACE_XXS)

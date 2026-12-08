@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from pathlib import Path
 
 from core import storage_paths
@@ -103,6 +104,67 @@ def container_users(container: str) -> list[dict]:
     return users
 
 
+_ICON_SUFFIXES = {".png", ".svg", ".jpg", ".jpeg", ".webp"}
+_ICON_SIZE = re.compile(r"(\d+)x(\d+)")
+
+
+def _icon_score(path: Path) -> int:
+    """Best icon for one name: scalable first, then the largest raster."""
+    if path.suffix.lower() == ".svg":
+        return 10000
+    found = _ICON_SIZE.search(str(path).lower())
+    return int(found.group(1)) if found else 0
+
+
+def _icon_index(rootfs: Path) -> dict[str, Path]:
+    """icon name -> best icon file, one walk over the container's icon dirs."""
+    index: dict[str, Path] = {}
+    for base in ("usr/share/icons", "usr/share/pixmaps"):
+        folder = rootfs / base
+        if not folder.is_dir():
+            continue
+        for dirpath, _dirnames, filenames in os.walk(folder):
+            for name in filenames:
+                path = Path(dirpath) / name
+                if path.suffix.lower() not in _ICON_SUFFIXES:
+                    continue
+                key = path.stem.lower()
+                current = index.get(key)
+                if current is None or _icon_score(path) > _icon_score(current):
+                    index[key] = path
+    return index
+
+
+def _resolve_icon(rootfs: Path, reference: str, index: dict[str, Path]) -> str:
+    """The host path of a .desktop Icon=, or "" when it has no usable file.
+
+    Absolute paths and theme names both resolve inside the container rootfs
+    only; a path escaping it (or a missing/unsupported file) falls back to the
+    generic app icon in the UI."""
+    reference = reference.strip().strip("\"'")
+    if not reference:
+        return ""
+    candidate: Path | None = None
+    if reference.startswith("/") or "/" in reference:
+        candidate = rootfs / reference.lstrip("/")
+    if candidate is None or not candidate.is_file():
+        candidate = index.get(Path(reference).stem.lower())
+    if candidate is None:
+        return ""
+    try:
+        resolved = candidate.resolve()
+        root = rootfs.resolve()
+        if (
+            not resolved.is_file()
+            or resolved.suffix.lower() not in _ICON_SUFFIXES
+            or not resolved.is_relative_to(root)
+        ):
+            return ""
+    except OSError:
+        return ""
+    return str(resolved)
+
+
 def guest_desktop_apps(container: str) -> list[dict]:
     """GUI applications registered in the container, read from its .desktop
     files on the host filesystem (no proot spawn).
@@ -110,10 +172,14 @@ def guest_desktop_apps(container: str) -> list[dict]:
     This is how Linux itself lists applications: `/usr/share/applications`
     plus `/usr/local/share/applications`. Only `Type=Application` entries with
     an `Exec=` are kept, hidden ones (`NoDisplay=true`) are skipped, and field
-    codes such as `%U` or `%F` are stripped."""
-    apps: dict[str, str] = {}
+    codes such as `%U` or `%F` are stripped. The `Icon=` is resolved to a real
+    file inside the rootfs (PNG/SVG/JPEG/WebP); the UI falls back to its own
+    icon when there is none."""
+    rootfs = container_rootfs(container)
+    index: dict[str, Path] = {}
+    apps: dict[str, tuple[str, str]] = {}
     for base in ("usr/share/applications", "usr/local/share/applications"):
-        folder = container_rootfs(container) / base
+        folder = rootfs / base
         if not folder.is_dir():
             continue
         for entry in sorted(folder.glob("*.desktop")):
@@ -143,11 +209,17 @@ def guest_desktop_apps(container: str) -> list[dict]:
             cmd = " ".join(token for token in exec_line.split() if not token.startswith("%"))
             if not cmd:
                 continue
+            icon_ref = fields.get("Icon", "").strip()
+            if icon_ref and not index:
+                index = _icon_index(rootfs)
+            icon = _resolve_icon(rootfs, icon_ref, index) if icon_ref else ""
             # The raw Exec line: whether --no-sandbox is added is decided at
             # launch by the per-row checkbox (owner ruling 2026-11-17), so the
             # user can turn it off for an app that does not accept the flag.
-            apps.setdefault(label, cmd)
-    return [{"label": label, "cmd": cmd} for label, cmd in sorted(apps.items())]
+            apps.setdefault(label, (cmd, icon))
+    return [
+        {"label": label, "cmd": cmd, "icon": icon} for label, (cmd, icon) in sorted(apps.items())
+    ]
 
 
 def guest_path_exists(container: str, guest_path: str) -> bool:

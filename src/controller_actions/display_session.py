@@ -7,7 +7,7 @@ import logging
 from core.constants import PREF_DISPLAY_SETTINGS
 from core.state import DEFAULT_DISPLAY_SETTINGS, state
 from services import desk_service
-from services.desk_service import x11_runtime
+from services.desk_service import x11_prefs, x11_runtime
 
 from ._common import _reason
 
@@ -67,7 +67,7 @@ class DisplaySessionMixin:
                 app_command=app_command,
                 bare=bare,
                 options=options,
-                mic=bool(settings.get("mic", False)),
+                mic=False,  # mic off at start; the grant/toggle happens after
                 guest_notifications=bool(settings.get("forward_guest_notifications", True)),
                 audio_latency_ms=int(settings.get("audio_latency_ms", 0) or 0),
                 audio_pm=int(settings.get("audio_pm", 2) or 2),
@@ -162,11 +162,19 @@ class DisplaySessionMixin:
             self.show_snack("that display is not running")
             return
         try:
+            x11_prefs.ensure_defaults()
             x11_runtime.start_activity(session.tag)
         except Exception as exc:
             self.show_snack(f"could not open the native display: {_reason(exc)}")
             return
         state.active_display = key
+
+    async def open_display_settings(self, _key: str | None = None) -> None:
+        """Our full display-options screen: every Termux:X11 preference plus
+        the app-owned switches, with changes applied through the :x11 receiver."""
+        from screens.display_settings import show_display_settings
+
+        show_display_settings(self.page, self.methods)
 
     async def open_x11_settings(self, _key: str | None = None) -> None:
         """Open Termux:X11's own preferences (resolution/scaling, touch mode,

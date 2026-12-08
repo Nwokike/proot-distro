@@ -1,11 +1,4 @@
-"""The terminal view — CollabShell's session screen, exactly:
-
-minimal flat header (back + status dot + title), the sticky banner ad directly
-UNDER the header (never inside the terminal), the multi-shell tab switcher,
-and the MobileTerminal itself with no padding. All actions (new terminal,
-copy/paste/clear, theme presets, zoom, toggles, files, fullscreen, close) live
-in a page-level FAB — no hamburger in the header.
-"""
+"""Terminal screen: header, tabs, MobileTerminal and its FAB actions."""
 
 from __future__ import annotations
 
@@ -16,10 +9,7 @@ try:
 
     _HAS_TERMINAL = True
 except ImportError:
-    # Extension not installed in this environment (e.g. `flet run` with the
-    # system flet instead of the project venv) — render a placeholder pane
-    # instead of dying at import (house pattern: ad_service.py guards the
-    # same way).
+    # Render a placeholder when the extension is missing.
     BUILTIN_THEMES = {}
     MobileTerminal = None
     _HAS_TERMINAL = False
