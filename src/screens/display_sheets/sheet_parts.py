@@ -80,8 +80,7 @@ def add_display_options(display_no: dict) -> list[ft.Control]:
             wrap=True,
         ),
         ft.Text(
-            "Rendering, touch mode, extra keys, clipboard and PiP are in the "
-            "native window's X11 settings.",
+            "Each individual display has its own number and screen options.",
             size=tokens.FONT_XXS,
             color=theme.text_dim(),
         ),

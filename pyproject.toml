@@ -60,6 +60,11 @@ package_files = ["oauthlib/**"]
 "android.permission.WAKE_LOCK" = true
 "android.permission.RECORD_AUDIO" = true
 
+[[tool.flet.android.activity.intent_filter]]
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
+data = [{ scheme = "prootdistro", host = "launch" }]
+
 # Keep mic-less TVs/tablets in the store: these features are not required.
 [tool.flet.android.feature]
 "android.hardware.microphone" = false

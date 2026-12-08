@@ -12,7 +12,7 @@
   <p>
     <a href="https://play.google.com/store/apps/details?id=ng.kiri.prootdistro"><img src="https://img.shields.io/badge/Google_Play-Android-3DDC84?style=for-the-badge&logo=google-play&logoColor=white" alt="Install Linux on Android from Google Play" /></a>
     <a href="https://github.com/Nwokike/proot-distro/releases/latest"><img src="https://img.shields.io/badge/Download-APK-orange?style=for-the-badge&logo=android&logoColor=white" alt="Download the Linux on Android APK" /></a>
-    <img src="https://img.shields.io/badge/Built_with-Flet_1.1.2-00B0FF?style=for-the-badge&logo=flutter&logoColor=white" alt="Flet" />
+    <img src="https://img.shields.io/badge/Built_with-Flet_1.1.4-00B0FF?style=for-the-badge&logo=flutter&logoColor=white" alt="Flet" />
     <img src="https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
   </p>
 
@@ -64,9 +64,11 @@ Android 8.0 and newer, ARM64 or x86_64.
 ## Linux containers on Android, no root and no Termux
 
 Install any Docker image: Debian, Ubuntu, Alpine, Fedora, Arch Linux, Kali, openSUSE
-or any public reference. Open a shell, or run a command on its own display. No root,
-no system modification, no separate terminal app. Full references, custom container
-names, target architectures and insecure registries are all supported.
+or any public reference. Open is app-first: it runs one app or command, the
+terminal icon opens a shell, and a full desktop is an optional install from the
+container menu. No root, no system modification, no separate terminal app. Full
+references, custom container names, target architectures and insecure registries
+are all supported.
 
 ## Run any Linux GUI app on Android
 
@@ -113,8 +115,8 @@ one checkbox.
   </tr>
   <tr>
     <td>
-      <b>A complete desktop is a command.</b><br/><br/>
-      No desktop installer needed: install the desktop packages in the container, then run its session command such as <code>startxfce4</code> or <code>mate-session</code> from the display sheet. This is LXQt with its panel, a file manager and desktop settings.
+      <b>A desktop only when you want one.</b><br/><br/>
+      The default path is app-first: Open runs a detected app, a preset or your own command. Install desktop is in the container menu and offers XFCE, LXQt, MATE or KDE; it installs only the session, window manager, panel, dbus, icon, font and mime packages. Once installed, Open starts that desktop and <b>Individual display</b> stays beside it. This is LXQt with its panel, a file manager and desktop settings.
     </td>
   </tr>
 </table>
@@ -157,7 +159,7 @@ session running; tapping the persistent notification reopens it where it was.
   <tr>
     <td>
       <b>Real gestures, real keyboard.</b><br/><br/>
-      One finger drags the mouse, two fingers scroll, pinch zooms. The native window's own toolbar opens the keyboard and extra keys; the app's Display settings expose every Termux:X11 option — resolution, scaling, orientation, input, keyboard, extra keys, user actions and clipboard — with changes applied live. The Display tab keeps each session's log with a Copy button so a failure can be reported.
+      One finger drags the mouse, two fingers scroll, pinch zooms. The native window's own toolbar opens the keyboard and extra keys; Settings exposes every Termux:X11 option — resolution, scaling, orientation, input, keyboard, extra keys, user actions and clipboard — with changes applied live and kept after closing the page. The Individual display sheet repeats the screen options for that launch. The Display tab keeps each session's log with a Copy button so a failure can be reported.
     </td>
   </tr>
 </table>
@@ -165,15 +167,16 @@ session running; tapping the persistent notification reopens it where it was.
 ## Microphone and audio on Android
 
 Audio out and the microphone both run inside the app through PulseAudio, so guest
-apps play sound with nothing installed. The microphone is off at display start:
-the persistent notification's **Microphone** action or the Running row's
-microphone item toggles it (the native window has no mic button of its own), and
-it asks Android for the recording permission the moment you turn it on. Playback
-is unaffected by the mic state.
+apps play sound with nothing installed. The microphone is **on when a display
+starts**: the app asks for the Android recording permission before the display
+starts, then loads the mic source so guest apps see it from the beginning. The
+persistent notification's **Microphone** action or the Running row's microphone
+item turns it off and on again; turning it on always asks for the grant first.
+Playback is unaffected by the mic state.
 
 The audio surface is real: AAudio performance mode, latency, speaker rate, mic
-rate, mic format, mic channels and the PulseAudio resampler are all in the
-display sheet's Audio options.
+rate, mic format, mic channels and the PulseAudio resampler are all in
+Settings → Display defaults and in the Individual display sheet.
 
 <table>
   <tr>
@@ -183,8 +186,8 @@ display sheet's Audio options.
   </tr>
   <tr>
     <td>
-      <b>Microphone on demand.</b><br/><br/>
-      The persistent notification's Microphone action toggles the mic without leaving the native window, and asks Android for the grant the first time. This is a voice chat with Antigravity, with the mic on.
+      <b>Microphone ready at launch.</b><br/><br/>
+      The source is loaded before the guest app starts, so recording apps detect it immediately. The persistent notification's Microphone action turns it off or back on without leaving the native window. This is a voice chat with Antigravity, with the mic on.
     </td>
   </tr>
 </table>
@@ -215,6 +218,7 @@ tar format.
 
 ## Also built in
 
+- **Home shortcut for any app**: pin a detected app or a saved preset to the Android home screen with its real `.desktop` icon; tapping it starts that app on a display and falls back cleanly if the container was removed.
 - **Multiple displays at once**: sessions are keyed `container:display` and each opens its own native window, so several apps and several containers run side by side.
 - **Cross-architecture images**: aarch64, arm, i686, x86_64 and riscv64, with QEMU user-mode bundled in the APK.
 - **Background running**: a foreground service keeps shells and displays alive while you use other apps, with an Exit action.
@@ -232,14 +236,16 @@ tar format.
 
 | Area | Options |
 | :--- | :--- |
+| **Desktop** | Install XFCE, LXQt, MATE or KDE from the container menu; after that Open starts the detected desktop |
 | **Display** | Display number, defaults to the next free one |
 | **Rendering/input** | Every Termux:X11 option — resolution modes, scale, exact/custom size, filtering, stretch, PiP, fullscreen, orientation, cutout, idle timeout, touch mode, pointer capture, stylus, keyboard, extra keys, user actions, clipboard |
 | **Audio** | Playback and mic, AAudio mode, latency, rates, format, channels, resampler, guest notifications |
 | **Login** | User, work dir, env, binds, shared tmp/home, isolated, low ports, hostname, kernel, emulator |
 
-The audio and login options live in Settings, so every new display starts with
-your choices; rendering options live in the app's Display settings and apply to
-a running display immediately.
+The display, audio and login options live in Settings so every new display
+starts with your choices; the Individual display sheet exposes the screen
+options again for that launch. Every choice is stored and applies to a running
+display immediately.
 
 ---
 

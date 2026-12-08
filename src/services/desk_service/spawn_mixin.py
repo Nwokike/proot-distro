@@ -145,6 +145,21 @@ class SpawnMixin:
                 session.pid = None
                 return
 
+            # Open the native window before the desktop command starts. The
+            # Activity sizes Xlorie from its real window; the desktop then
+            # initializes at the actual portrait/landscape size instead of the
+            # server's initial default resolution.
+            x11_runtime.consume_closed_marker(session.tag)
+            x11_prefs.ensure_defaults()
+            x11_runtime.start_activity(session.tag)
+            # Let the Activity measure its real window before the guest asks
+            # Xlorie for a screen size; otherwise a desktop can start at the
+            # server's initial landscape default and resize afterwards.
+            time.sleep(0.5)
+            if session._cancel.is_set():
+                self._cancel_spawn(session, log_file)
+                return
+
             script = build_guest_script(
                 display=session.display,
                 pulse=self.pulse_server_alive(),
@@ -181,14 +196,6 @@ class SpawnMixin:
             if session._cancel.is_set():
                 self._cancel_spawn(session, log_file)
                 return
-            # The native Activity connects to the server through the binder
-            # broadcast; starting it after the socket exists avoids the
-            # disconnected screen on a cold start. A marker left by a previous
-            # window on the same tag must not kill this one (numbers are
-            # reused), so consume it first.
-            x11_runtime.consume_closed_marker(session.tag)
-            x11_prefs.ensure_defaults()
-            x11_runtime.start_activity(session.tag)
             if session.guest_notifications and session._process is not None:
                 threading.Thread(
                     target=self._watch_guest_notifications, args=(session,), daemon=True

@@ -17,8 +17,9 @@ Android app process
 Key decisions:
 
 - **Xlorie runs in the app**, not in the guest. A container needs no X packages for
-  any command; a desktop is just a command such as `startxfce4` typed into the
-  display sheet (there is no desktop installer, owner ruling 2026-11-17).
+  any command. The default Home action is app-first (one app or command on its
+  own display); a desktop is an optional menu install of a minimal session stack,
+  after which Open starts the detected session.
 - **The display is a native Android Activity** (Termux:X11's own UI, shipped by
   the `flet-x11` extension AAR): EGL rendering into a Surface, IME, clipboard,
   touch/trackpad modes, PiP — no WebView, no RFB, no WebSocket, no encode/decode.
@@ -31,8 +32,9 @@ Key decisions:
   allowed, each in its own tagged Activity window. The server broadcasts its
   binder to the Activity; the Activity's onDestroy marker tells the manager to
   stop the session when the user closes the window.
-- **The microphone is off at start.** The viewer toolbar is the only switch and
-  requests the Android grant when it is turned on.
+- **The microphone is on when a display starts.** The app obtains the Android
+  grant before PulseAudio loads the source, so guest apps enumerate it at
+  startup; the notification and the Running row can turn it off.
 - **Guest notifications ride the session bus**: the display script starts
   `dbus-monitor` for `org.freedesktop.Notifications`, the app tails the log and
   forwards each `Notify` as a native Android notification (best effort).
@@ -41,9 +43,6 @@ Key decisions:
 - **`app_process` + hidden APIs** on the current target SDK is the one
   device-only risk; if Android blocks it, the fallback is a small `:x11`
   foreground Service that starts the server in-process.
-- **The one device-only risk** is `app_process` + hidden-API context creation
-  on the current target SDK; if a device blocks it, the fallback is a small
-  `:x11` foreground Service that starts the server in-process.
 
 ## Native payloads
 
@@ -69,5 +68,4 @@ sha-pinned upstream commit and APK, plus the xkb/font data the server needs.
   at build time (same-or-shorter, NUL-padded).
 - `split_per_abi = true`, `legacy_packaging = true` (extracts the .so files so
   `app_process` can load `libXlorie.so` by path).
-- The APK payload budget is enforced in CI (64 MiB arm64).
 - The APK payload budget is enforced in CI (56 MiB arm64, ≤120 bitmap fonts).

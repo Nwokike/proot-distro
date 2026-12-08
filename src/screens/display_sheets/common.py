@@ -60,22 +60,31 @@ def _status_line(caps: dict) -> ft.Control:
                 border_radius=50,
                 bgcolor=theme.ok(),
             ),
-            ft.Text(f"X11 display ready · {os_name}", size=tokens.FONT_SM, color=theme.text_dim()),
+            ft.Text(
+                f"Individual display ready · {os_name}",
+                size=tokens.FONT_SM,
+                color=theme.text_dim(),
+            ),
         ],
         spacing=tokens.SPACE_XS,
     )
 
 
-def _set_setting(key: str, value: object) -> None:
+def _set_setting(key: str, value: object, on_change=None) -> None:
     state.display_settings = {**(state.display_settings or {}), key: value}
+    if on_change is not None:
+        try:
+            on_change()
+        except Exception:
+            logger.debug("display settings persist failed", exc_info=True)
 
 
-def _switch_row(label: str, key: str, default: bool) -> ft.Control:
+def _switch_row(label: str, key: str, default: bool, on_change=None) -> ft.Control:
     """House toggle (house scale + compact label) bound to a display setting."""
     from components.ui import switch_row
 
     return switch_row(
         label,
         bool((state.display_settings or {}).get(key, default)),
-        lambda e: _set_setting(key, bool(e.control.value)),
+        lambda e: _set_setting(key, bool(e.control.value), on_change),
     )

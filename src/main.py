@@ -55,6 +55,7 @@ def main(page) -> None:
     # display settings are persisted on the way out (the FGS keeps the guest
     # processes alive either way).
     page.on_app_lifecycle_state_change = lambda e: page.run_task(controller.on_lifecycle, e)
+    page.on_route_change = lambda e: page.run_task(controller.on_route_change, e)
     # Unhandled errors must be visible (log + snack), not swallowed by Flet.
     page.on_error = lambda e: page.run_task(controller.on_page_error, e)
     # Orientation + keyboard insets (PageMediaData) and hardware-key shortcuts.

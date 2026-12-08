@@ -15,6 +15,15 @@ from ._core import _imp
 
 logger = logging.getLogger(__name__)
 
+# Real session starters checked inside the rootfs (no proot spawn). The UI
+# opens the first installed desktop when the container card is opened.
+DESKTOP_STARTERS: dict[str, tuple[str, str]] = {
+    "xfce": ("usr/bin/startxfce4", "startxfce4"),
+    "lxqt": ("usr/bin/startlxqt", "startlxqt"),
+    "mate": ("usr/bin/mate-session", "mate-session"),
+    "kde": ("usr/bin/startplasma-x11", "startplasma-x11"),
+}
+
 
 def guest_capabilities(name: str) -> dict:
     """What this container is: its os-release identity.
@@ -41,6 +50,8 @@ def guest_capabilities(name: str) -> dict:
     except Exception as exc:
         logger.debug("os-release unreadable for %s: %r", name, exc)
 
+    desktops = {key: (rootfs / rel).exists() for key, (rel, _command) in DESKTOP_STARTERS.items()}
+    installed = next((key for key, present in desktops.items() if present), "")
     return {
         "os": {
             "distro_id": os_release.get("ID", ""),
@@ -48,6 +59,10 @@ def guest_capabilities(name: str) -> dict:
             "version_id": os_release.get("VERSION_ID", ""),
             "pretty_name": os_release.get("PRETTY_NAME", ""),
         },
+        "desktops": desktops,
+        "desktop": installed,
+        "has_desktop": bool(installed),
+        "starter": DESKTOP_STARTERS[installed][1] if installed else "",
     }
 
 

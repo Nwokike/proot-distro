@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class DisplayProbeMixin:
-    async def probe_display(self, container: str) -> None:
+    async def probe_display(self, container: str, force: bool = False) -> None:
         """Cache the container's rootfs capability probe in state.display_support.
 
         Two layers: the in-memory observable for this page session, and a
@@ -25,21 +25,36 @@ class DisplayProbeMixin:
         so a render loop never spawns parallel proot commands."""
         if state.display_support is None:
             state.display_support = {}
+        if force:
+            probe_cache.drop("caps", container)
+            state.display_support = {
+                key: value
+                for key, value in (state.display_support or {}).items()
+                if key != container
+            }
         cached = state.display_support.get(container)
-        if cached is not None and "error" not in cached:
+        if cached is not None and "error" not in cached and "desktops" in cached:
             return
         if container in _probing:
             return
         disk = probe_cache.load("caps", container)
-        if isinstance(disk, dict) and "error" not in disk:
+        if isinstance(disk, dict) and "error" not in disk and "desktops" in disk:
             state.display_support = {**(state.display_support or {}), container: disk}
             return
         _probing.add(container)
         try:
             caps = await asyncio.to_thread(proot_service.guest_capabilities, container)
         except Exception as exc:
-            logger.warning("display probe failed for %s: %s", container, exc)
-            return  # not cached — retried next mount
+            message = str(exc).strip().splitlines()[0][:200] or exc.__class__.__name__
+            logger.warning("display probe failed for %s: %s", container, message)
+            # Keep the failure visible without pretending the distro has no
+            # supported package manager; not put in the disk cache, so the
+            # next explicit probe retries.
+            state.display_support = {
+                **(state.display_support or {}),
+                container: {"error": message},
+            }
+            return
         finally:
             _probing.discard(container)
         probe_cache.store("caps", container, caps)
@@ -50,16 +65,25 @@ class DisplayProbeMixin:
     async def _ensure_mic_permission(self) -> bool:
         """Obtain the RECORD_AUDIO runtime grant through Flet's official
         AudioRecorder service (`has_permission()` requests it when needed)
-        BEFORE the display's PulseAudio daemon starts — the mic module cannot
-        open the recorder without it (device: 'Failed to initialize OpenSL ES:
-        error 9'). A denied/absent service degrades audio only."""
+        BEFORE the display's PulseAudio daemon starts. If that service is
+        missing, accept an existing OS grant rather than disabling a working
+        mic. A denied/absent service degrades audio only."""
         recorder = getattr(self, "mic_recorder", None)
-        if recorder is None:
-            return False
+        if recorder is not None:
+            try:
+                return bool(await recorder.has_permission())
+            except Exception as exc:
+                logger.debug("mic permission check failed: %s", exc)
         try:
-            return bool(await recorder.has_permission())
+            from flet_x11.paths import _activity
+            from jnius import autoclass
+
+            activity = _activity()
+            context = autoclass("android.content.Context")
+            granted = activity.checkSelfPermission("android.permission.RECORD_AUDIO")
+            return granted == context.PERMISSION_GRANTED
         except Exception as exc:
-            logger.debug("mic permission check failed: %s", exc)
+            logger.debug("mic permission fallback failed: %s", exc)
             return False
 
     # ── routing ───────────────────────────────────────────────────────────────

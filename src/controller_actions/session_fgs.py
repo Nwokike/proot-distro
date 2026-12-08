@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from core.constants import (
@@ -34,7 +35,34 @@ class SessionFgsMixin:
             logger.debug("Notification permission request failed: %s", exc)
             return False
 
+    def _fgs_serial(self) -> asyncio.Lock:
+        lock = getattr(self, "_fgs_lock_obj", None)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._fgs_lock_obj = lock
+        return lock
+
     async def _start_fgs(
+        self,
+        label: str,
+        *,
+        mic_available: bool = False,
+        mic_on: bool = False,
+        force: bool = False,
+        payload: str | None = None,
+        open_action: bool = False,
+    ) -> None:
+        async with self._fgs_serial():
+            await self._start_fgs_locked(
+                label,
+                mic_available=mic_available,
+                mic_on=mic_on,
+                force=force,
+                payload=payload,
+                open_action=open_action,
+            )
+
+    async def _start_fgs_locked(
         self,
         label: str,
         *,
@@ -79,9 +107,7 @@ class SessionFgsMixin:
             await self._ensure_notification_permission()
             actions = []
             if open_action:
-                actions.append(
-                    NotificationAction(id=NOTIFICATION_ACTION_OPEN, title="Open display")
-                )
+                actions.append(NotificationAction(id=NOTIFICATION_ACTION_OPEN, title="Open"))
             if mic_available:
                 actions.append(
                     NotificationAction(
@@ -186,6 +212,10 @@ class SessionFgsMixin:
             await self._stop_fgs()
 
     async def _stop_fgs(self) -> None:
+        async with self._fgs_serial():
+            await self._stop_fgs_locked()
+
+    async def _stop_fgs_locked(self) -> None:
         notifications = getattr(self, "notifications", None)
         if notifications is None:
             return

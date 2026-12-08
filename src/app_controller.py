@@ -200,6 +200,10 @@ class AppController(
             leave_session=self.leave_session,
             close_session=self.close_session,
             open_display=self.open_display,
+            open_desktop=self.open_desktop,
+            open_desktop_install=self.open_desktop_install,
+            install_desktop=self.install_desktop,
+            pin_shortcut=self.pin_shortcut,
             probe_display=self.probe_display,
             probe_apps=self.probe_apps,
             start_display=self.start_display,
@@ -209,7 +213,6 @@ class AppController(
             retry_display=self.retry_display,
             resume_display=self.resume_display,
             show_display_logs=self.show_display_logs,
-            open_display_settings=self.open_display_settings,
             open_x11_settings=self.open_x11_settings,
             finish_onboarding=self.finish_onboarding,
             exit_app=self.exit_app,
@@ -267,6 +270,13 @@ class AppController(
                 logger.debug("Notification permission request failed: %s", exc)
 
         self.page.run_task(_request_notification_permission)
+        try:
+            from services.desk_service import x11_prefs
+
+            await asyncio.to_thread(x11_prefs.ensure_defaults)
+        except Exception as exc:
+            logger.debug("x11 defaults skipped: %s", exc)
+        self.page.run_task(self.launch_shortcut)
 
     def _mount_services(self) -> None:
         mounted = shared_services.mount_shared_services(self.page)
@@ -386,9 +396,9 @@ class AppController(
                     # Android; treat it as the fit default unless re-chosen.
                     loaded["resize"] = "scale"
                 if isinstance(loaded, dict):
-                    from core.state import DEFAULT_DISPLAY_SETTINGS
+                    from core.state import merge_display_settings
 
-                    state.display_settings = {**DEFAULT_DISPLAY_SETTINGS, **loaded}
+                    state.display_settings = merge_display_settings(loaded)
             except ValueError, TypeError:
                 logger.debug("saved display_settings unparseable, keeping defaults")
         state.theme_revision += 1

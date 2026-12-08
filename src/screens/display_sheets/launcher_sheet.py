@@ -2,9 +2,9 @@
 
 One sheet replaced the three partial ones (card launcher, "run one app", "+"
 new display). It shows the container's status, the command cell, and the shared
-display / login options. There is no desktop installer and no App | Desktop
-switch (owner rulings 2026-11-15 and 2026-11-17): a desktop is simply a
-command such as startxfce4 typed into the cell.
+display / login options. A desktop is a command such as startxfce4; the Home
+card owns installing one. There is no App | Desktop switch (owner rulings
+2026-11-15 and 2026-11-17).
 
 Detected apps and saved presets live on the Display tab, outside this sheet
 (owner ruling 2026-11-18), so opening a display never duplicates that list.
@@ -17,9 +17,10 @@ import asyncio
 import flet as ft
 
 from components.command_cell import build_command_cell
-from core import tokens
+from core import theme, tokens
 from core.state import state
 from screens.container_dialogs.shell_options import option_error
+from screens.display_settings import build_display_options_panel
 from services import proot_service
 from services.session_service.login_options import parse_env_bind
 
@@ -92,9 +93,8 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
     def _save_preset_dialog(_e=None) -> None:
         new_preset_dialog(page, methods, container, _cell_source(), lambda: None)
 
-    def _open_display_settings(_e=None) -> None:
-        page.pop_dialog()
-        page.run_task(methods.open_display_settings)
+    def _persist_app_settings() -> None:
+        page.run_task(methods.save_display_settings)
 
     # ── run ───────────────────────────────────────────────────────────────────
     def _options() -> dict | None:
@@ -155,18 +155,13 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
                 alignment=ft.MainAxisAlignment.START,
             ),
             *add_display_options(display_no),
-            ft.Row(
-                controls=[
-                    ft.OutlinedButton(
-                        "Display settings",
-                        icon=ft.Icons.SETTINGS_ROUNDED,
-                        tooltip="Every Termux:X11 option: resolution, scaling, orientation, "
-                        "input, keyboard, extra keys, user actions",
-                        on_click=_open_display_settings,
-                    ),
-                ],
+            ft.Text(
+                "Screen and window (applies to the running display)",
+                size=tokens.FONT_XS,
+                color=theme.text_dim(),
             ),
-            _advanced_display_controls(),
+            build_display_options_panel(page, methods, groups=("Output",)),
+            _advanced_display_controls(_persist_app_settings),
             run_as_control,
         ],
         spacing=tokens.SPACE_SM,
@@ -175,7 +170,9 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
     )
 
     dlg = ft.AlertDialog(
-        title=ft.Text(f"Display: {container}", size=tokens.FONT_LG, weight=ft.FontWeight.BOLD),
+        title=ft.Text(
+            f"Individual display: {container}", size=tokens.FONT_LG, weight=ft.FontWeight.BOLD
+        ),
         content=ft.Column(
             controls=[body],
             scroll=ft.ScrollMode.AUTO,
