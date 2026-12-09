@@ -1,14 +1,8 @@
-"""Help — ONE reference surface for the whole app (Colab/GitHub pattern).
+"""Help — one searchable reference surface for the whole app.
 
-A searchable sheet grouped by task, replacing the repeated "How it works"
-explainers: Getting started (the single canonical walkthrough), the terminal's
-real keys/gestures, the display window's real gestures (Termux:X11's own
-mappings), resources (repo/releases/store/privacy/terms/licenses/changelog),
-diagnostics (version, probe, live logs, copy-diagnostics) and About.
-
-Entries: the header help icon, the terminal FAB menu, the display view menu and
-a Settings row — the header is hidden while a shell/display owns the screen, so
-the in-session entries matter.
+Grouped by task: getting started, terminal keys, display gestures, resources,
+diagnostics and About. The header help icon, terminal menu, display menu and
+Settings all open it.
 """
 
 from __future__ import annotations
@@ -162,7 +156,7 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
                     _row(
                         ft.Icons.TERMINAL_ROUNDED,
                         "3 · Launch",
-                        "Open starts the installed desktop (or offers to install one); the terminal icon opens a shell, and Individual display runs one app or command.",
+                        "Open starts the installed desktop (or offers to install one); the terminal icon opens a shell, and App window runs one app or command.",
                     ),
                 ),
             ],
@@ -447,7 +441,7 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
     ]
     body = ft.Column(spacing=tokens.SPACE_XS, tight=True, width=tokens.DIALOG_WIDTH_LG)
 
-    def _render(query: str) -> None:
+    def _render_now(query: str) -> None:
         q = query.strip().lower()
 
         def _visible(text: str) -> bool:
@@ -478,6 +472,12 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
             dlg.update()
         except Exception:
             pass
+
+    def _render(query: str) -> None:
+        async def _do() -> None:
+            _render_now(query)
+
+        page.run_task(_do)
 
     search = search_field(
         hint="Search help",

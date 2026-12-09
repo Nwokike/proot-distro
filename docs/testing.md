@@ -16,10 +16,13 @@ Device: ____________________  Android: ______  Build: 1.3.0 (build 6)
 - [ ] Search Docker Hub with limit 25, 50 and 100. Results sit under the bar, one banner after every 5th result.
 - [ ] A search with no hits shows exactly one banner.
 - [ ] Install with a non-host architecture (for example `linux/amd64` on ARM). The container boots; emulated is slow but works.
-- [ ] Container card: Open, Individual display, the terminal icon, and ⋯. The menu has Rename, Backup snapshot (gzip and zstd), Restore, Copy a path, Sync folder, Browse files, Inspect, Run command, Reset and Remove.
-- [ ] A fresh command-line container shows **Command-line container**; the main button is **Individual display** and the menu has **Install desktop…**. Nothing asks for a desktop on first open.
-- [ ] Install desktop shows the live log and Stop; after it finishes, the success dialog's Open starts the desktop.
-- [ ] An installed desktop shows **Desktop installed: xfce**; Open starts it (and resumes that desktop if it is already running, not an unrelated individual display), with Individual display still beside it.
+- [ ] Container card: primary action, App window, the terminal icon, and ⋯. The menu has Rename, Backup snapshot (gzip and zstd), Restore, Copy a path, Sync folder, Browse files, Inspect, Run command, Reset and Remove.
+- [ ] A fresh command-line container shows **Command-line container**; the main button is **Install desktop**, with **App window** beside it. Nothing asks for a desktop on first open.
+- [ ] Install desktop offers exactly **XFCE** and **LXQt**; a 4 GB phone marks LXQt **Recommended**, a larger phone marks XFCE. No warning or minimum-RAM text.
+- [ ] Install shows a background job with the live log and Stop; Home shows the stacked job card, and leaving and reopening the app resumes the dialog/log.
+- [ ] An installed desktop shows **Desktop installed: XFCE/LXQt**; Open starts it (and resumes that desktop if it is already running, not an unrelated app display), with App window still beside it.
+- [ ] Install a desktop manually in a shell (for example `i3`), then **Use another desktop…**, enter its name and start command, and Register. Home immediately shows **Open desktop**; the Running row says Desktop and offers Open desktop.
+- [ ] Delete that custom desktop: the confirm appears, the recipe disappears, and Home returns to **Install desktop** without a stale installed label.
 - [ ] Fresh Alpine shell: `uname -a` runs with no `dbus-run-session: not found`.
 - [ ] Arch test: in an Arch container, `pacman -Sy` completes (no seccomp or sandbox-user failure), and `pacman -S nano` then works.
 - [ ] Arch hint: one line under the install bar reads "Host runs at full speed; other architectures use an emulator and may be slower."
@@ -38,7 +41,7 @@ Device: ____________________  Android: ______  Build: 1.3.0 (build 6)
 
 ## 2. Display sheet
 
-- [ ] Individual display from a container card: ONE sheet opens with NO App | Desktop switch and NO "Install a desktop" tile.
+- [ ] App window from a container card: ONE sheet opens with NO App | Desktop switch and NO "Install a desktop" tile.
 - [ ] Status line, the command cell, display number, screen options, audio options and Run as / advanced. Presets live on the Display tab, not duplicated here.
 - [ ] Type `xterm` and press play. The display starts, OUTPUT streams, the viewer appears, Back returns to the app.
 - [ ] Save a preset with a 60-character name twice: only one entry remains.
@@ -47,14 +50,14 @@ Device: ____________________  Android: ______  Build: 1.3.0 (build 6)
 
 ## 3. Display tab
 
-- [ ] Section order: **Distros** (one card per container with Individual display), one banner, then **Individual app presets** LAST.
-- [ ] Individual app presets shows the detected apps of every container, each with its container name, sandbox checkbox and a home-screen pin, plus the saved presets (also pinnable).
-- [ ] **Refresh**: tap the refresh icon next to Individual app presets; a spinner appears and an app installed meanwhile shows up without restarting the app.
+- [ ] Section order: **Distros** (one card per container with App window), one banner, then **Apps** LAST.
+- [ ] Apps shows the detected apps of every container, each with its container name, a home-screen pin and the saved presets (also pinnable). There is no per-app sandbox checkbox.
+- [ ] **Refresh**: tap the refresh icon next to Apps; a spinner appears and an app installed meanwhile shows up without restarting the app.
 - [ ] **Container scope**: a preset saved for debian does not appear as a fedora preset.
-- [ ] **Sandbox checkbox**: a detected Chromium/Electron app row shows "no sandbox" checked; an xterm row shows it unchecked. Unchecking Chromium and starting it shows the sandbox error; checking it works.
+- [ ] **No-sandbox environment**: a detected Chromium/Electron app (for example ZCode or VS Code) starts from the desktop menu with no per-app flag and no sandbox error; Firefox starts too.
 - [ ] Tap a detected app: it starts on the right container's display.
-- [ ] A running display appears under Individual displays with Open, Stop and the menu. Stop shows "stopping..." then the row disappears within 3 seconds.
-- [ ] **Multi-display**: with `:0` running, tap "Individual display" on the same container. The sheet opens (does NOT resume `:0`). Pick `:1` and start. Two displays run simultaneously.
+- [ ] A running display appears under Running displays with Open, Stop and the menu. Stop shows "stopping..." then the row disappears within 3 seconds.
+- [ ] **Multi-display**: with `:0` running, tap "App window" on the same container. The sheet opens (does NOT resume `:0`). Pick `:1` and start. Two displays run simultaneously.
 - [ ] **Kill**: Stop on `:0` kills it. Then start a new app immediately; no "a display is already starting" error.
 - [ ] Kill the X server from a shell (`pkill -f CmdEntryPoint`): the row turns into Failed with a reason plus Retry and Dismiss, and the native window shows the disconnected screen.
 - [ ] Reopen the app while the foreground service kept it alive: the running display is still listed.
@@ -102,7 +105,7 @@ Device: ____________________  Android: ______  Build: 1.3.0 (build 6)
 - [ ] Starting a display opens a real Android Activity (no WebView): the guest app or desktop renders natively.
 - [ ] **Two-finger drag** scrolls inside the guest app. **One finger** drags the mouse. **Pinch** zooms.
 - [ ] The on-screen keyboard opens from the window's own toolbar; typing reaches the guest app with autocorrect.
-- [ ] **Display defaults** in Settings and the screen options in the Individual display sheet show every Termux:X11 option: resolution mode/scale/exact/custom, filtering, stretch, PiP, fullscreen, screen orientation, cutout, idle timeout, touch mode, pointer capture/transform/speed, stylus, keyboard, extra keys, user actions and clipboard. Changes apply to the running display immediately, and after closing and reopening Settings the same values are still selected.
+- [ ] **Display defaults** in Settings and the screen options in the App window sheet show every Termux:X11 option: resolution mode/scale/exact/custom, filtering, stretch, PiP, fullscreen, screen orientation, cutout, idle timeout, touch mode, pointer capture/transform/speed, stylus, keyboard, extra keys, user actions and clipboard. Changes apply to the running display immediately, and after closing and reopening Settings the same values are still selected.
 - [ ] **Native resolution**: with Native/Automatic, the display fills the current window in portrait, landscape, split-screen, freeform and fullscreen; rotating or resizing follows. Exact/Custom intentionally fix a resolution and use Letterbox/Stretch.
 - [ ] **Native Preferences** (from a Running row): the ActionBar title and the whole list sit inside the status/navigation bars — nothing under the clock or past the gesture bar — and every category scrolls to its last row.
 - [ ] **Accessibility action**: Settings → Display defaults has "Android accessibility settings", and enabling "Enable Accessibility service automatically" without WRITE_SECURE_SETTINGS shows the ADB explanation instead of silently failing.
@@ -112,7 +115,7 @@ Device: ____________________  Android: ______  Build: 1.3.0 (build 6)
 - [ ] **Stop**: the Running row's Stop (or the notification's Exit) kills the X server and the guest tree; the Running row disappears.
 - [ ] **Mic**: the mic is on when the display starts (Settings → Display defaults → Microphone when the display starts, default on); Android asks for RECORD_AUDIO before the display starts. A recording app inside sees the source immediately. Toggle it off and on from the notification action or the Running row: turning it on always asks for the grant first; deny leaves it off with an honest snack.
 - [ ] **Permission retry**: deny the microphone once, close the display, start again: the app asks again rather than reusing the denial.
-- [ ] **Pinned shortcut**: pin a detected app (for example ZCode) from Individual app presets; Android adds its real icon. Tap the pinned shortcut cold (app not running) and warm (app already open): one display starts with the same command and `--no-sandbox` state. Remove the container, tap the shortcut: "This Linux was removed" and no crash.
+- [ ] **Pinned shortcut**: pin a detected app (for example ZCode) from Apps; Android adds its real icon. Tap the pinned shortcut cold (app not running) and warm (app already open): one display starts with the same command and the global proot compatibility environment. Remove the container, tap the shortcut: "This Linux was removed" and no crash.
 - [ ] **Multiple windows**: start a second display; it opens its own window and both keep running.
 
 ## 9. Guest notifications
@@ -124,7 +127,7 @@ Device: ____________________  Android: ______  Build: 1.3.0 (build 6)
 
 - [ ] Every button uses the compact house pill; every toggle is the small switch.
 - [ ] Every search is the glass SearchBar, never a boxed input.
-- [ ] Banners: after the Home distro list, between Distros and Individual app presets on the Display tab, and after every fifth preset. Never as the very last element.
+- [ ] Banners: after the Home distro list, between Distros and Apps on the Display tab, and after every fifth preset. Never as the very last element.
 - [ ] Cold start: open the app and go straight to Display. Cards show readiness instantly (the 1-hour probe cache).
 - [ ] All em dashes removed from user-visible text.
 - [ ] Play Console device support: the new build declares microphone, touchscreen and leanback as not required (no 18-device drop like 1.2.0).

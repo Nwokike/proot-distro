@@ -31,7 +31,8 @@ class ProcessMixin:
         # are done with it (EOF path) or their writes no-op through the
         # OSError guard, and a leaked fd keeps the file pinned until the user
         # happens to press Stop.
-        log_file, session._log_file = session._log_file, None
+        with session._log_lock:
+            log_file, session._log_file = session._log_file, None
         if log_file is not None:
             try:
                 log_file.close()
@@ -39,17 +40,23 @@ class ProcessMixin:
                 pass
 
     def _kill_session(self, session: DeskSession) -> None:
-        """SIGTERM both process groups (used when startup fails — no full stop
-        bookkeeping yet)."""
+        """SIGKILL both process groups (startup failures must not orphan)."""
         for attr in ("_process", "_server_process"):
             process = getattr(session, attr)
-            if process is not None and process.poll() is None:
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except OSError:
-                    pass
+            if process is None or process.poll() is not None:
+                continue
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            try:
+                process.wait(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                logger.warning("display: %s process group refused to die", session.key)
 
-    def _stop_sync(self, session: DeskSession) -> None:
+    def _stop_sync(
+        self, session: DeskSession, *, final_status: DeskStatus = DeskStatus.IDLE
+    ) -> None:
         # SIGKILL both groups immediately: the owner wants instant teardown
         # ("kill a display and it really kills"), not a polite TERM that lingers
         # for seconds while the STOPPING spinner shows.
@@ -65,7 +72,8 @@ class ProcessMixin:
                 process.wait(timeout=2.0)
             except subprocess.TimeoutExpired:
                 logger.warning("display: %s process group refused to die", session.key)
-        log_file, session._log_file = session._log_file, None
+        with session._log_lock:
+            log_file, session._log_file = session._log_file, None
         if log_file is not None:
             try:
                 log_file.close()
@@ -76,7 +84,7 @@ class ProcessMixin:
         session._reader = None
         session._server_reader = None
         session.pid = None
-        session.status = DeskStatus.IDLE
+        session.status = final_status
         # Remove the X socket/lock and any closed-window marker so the next
         # start does not collide with a dead display.
         if session.tmpdir:

@@ -61,7 +61,7 @@ def _status_line(caps: dict) -> ft.Control:
                 bgcolor=theme.ok(),
             ),
             ft.Text(
-                f"Individual display ready · {os_name}",
+                f"App window ready · {os_name}",
                 size=tokens.FONT_SM,
                 color=theme.text_dim(),
             ),

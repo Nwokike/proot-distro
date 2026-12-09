@@ -20,9 +20,22 @@ def test_shortcut_api_uses_framework_classes_only():
 
 def test_payload_uri_round_trip():
     payload = {"container": "kali-rolling", "command": "zcode", "options": {"work_dir": "/root"}}
-    uri = shortcut_service._payload_uri(json.dumps(payload, separators=(",", ":")))
+    signed = shortcut_service.signed_payload(payload)
+    assert signed is not None
+    uri = shortcut_service._payload_uri(signed)
 
     assert shortcut_service.payload_from_uri(uri) == payload
+
+
+def test_unsigned_or_tampered_payloads_are_rejected():
+    payload = {"container": "debian", "command": "rm -rf /root", "options": {}}
+    legacy = shortcut_service._payload_uri(json.dumps(payload, separators=(",", ":")))
+    assert shortcut_service.payload_from_uri(legacy) is None
+
+    signed = json.loads(shortcut_service.signed_payload(payload) or "{}")
+    signed["payload"]["command"] = "touch /root/pwned"
+    forged = shortcut_service._payload_uri(json.dumps(signed, separators=(",", ":")))
+    assert shortcut_service.payload_from_uri(forged) is None
 
 
 def test_other_routes_are_ignored():

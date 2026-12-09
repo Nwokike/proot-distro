@@ -39,6 +39,20 @@ def _prefs_path() -> Path:
     return Path(str(data_dir)) / "shared_prefs" / f"{package}_preferences.xml"
 
 
+def _secondary_prefs_path() -> Path:
+    activity = _activity()
+    data_dir = activity.getDataDir().getAbsolutePath()
+    return Path(str(data_dir)) / "shared_prefs" / "secondary.xml"
+
+
+def _available() -> bool:
+    try:
+        _prefs_path()
+        return True
+    except Exception:
+        return False
+
+
 def read_stored() -> dict[str, object]:
     """Values actually present in the file (typed); {} on desktop/error."""
     try:
@@ -104,7 +118,7 @@ def _xml_tag(kind: str) -> str:
     return {"bool": "boolean", "int": "int"}.get(kind, "string")
 
 
-def _write_xml(values: dict[str, object]) -> bool:
+def _write_xml(values: dict[str, object], path: Path | None = None) -> bool:
     """Update the real shared-preferences XML atomically.
 
     This is the persistence path: it parses the current file, updates only the
@@ -113,7 +127,7 @@ def _write_xml(values: dict[str, object]) -> bool:
     did not see.
     """
     try:
-        path = _prefs_path()
+        path = path or _prefs_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
             tree = ET.parse(path)  # noqa: S314 - app-private prefs file
@@ -184,6 +198,8 @@ def apply(values: dict[str, object]) -> bool:
     every value would re-apply unrelated input/orientation settings and make
     upstream treat a false accessibility-auto value as a shutdown request.
     """
+    if not _available():
+        return False
     for key, value in values.items():
         option = BY_KEY.get(key)
         if option is None or option.hidden or not _valid(option, value):
@@ -202,6 +218,8 @@ def apply(values: dict[str, object]) -> bool:
     effective.update(values)
     if not _write_xml(effective):
         return False
+    if effective.get("storeSecondaryDisplayPreferencesSeparately"):
+        _write_xml(values, _secondary_prefs_path())
     _broadcast(values)
     # The write is durable at this point. A live :x11 commit can land after
     # it, so always reconcile; an immediate mismatch is that late write, not
@@ -301,6 +319,8 @@ def migrate_stale() -> None:
 
 def ensure_defaults() -> None:
     """One-time first-run defaults and the 1.3.0 stale-pref migration."""
+    if not _available():
+        return
     migrate_stale()
     try:
         stored = read_stored()

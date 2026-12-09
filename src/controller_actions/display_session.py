@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from core.constants import PREF_DISPLAY_SETTINGS
 from core.state import DEFAULT_DISPLAY_SETTINGS, state
-from services import desk_service
-from services.desk_service import x11_prefs, x11_runtime
+from services import desk_service, desktop_catalog, install_jobs
+from services.desk_service import x11_options, x11_prefs, x11_runtime
 
 from ._common import _reason
 
@@ -29,12 +30,12 @@ class DisplaySessionMixin:
 
     async def open_desktop(self, container: str) -> None:
         """Home primary action: open the installed desktop, or offer to install one."""
-        await self.probe_display(container, force=True)
-        caps = self._display_caps(container)
-        if not caps.get("has_desktop"):
+        await self.probe_display(container)
+        recipe = self.desktop_recipe(container)
+        if recipe is None:
             await self.open_desktop_install(container)
             return
-        starter = str(caps.get("starter") or "startxfce4")
+        starter = recipe.start_command or "startxfce4"
         # Resume only the desktop itself. A bare X display or another app's
         # individual display must not stand in for the desktop.
         existing = [
@@ -47,18 +48,22 @@ class DisplaySessionMixin:
         if existing:
             await self.resume_display(existing[-1].key)
             return
-        await self.start_display(container, app_command=starter)
+        await self.start_display(container, app_command=starter, desktop=True)
 
     async def open_desktop_install(self, container: str) -> None:
         await self.probe_display(container)
-        from screens.desktop_install import show_desktop_install_sheet
+        from components.desktop_install import show_desktop_install_sheet
 
         show_desktop_install_sheet(
             self.page, self.methods, container, self._display_caps(container)
         )
 
-    async def install_desktop(self, container: str, desktop_env: str = "xfce") -> None:
-        """Install only the chosen desktop's session stack, then re-probe."""
+    async def install_desktop(
+        self, container: str, desktop_env: str = "xfce", edited_script: str | None = None
+    ) -> None:
+        """Install a built-in or user desktop, select it, then re-probe."""
+        if not state.online:
+            self.show_snack("offline — package downloads may fail; cached packages still work")
         busy = getattr(self, "_desktop_installs", None)
         if busy is None:
             busy = set()
@@ -67,77 +72,126 @@ class DisplaySessionMixin:
             self.show_snack(f"a desktop is already installing in {container}")
             return
         busy.add(container)
+        builtin = desktop_catalog.BY_ID.get(desktop_env)
+        user = next(
+            (item for item in self.user_desktop_recipes() if str(item.get("id")) == desktop_env),
+            None,
+        )
+        recipe = builtin or (desktop_catalog.from_user(user) if user else None)
+        if recipe is not None and recipe.install_mode == "register":
+            busy.discard(container)
+            await self.register_desktop(container, user or {})
+            return
+        if recipe is None and not (edited_script and edited_script.strip()):
+            busy.discard(container)
+            self.show_snack(f"unknown desktop {desktop_env}")
+            return
+        if edited_script is None and user is not None:
+            edited_script = str(user.get("install_script") or "").strip() or None
         caps = self._display_caps(container)
-        from components.desktop_install_progress import show_desktop_install_progress
+        if not caps:
+            await self.probe_display(container, force=True)
+            caps = self._display_caps(container)
+        label = recipe.label if recipe is not None else desktop_env
+        job = self.install_jobs.start(
+            kind="desktop",
+            target=container,
+            title=f"{label} in {container}",
+            metadata={
+                "container": container,
+                "desktop_env": desktop_env,
+                "edited_script": edited_script,
+            },
+        )
+        from components.install_jobs_ui import show_job_dialog
 
         try:
-            progress = show_desktop_install_progress(self.page, container, desktop_env)
+            show_job_dialog(self.page, self.install_jobs, job.id, self.methods)
         except Exception as exc:
             logger.debug("desktop install progress unavailable: %s", exc)
-            progress = None
-        self.show_snack(f"installing {desktop_env} in {container}…")
+        self.show_snack(f"installing {label} in {container}…")
         self._wakelock(True)
-        await self._start_fgs(f"Installing {desktop_env} in {container}…")
+
+        def _on_start(session) -> None:
+            job.cancel = session.stop
+            if job.metadata.get("cancelled"):
+                # Stop was tapped before the PTY existed: honor it now.
+                session.stop()
+
+        await self._update_fgs(force=True)
         try:
             result = await desk_service.install_desktop(
                 container,
                 caps,
                 desktop_env,
-                on_chunk=progress.feed if progress is not None else None,
-                on_start=progress.on_start if progress is not None else None,
+                on_chunk=lambda data: self.install_jobs.feed(job, data),
+                on_start=_on_start,
+                edited_script=edited_script,
             )
         except Exception as exc:
-            if progress is not None:
-                progress.finish(False, f"Install failed: {_reason(exc)}")
+            self.install_jobs.finish(
+                job,
+                install_jobs.JobStatus.FAILED,
+                stage=f"Install failed: {_reason(exc)}",
+            )
             self.show_snack(f"desktop install failed: {_reason(exc)}")
             logger.exception("desktop install failed for %s", container)
             await self._update_fgs(force=True)
+            self._restore_wakelock()
             return
         finally:
             busy.discard(container)
-            self._restore_wakelock()
-        cancelled = bool(progress is not None and progress.cancelled)
+        cancelled = bool(job.metadata.get("cancelled"))
         if not result.get("ok"):
-            if progress is not None:
-                progress.finish(False, "Install stopped." if cancelled else "Install failed.")
+            self.install_jobs.finish(
+                job,
+                install_jobs.JobStatus.CANCELLED if cancelled else install_jobs.JobStatus.FAILED,
+                stage="Install stopped."
+                if cancelled
+                else f"Install failed (exit {result.get('returncode')})",
+                returncode=result.get("returncode"),
+            )
             self.show_snack(
                 "desktop install stopped"
                 if cancelled
                 else f"desktop install failed (exit {result.get('returncode')}); check the display logs"
             )
             await self._update_fgs(force=True)
+            self._restore_wakelock()
             return
         from core import probe_cache
 
+        await self._select_desktop(container, desktop_env)
         probe_cache.drop("caps", container)
         state.display_support = {
             key: value for key, value in (state.display_support or {}).items() if key != container
         }
-        await self.probe_display(container)
+        await self.probe_display(container, force=True)
         caps_after = self._display_caps(container)
         if caps_after.get("error"):
             message = f"Packages installed, but the container check failed: {caps_after['error']}"
         elif not caps_after.get("has_desktop"):
             message = (
-                f"{desktop_env.upper()} packages were installed, but no desktop "
-                "starter was found. The container may need a different session package."
+                f"{label} packages were installed, but no desktop starter was found. "
+                "Check the script or register the start command manually."
             )
         else:
             message = ""
         if message:
-            if progress is not None:
-                progress.finish(False, message)
+            self.install_jobs.finish(job, install_jobs.JobStatus.FAILED, stage=message)
             self.show_snack(message)
             await self._update_fgs(force=True)
+            self._restore_wakelock()
             return
-        if progress is not None:
-            progress.finish(
-                True,
-                f"{desktop_env.upper()} is installed.",
-                on_open=lambda: self.page.run_task(self.open_desktop, container),
-            )
-        self.show_snack(f"{desktop_env} installed in {container}")
+        self.install_jobs.finish(
+            job,
+            install_jobs.JobStatus.SUCCESS,
+            stage=f"{label} is installed.",
+            returncode=result.get("returncode"),
+        )
+        self.show_snack(f"{label} installed in {container}")
         await self._update_fgs(force=True)
+        self._restore_wakelock()
 
     async def start_display(
         self,
@@ -146,7 +200,9 @@ class DisplaySessionMixin:
         display: int | None = None,
         options: dict | None = None,
         bare: bool = False,
-    ) -> None:
+        desktop: bool = False,
+        fill_screen: bool | None = None,
+    ) -> desk_service.DeskSession | None:
         """Start one native display session (key `container:display`).
 
         `app_command` is the command that runs on the display (a desktop
@@ -157,6 +213,8 @@ class DisplaySessionMixin:
         `bare=True` starts the X server only (the terminal hand-off); no guest
         command and no native window until the user opens it from the tab.
         """
+        if getattr(self, "_shutting_down", False):
+            return None
         manager = self.desk_manager
         if any(
             s.status.value == "starting"
@@ -165,9 +223,10 @@ class DisplaySessionMixin:
             s.status is desk_service.DeskStatus.STARTING for s in manager.for_container(container)
         ):
             self.show_snack("a display is already starting. Wait a moment")
-            return
+            return None
         await self.ad_service.show_interstitial()
         settings = self._display_settings()
+        fill = bool(settings.get("fill_screen", True)) if fill_screen is None else fill_screen
         mic = bool(settings.get("mic", True))
         if mic and not await self._ensure_mic_permission():
             mic = False
@@ -182,6 +241,8 @@ class DisplaySessionMixin:
                 display=display,
                 app_command=app_command,
                 bare=bare,
+                desktop=desktop,
+                fill_screen=fill,
                 options=options,
                 mic=mic,
                 guest_notifications=bool(settings.get("forward_guest_notifications", True)),
@@ -205,10 +266,10 @@ class DisplaySessionMixin:
                 shared_services.announce, f"display failed in {container}", self.page
             )
             logger.exception("display start failed for %s", container)
-            return
+            return None
         state.active_display = session.key
         state.display_status = "running"
-        state.display_status_text = f"Individual display :{session.display} ({session.mode})"
+        state.display_status_text = f"Display :{session.display} running"
         state.display_error = ""
         # Persist the settings that produced this session (prefs service).
         prefs = getattr(self, "prefs", None)
@@ -220,6 +281,7 @@ class DisplaySessionMixin:
             except Exception as exc:
                 logger.debug("display_settings persist failed: %s", exc)
         await self._update_fgs()
+        return session
 
     async def set_display_mic(self, key: str, enabled: bool) -> None:
         """Toggle the mic at runtime for a running display. Turning ON requests
@@ -268,6 +330,8 @@ class DisplaySessionMixin:
             display=session.display,
             options=dict(getattr(session, "login_options", None) or {}),
             bare=session.mode == "display",
+            desktop=session.desktop,
+            fill_screen=session.fill_screen,
         )
 
     async def resume_display(self, key: str) -> None:
@@ -284,6 +348,30 @@ class DisplaySessionMixin:
             self.show_snack(f"could not open the native display: {_reason(exc)}")
             return
         state.active_display = key
+
+    async def estimate_desktop_size(self, container: str, desktop_env: str) -> dict | None:
+        caps = self._display_caps(container)
+        if not caps:
+            await self.probe_display(container, force=True)
+            caps = self._display_caps(container)
+        return await desk_service.estimate_desktop_size(container, caps, desktop_env)
+
+    async def toggle_display_option(self, key: str) -> None:
+        """Toggle one native Termux:X11 boolean option on the live display."""
+        option = x11_options.BY_KEY.get(key)
+        if option is None or option.kind != "bool":
+            return
+        try:
+            values = await asyncio.to_thread(x11_prefs.read_all)
+            new_value = not bool(values.get(key))
+            ok = await asyncio.to_thread(x11_prefs.apply, {key: new_value})
+        except Exception as exc:
+            self.show_snack(f"could not change {option.label.lower()}: {_reason(exc)}")
+            return
+        if not ok:
+            self.show_snack(f"could not change {option.label.lower()}")
+            return
+        self.show_snack(f"{option.label} {'on' if new_value else 'off'}")
 
     async def open_x11_settings(self, _key: str | None = None) -> None:
         """Open Termux:X11's own preferences (resolution/scaling, touch mode,

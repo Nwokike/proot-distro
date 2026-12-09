@@ -64,9 +64,10 @@ Android 8.0 and newer, ARM64 or x86_64.
 ## Linux containers on Android, no root and no Termux
 
 Install any Docker image: Debian, Ubuntu, Alpine, Fedora, Arch Linux, Kali, openSUSE
-or any public reference. Open is app-first: it runs one app or command, the
-terminal icon opens a shell, and a full desktop is an optional install from the
-container menu. No root, no system modification, no separate terminal app. Full
+or any public reference. Tapping a container opens its desktop; with no desktop,
+the main action installs XFCE or LXQt, the terminal icon opens a shell, and App
+window runs one app or command. No root, no system modification, no separate
+terminal app. Full
 references, custom container names, target architectures and insecure registries
 are all supported.
 
@@ -116,7 +117,7 @@ one checkbox.
   <tr>
     <td>
       <b>A desktop only when you want one.</b><br/><br/>
-      The default path is app-first: Open runs a detected app, a preset or your own command. Install desktop is in the container menu and offers XFCE, LXQt, MATE or KDE; it installs only the session, window manager, panel, dbus, icon, font and mime packages. Once installed, Open starts that desktop and <b>Individual display</b> stays beside it. This is LXQt with its panel, a file manager and desktop settings.
+      The default path is desktop-first: tapping a container opens its desktop. With no desktop, <b>Install desktop</b> offers XFCE and LXQt, recommended by your phone's RAM (4 GB or less: LXQt; more than 4 GB: XFCE), and installs only the session, window manager, panel, dbus, icon, font and mime packages. Once installed, Open starts that desktop and <b>App window</b> stays beside it. Any other desktop can be added with its start command after installing it in the terminal. This is LXQt with its panel, a file manager and desktop settings.
     </td>
   </tr>
 </table>
@@ -159,7 +160,7 @@ session running; tapping the persistent notification reopens it where it was.
   <tr>
     <td>
       <b>Real gestures, real keyboard.</b><br/><br/>
-      One finger drags the mouse, two fingers scroll, pinch zooms. The native window's own toolbar opens the keyboard and extra keys; Settings exposes every Termux:X11 option — resolution, scaling, orientation, input, keyboard, extra keys, user actions and clipboard — with changes applied live and kept after closing the page. The Individual display sheet repeats the screen options for that launch. The Display tab keeps each session's log with a Copy button so a failure can be reported.
+      One finger drags the mouse, two fingers scroll, pinch zooms. The native window's own toolbar opens the keyboard and extra keys; Settings exposes every Termux:X11 option — resolution, scaling, orientation, input, keyboard, extra keys, user actions and clipboard — with changes applied live and kept after closing the page. The App window sheet repeats the screen options for that launch. The Display tab keeps each session's log with a Copy button so a failure can be reported.
     </td>
   </tr>
 </table>
@@ -176,7 +177,7 @@ Playback is unaffected by the mic state.
 
 The audio surface is real: AAudio performance mode, latency, speaker rate, mic
 rate, mic format, mic channels and the PulseAudio resampler are all in
-Settings → Display defaults and in the Individual display sheet.
+Settings → Display defaults and in the App window sheet.
 
 <table>
   <tr>
@@ -236,14 +237,14 @@ tar format.
 
 | Area | Options |
 | :--- | :--- |
-| **Desktop** | Install XFCE, LXQt, MATE or KDE from the container menu; after that Open starts the detected desktop |
+| **Desktop** | Install XFCE or LXQt from the container menu, recommended by RAM (4 GB or less: LXQt; more: XFCE); after that Open starts it. Any other desktop can be registered with its start command |
 | **Display** | Display number, defaults to the next free one |
 | **Rendering/input** | Every Termux:X11 option — resolution modes, scale, exact/custom size, filtering, stretch, PiP, fullscreen, orientation, cutout, idle timeout, touch mode, pointer capture, stylus, keyboard, extra keys, user actions, clipboard |
 | **Audio** | Playback and mic, AAudio mode, latency, rates, format, channels, resampler, guest notifications |
 | **Login** | User, work dir, env, binds, shared tmp/home, isolated, low ports, hostname, kernel, emulator |
 
 The display, audio and login options live in Settings so every new display
-starts with your choices; the Individual display sheet exposes the screen
+starts with your choices; the App window sheet exposes the screen
 options again for that launch. Every choice is stored and applies to a running
 display immediately.
 
@@ -260,7 +261,7 @@ display immediately.
 
 | Layer | Technology |
 | :--- | :--- |
-| UI | Flet 1.1.2 |
+| UI | Flet 1.1.4 |
 | Containers | `proot-distro` (proot based, no root) |
 | Sessions | In-app PTY service |
 | Display | Termux:X11 (Xlorie), PulseAudio, flet-x11 |

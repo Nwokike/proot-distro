@@ -1,4 +1,4 @@
-"""Display tab: running sessions, distro cards, and presets."""
+"""Display tab: running sessions, distro cards, and apps."""
 
 from __future__ import annotations
 
@@ -7,16 +7,18 @@ import asyncio
 import flet as ft
 
 from components import card, containers_required_empty_state, section_header
-from components.app_icon import app_icon
-from components.banner_ad import insert_periodic, pooled_banner_ad
+from components.banner_ad import pooled_banner_ad
 from core import styles, theme, tokens
 from core.constants import AD_SLOT_DISPLAY
 from core.state import state
+from screens.display_apps_section import build_apps_section
 from screens.display_rows import failed_rows, session_rows
-from screens.display_sheets.sheet_parts import sandbox_default, with_sandbox
 from state.controller_ctx import ControllerMethodsCtx
 
-GESTURE_HINT = "The desktop opens in a native X11 window; its own toolbar has keyboard, touch mode and settings."
+GESTURE_HINT = (
+    "The desktop opens in a native X11 window; its own toolbar has keyboard, "
+    "touch mode and settings."
+)
 
 
 def _section(title: str, action, rows: list[ft.Control]) -> ft.Control:
@@ -36,15 +38,24 @@ def DisplayView() -> ft.Control:
     controller = getattr(page, "_controller", None)
     manager = getattr(controller, "desk_manager", None)
     refreshing, set_refreshing = ft.use_state(False)
-    sandbox, set_sandbox = ft.use_state({})
+    query, set_query = ft.use_state("")
+    kind, set_kind = ft.use_state("all")
+    visible_count, set_visible_count = ft.use_state(40)
+    # A new filter starts from the first chunk.
+    ft.use_effect(lambda: set_visible_count(40), [query, kind])
 
-    # Idempotent probes let a stale list refresh without an app restart.
+    # Probe each container once per page session (the refresh actions force a
+    # rescan); scheduling these on every render was task churn.
+    probed = getattr(page, "_display_probed", None)
+    if probed is None:
+        probed = set()
+        page._display_probed = probed
     for row in st.containers or []:
         name = row.get("name", "")
-        if not name:
+        if not name or name in probed:
             continue
-        if name not in (st.display_support or {}):
-            page.run_task(methods.probe_display, name)
+        probed.add(name)
+        page.run_task(methods.probe_display, name)
         page.run_task(methods.probe_apps, name)
 
     sections: list[ft.Control] = []
@@ -64,15 +75,13 @@ def DisplayView() -> ft.Control:
 
     if running:
         sections.append(
-            _section("Individual displays", None, session_rows(running, page=page, methods=methods))
+            _section("Displays", None, session_rows(running, page=page, methods=methods))
         )
 
     failed = manager.failed() if manager else []
     if failed:
         sections.append(
-            _section(
-                "Failed individual displays", None, failed_rows(failed, page=page, methods=methods)
-            )
+            _section("Failed displays", None, failed_rows(failed, page=page, methods=methods))
         )
 
     # The progress card is driven by state.display_status.
@@ -130,116 +139,6 @@ def DisplayView() -> ft.Control:
 
         page.run_task(_do)
 
-    # Distros first; presets last because they grow with installed apps.
-    def _preset_options(preset: dict) -> dict | None:
-        if not (preset.get("work_dir") or preset.get("env")):
-            return None
-        opts = {}
-        if preset.get("work_dir"):
-            opts["work_dir"] = preset["work_dir"]
-        if preset.get("env"):
-            opts["env"] = list(preset["env"])
-        return opts
-
-    def _delete_preset(name: str):
-        def _handler(_e) -> None:
-            page.run_task(methods.delete_app_preset, name)
-
-        return _handler
-
-    def _manual_preset_row(preset: dict) -> ft.Control:
-        """A saved preset row."""
-        cmd = str(preset.get("cmd", ""))
-        container_name = str(preset.get("container", ""))
-        checked = bool(sandbox.get(cmd, False))
-        preset_icon = next(
-            (
-                app.get("icon")
-                for app in (st.detected_apps or {}).get(container_name, [])
-                if app.get("cmd") == cmd
-            ),
-            None,
-        )
-
-        def _pin(_e) -> None:
-            page.run_task(
-                methods.pin_shortcut,
-                container_name,
-                str(preset.get("name", cmd)),
-                with_sandbox(cmd, checked),
-                _preset_options(preset),
-                preset_icon,
-            )
-
-        def _run(_e) -> None:
-            if not container_name:
-                return
-            page.run_task(
-                methods.start_display,
-                container_name,
-                with_sandbox(cmd, bool(sandbox.get(cmd, False))),
-                None,
-                _preset_options(preset),
-            )
-
-        return ft.ListTile(
-            is_three_line=True,
-            leading=app_icon(
-                preset_icon,
-                fallback=ft.Icons.BOOKMARK_ROUNDED,
-                color=theme.primary(),
-            ),
-            title=ft.Text(
-                str(preset.get("name", "")),
-                size=tokens.FONT_SM,
-                weight=ft.FontWeight.W_600,
-                color=theme.text(),
-            ),
-            subtitle=ft.Column(
-                controls=[
-                    ft.Text(
-                        " · ".join(
-                            part for part in (with_sandbox(cmd, checked), container_name) if part
-                        ),
-                        size=tokens.FONT_XS,
-                        color=theme.text_dim(),
-                    ),
-                    ft.Row(
-                        controls=[
-                            ft.Checkbox(
-                                label="no sandbox",
-                                value=checked,
-                                scale=tokens.SWITCH_SCALE,
-                                tooltip="Add --no-sandbox for this app "
-                                "(Chromium and Electron need it)",
-                                on_change=lambda e, c=cmd: set_sandbox(
-                                    {**sandbox, c: bool(e.control.value)}
-                                ),
-                            ),
-                            ft.IconButton(
-                                icon=ft.Icons.ADD_TO_HOME_SCREEN,
-                                icon_size=tokens.ICON_SM,
-                                tooltip="Add to home screen",
-                                on_click=_pin,
-                            ),
-                            ft.IconButton(
-                                icon=ft.Icons.DELETE_OUTLINE_ROUNDED,
-                                icon_size=tokens.ICON_SM,
-                                tooltip="Delete preset",
-                                on_click=_delete_preset(str(preset.get("name", ""))),
-                            ),
-                        ],
-                        spacing=tokens.SPACE_XXS,
-                        tight=True,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    ),
-                ],
-                spacing=tokens.SPACE_XXS,
-                tight=True,
-            ),
-            on_click=_run,
-        )
-
     def _display_card(name: str) -> ft.Control:
         caps = (st.display_support or {}).get(name) or {}
 
@@ -273,7 +172,7 @@ def DisplayView() -> ft.Control:
                             expand=True,
                         ),
                         ft.FilledButton(
-                            "Individual display",
+                            "App window",
                             icon=ft.Icons.WINDOW_ROUNDED,
                             on_click=_open,
                             height=tokens.CONTROL_SM,
@@ -293,102 +192,16 @@ def DisplayView() -> ft.Control:
         sections.append(_section("Distros", None, [_display_card(n) for n in containers]))
         sections.append(pooled_banner_ad(AD_SLOT_DISPLAY, page))
 
-    detected_rows: list[ft.Control] = []
-    for container_name, apps in sorted((st.detected_apps or {}).items()):
-        for app in apps:
-            cmd = str(app.get("cmd", ""))
-            # Only Chromium/Electron families default to --no-sandbox.
-            checked = bool(sandbox.get(cmd, sandbox_default(cmd)))
-
-            def _run_detected(_e, c=container_name, command=cmd) -> None:
-                page.run_task(
-                    methods.start_display,
-                    c,
-                    with_sandbox(command, bool(sandbox.get(command, sandbox_default(command)))),
-                    None,
-                    None,
-                )
-
-            def _pin_detected(_e, c=container_name, app=app, checked=checked) -> None:
-                page.run_task(
-                    methods.pin_shortcut,
-                    c,
-                    str(app.get("label", "")),
-                    with_sandbox(str(app.get("cmd", "")), checked),
-                    None,
-                    app.get("icon"),
-                )
-
-            detected_rows.append(
-                ft.ListTile(
-                    is_three_line=True,
-                    leading=app_icon(
-                        app.get("icon"),
-                        color=theme.primary(),
-                    ),
-                    title=ft.Text(
-                        app["label"],
-                        size=tokens.FONT_SM,
-                        weight=ft.FontWeight.W_600,
-                        color=theme.text(),
-                    ),
-                    subtitle=ft.Column(
-                        controls=[
-                            ft.Text(
-                                " · ".join(
-                                    part
-                                    for part in (
-                                        with_sandbox(cmd, checked),
-                                        container_name,
-                                    )
-                                    if part
-                                ),
-                                size=tokens.FONT_XS,
-                                color=theme.text_dim(),
-                            ),
-                            ft.Row(
-                                controls=[
-                                    ft.Checkbox(
-                                        label="no sandbox",
-                                        value=checked,
-                                        scale=tokens.SWITCH_SCALE,
-                                        tooltip="Add --no-sandbox for this app "
-                                        "(Chromium and Electron need it)",
-                                        on_change=lambda e, c=cmd: set_sandbox(
-                                            {**sandbox, c: bool(e.control.value)}
-                                        ),
-                                    )
-                                ],
-                                spacing=tokens.SPACE_XXS,
-                                tight=True,
-                            ),
-                        ],
-                        spacing=tokens.SPACE_XXS,
-                        tight=True,
-                    ),
-                    trailing=ft.IconButton(
-                        icon=ft.Icons.ADD_TO_HOME_SCREEN,
-                        icon_size=tokens.ICON_SM,
-                        tooltip="Add to home screen",
-                        on_click=_pin_detected,
-                    ),
-                    on_click=_run_detected,
-                )
-            )
-    preset_rows: list[ft.Control] = list(detected_rows)
-    preset_rows.extend(
-        _manual_preset_row(preset) for preset in st.app_presets or [] if preset.get("container")
-    )
-    # Banner every 5 presets, never after the last.
-    preset_rows = insert_periodic(preset_rows, "display-presets", page=page)
-    preset_content: ft.Control = (
-        ft.Column(controls=preset_rows, spacing=tokens.SPACE_XXS)
-        if preset_rows
-        else ft.Text(
-            "No presets yet. Install apps in a container or save a preset from the display sheet.",
-            size=tokens.FONT_XS,
-            color=theme.text_dim(),
-        )
+    apps_card, apps_on_scroll = build_apps_section(
+        page=page,
+        methods=methods,
+        st=st,
+        query=query,
+        set_query=set_query,
+        kind=kind,
+        set_kind=set_kind,
+        visible_count=visible_count,
+        set_visible_count=set_visible_count,
     )
     refresh_action = ft.Row(
         controls=[
@@ -410,18 +223,18 @@ def DisplayView() -> ft.Control:
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
         tight=True,
     )
-    sections.append(
-        _section(
-            "Individual app presets",
-            refresh_action,
-            [card(preset_content, padding=tokens.SPACE_SM)],
-        )
-    )
+    sections.append(_section("Apps", refresh_action, [apps_card]))
 
     sections.append(ft.Container(height=tokens.NAV_BAR_CLEARANCE))
-    return ft.Column(
+
+    def _on_scroll(e) -> None:
+        apps_on_scroll(e)
+
+    return ft.ListView(
         controls=sections,
         spacing=tokens.SPACE_SM,
         expand=True,
-        scroll=ft.ScrollMode.AUTO,
+        build_controls_on_demand=True,
+        on_scroll=_on_scroll,
+        scroll_interval=150,
     )

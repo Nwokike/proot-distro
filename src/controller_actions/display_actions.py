@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 
+from .desktop_actions import DesktopActionsMixin
 from .display_apps import DisplayAppsMixin
 from .display_common import _tail_file_lines, invalidate_display_support  # noqa: F401
 from .display_logs import DisplayLogsMixin
@@ -27,5 +28,6 @@ class DisplayActions(
     DisplayProbeMixin,
     DisplaySessionMixin,
     DisplayLogsMixin,
+    DesktopActionsMixin,
 ):
     """The display actions, assembled from their focused mixins."""

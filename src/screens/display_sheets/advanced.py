@@ -149,6 +149,7 @@ def _advanced_display_controls(on_change=None) -> ft.Control:
                         "forward_guest_notifications",
                         True,
                     ),
+                    switcher("Fill single-app windows", "fill_screen", True),
                 ]
             ),
             ft.Text(

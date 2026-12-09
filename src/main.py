@@ -50,7 +50,6 @@ def main(page) -> None:
         theme.follow_platform_brightness(page)
 
     page.on_platform_brightness_change = _on_brightness
-    page.on_resize = lambda _e: page.update()
     # Lifecycle: the wakelock must follow the foreground state, and pending
     # display settings are persisted on the way out (the FGS keeps the guest
     # processes alive either way).
@@ -78,7 +77,7 @@ def main(page) -> None:
 
     page.on_view_pop = _on_view_pop
 
-    atexit.register(controller.session_manager.close_all)
+    atexit.register(controller.shutdown_sync)
     page.run_task(controller.init)
 
 

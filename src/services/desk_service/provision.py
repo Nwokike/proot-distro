@@ -1,18 +1,24 @@
-"""Minimal desktop provisioning for a container (no X server in the guest).
-
-The X server and audio already run in the app. Only the desktop session,
-its window manager/panel, dbus and the icon/font/mime loaders are installed.
-Package sets are the verified per-manager names from the old installer and
-Andronix's desktop definitions, pruned to the desktop itself.
-"""
+"""Minimal desktop provisioning; recipes live in desktop_catalog."""
 
 from __future__ import annotations
 
 import asyncio
-import shlex
+import logging
+import re
+from pathlib import Path
 
-from services import session_service
+import httpx
 
+from services import desktop_catalog, desktop_setup, session_service
+
+logger = logging.getLogger(__name__)
+
+MOZILLA_KEY_URL = "https://packages.mozilla.org/apt/repo-signing-key.gpg"
+MOZILLA_KEYRING = "etc/apt/keyrings/packages.mozilla.org.asc"
+MOZILLA_SOURCES = "etc/apt/sources.list.d/mozilla.sources"
+MOZILLA_PREFS = "etc/apt/preferences.d/mozilla"
+
+# Fallback for old cached probes that predate the rootfs binary detection.
 _PM_BY_ID = {
     "alpine": "apk",
     "debian": "apt-get",
@@ -33,159 +39,16 @@ _PM_BY_ID = {
     "void": "xbps",
 }
 
-_BASE = {
-    "apt-get": ["dbus-x11"],
-    "apk": ["dbus", "dbus-x11"],
-    "dnf": ["dbus-daemon", "dbus-tools"],
-    "pacman": ["dbus"],
-    "zypper": ["dbus-1-daemon"],
-    "xbps": ["dbus"],
-}
-
-_EXTRAS = {
-    "apt-get": [
-        "adwaita-icon-theme",
-        "shared-mime-info",
-        "desktop-file-utils",
-        "fontconfig",
-        "fonts-dejavu-core",
-        "librsvg2-common",
-    ],
-    "apk": [
-        "adwaita-icon-theme",
-        "gdk-pixbuf",
-        "shared-mime-info",
-        "desktop-file-utils",
-        "font-dejavu",
-        "librsvg",
-    ],
-    "dnf": [
-        "adwaita-icon-theme",
-        "shared-mime-info",
-        "desktop-file-utils",
-        "dejavu-sans-fonts",
-        "librsvg2",
-    ],
-    "pacman": [
-        "adwaita-icon-theme",
-        "shared-mime-info",
-        "desktop-file-utils",
-        "ttf-dejavu",
-        "librsvg",
-    ],
-    "zypper": [
-        "adwaita-icon-theme",
-        "shared-mime-info",
-        "desktop-file-utils",
-        "dejavu-fonts",
-        "librsvg-2-2",
-    ],
-    "xbps": [
-        "adwaita-icon-theme",
-        "shared-mime-info",
-        "desktop-file-utils",
-        "dejavu-fonts-ttf",
-        "librsvg",
-    ],
-}
-
-_DESKTOPS: dict[str, dict[str, list[str]]] = {
-    "xfce": {
-        "apt-get": ["xfce4-session", "xfwm4", "xfce4-panel", "xfdesktop4", "xfce4-settings"],
-        "apk": ["xfce4-session", "xfwm4", "xfce4-panel", "xfdesktop", "xfce4-settings"],
-        "dnf": ["xfce4-session", "xfwm4", "xfce4-panel", "xfdesktop", "xfce4-settings"],
-        "pacman": ["xfce4-session", "xfwm4", "xfce4-panel", "xfdesktop", "xfce4-settings"],
-        "zypper": ["xfce4-session", "xfwm4", "xfce4-panel", "xfdesktop", "xfce4-settings"],
-        "xbps": ["xfce4-session", "xfwm4", "xfce4-panel", "xfdesktop", "xfce4-settings"],
-    },
-    "lxqt": {
-        "apt-get": ["lxqt-core", "openbox", "breeze-icon-theme"],
-        "apk": ["lxqt-session", "lxqt-panel", "lxqt-runner", "lxqt-config", "openbox"],
-        "dnf": ["lxqt-session", "lxqt-panel", "lxqt-runner", "lxqt-config", "openbox"],
-        "pacman": ["lxqt-session", "lxqt-panel", "lxqt-runner", "lxqt-config", "openbox"],
-        "zypper": ["patterns-lxqt-lxqt"],
-        "xbps": ["lxqt-session", "lxqt-panel", "lxqt-runner", "lxqt-config", "openbox"],
-    },
-    "mate": {
-        "apt-get": ["mate-desktop-environment-core"],
-        "apk": [
-            "mate-session-manager",
-            "marco",
-            "mate-panel",
-            "caja",
-            "mate-settings-daemon",
-            "mate-control-center",
-        ],
-        "dnf": [
-            "mate-session-manager",
-            "marco",
-            "mate-panel",
-            "caja",
-            "mate-settings-daemon",
-            "mate-control-center",
-        ],
-        "pacman": [
-            "mate-session-manager",
-            "marco",
-            "mate-panel",
-            "caja",
-            "mate-settings-daemon",
-            "mate-control-center",
-        ],
-        "zypper": ["patterns-mate-mate"],
-        "xbps": [
-            "mate-session-manager",
-            "marco",
-            "mate-panel",
-            "caja",
-            "mate-settings-daemon",
-            "mate-control-center",
-        ],
-    },
-    "kde": {
-        "apt-get": [
-            "plasma-desktop",
-            "kwin-x11",
-            "systemsettings",
-            "konsole",
-            "breeze",
-            "breeze-icon-theme",
-            "kde-cli-tools",
-        ],
-    },
-}
-
-_UPDATE = {
-    "apt-get": "apt-get update",
-    "apk": "apk update",
-    "dnf": "dnf -y makecache",
-    "pacman": "pacman -Syu --noconfirm",
-    "zypper": "zypper clean -a && zypper --non-interactive refresh",
-    "xbps": "xbps-install -Syu xbps && xbps-install -Sy",
-}
-
-_INSTALL = {
-    "apt-get": "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends {packages}",
-    "apk": "apk add --no-cache {packages}",
-    "dnf": "dnf install -y {packages}",
-    "pacman": "pacman -S --noconfirm --needed {packages}",
-    "zypper": "zypper --non-interactive install {packages}",
-    "xbps": "xbps-install -Sy {packages}",
-}
-
-_APT_RELIABILITY = """
-printf '%s\\n' 'APT::Sandbox::User "root";' 'Acquire::Retries "3";' \\
-  'DPkg::Lock::Timeout "60";' > /etc/apt/apt.conf.d/99-proot-x11.conf
-DEBIAN_FRONTEND=noninteractive dpkg --configure -a >/dev/null 2>&1 || true
-"""
-
 
 def package_manager_for(caps: dict) -> str | None:
+    pm = str(caps.get("pm") or "")
+    if pm in desktop_setup.PM_INSTALL:
+        return pm
     os_info = caps.get("os") or {}
     for key in (os_info.get("distro_id"), *(os_info.get("distro_like") or "").split()):
-        pm = _PM_BY_ID.get((key or "").strip().lower())
-        if pm:
-            return pm
+        manager = _PM_BY_ID.get((key or "").strip().lower())
+        if manager:
+            return manager
     return None
 
 
@@ -193,7 +56,11 @@ def supported_desktops(caps: dict) -> tuple[str, ...]:
     pm = package_manager_for(caps)
     if pm is None:
         return ()
-    return tuple(key for key, by_pm in _DESKTOPS.items() if pm in by_pm)
+    return tuple(
+        recipe.id
+        for recipe in desktop_catalog.BUILTIN_RECIPES
+        if desktop_catalog.available(recipe, pm)
+    )
 
 
 def unsupported_reason(caps: dict) -> str | None:
@@ -202,33 +69,90 @@ def unsupported_reason(caps: dict) -> str | None:
     if package_manager_for(caps) is None:
         return (
             "This container has no supported package manager, so a desktop cannot "
-            "be installed. Use a Debian, Ubuntu, Alpine, Fedora, Arch, openSUSE or "
-            "Void image."
+            "be installed. Use another image, or register a desktop you installed "
+            "with a custom script."
         )
     return None
 
 
-def install_script(caps: dict, desktop_env: str = "xfce") -> str:
+def _os_id(caps: dict) -> str:
+    return str((caps.get("os") or {}).get("distro_id") or "")
+
+
+def write_mozilla_repo(rootfs: Path, key: bytes) -> None:
+    """Install Mozilla's apt repo into a rootfs (Ubuntu's firefox is a snap)."""
+    keyring = Path(rootfs) / MOZILLA_KEYRING
+    sources = Path(rootfs) / MOZILLA_SOURCES
+    prefs = Path(rootfs) / MOZILLA_PREFS
+    for path in (keyring, sources, prefs):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    keyring.write_bytes(key)
+    if not sources.is_file():
+        sources.write_text(
+            "Types: deb\n"
+            "URIs: https://packages.mozilla.org/apt\n"
+            "Suites: mozilla\n"
+            "Components: main\n"
+            "Signed-By: /etc/apt/keyrings/packages.mozilla.org.asc\n",
+            encoding="utf-8",
+        )
+    if not prefs.is_file():
+        prefs.write_text(
+            "Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n",
+            encoding="utf-8",
+        )
+
+
+def _ensure_mozilla_repo(caps: dict) -> bool:
+    """Fetch the key once and place the repo files before apt runs."""
+    if package_manager_for(caps) != "apt-get" or _os_id(caps) != "ubuntu":
+        return False
+    rootfs = Path(str(caps.get("rootfs") or ""))
+    if not rootfs.is_dir():
+        return False
+    keyring = rootfs / MOZILLA_KEYRING
+    sources = rootfs / MOZILLA_SOURCES
+    prefs = rootfs / MOZILLA_PREFS
+    if keyring.is_file() and sources.is_file() and prefs.is_file():
+        return True
+    try:
+        response = httpx.get(
+            MOZILLA_KEY_URL,
+            headers={"User-Agent": "proot-distro-app"},
+            timeout=20.0,
+            follow_redirects=True,
+        )
+        response.raise_for_status()
+        key = response.content
+        if b"BEGIN PGP PUBLIC KEY BLOCK" not in key:
+            raise ValueError("the Mozilla key response was not a public key")
+        write_mozilla_repo(rootfs, key)
+        return True
+    except Exception as exc:
+        logger.warning("Mozilla apt repo unavailable: %s", exc)
+        return False
+
+
+def install_script(caps: dict, desktop_env: str = "xfce", edited_script: str | None = None) -> str:
+    recipe = desktop_catalog.BY_ID.get(desktop_env)
     pm = package_manager_for(caps)
-    if pm is None:
-        raise ValueError(unsupported_reason(caps))
-    if desktop_env not in _DESKTOPS or pm not in _DESKTOPS[desktop_env]:
-        raise ValueError(f"{desktop_env} is not available for this container")
-    packages = [
-        *_BASE[pm],
-        *_EXTRAS[pm],
-        *_DESKTOPS[desktop_env][pm],
-    ]
-    seen: set[str] = set()
-    packages = [package for package in packages if not (package in seen or seen.add(package))]
-    reliability = _APT_RELIABILITY if pm == "apt-get" else ""
-    return f"""set -e
-{_UPDATE[pm]}
-{reliability}{_INSTALL[pm].format(packages=shlex.join(packages))}
-gdk-pixbuf-query-loaders --update-cache >/dev/null 2>&1 || true
-fc-cache -f >/dev/null 2>&1 || true
-echo "desktop ready ({desktop_env})"
-"""
+    if recipe is None or pm is None or not desktop_catalog.available(recipe, pm):
+        if edited_script is not None and edited_script.strip():
+            return edited_script
+        if recipe is None:
+            raise ValueError(f"unknown desktop {desktop_env!r}")
+        if pm is None:
+            raise ValueError(unsupported_reason(caps))
+        raise ValueError(f"{recipe.label} is not available for this package manager")
+    return desktop_setup.script_for(recipe, pm, os_id=_os_id(caps), edited_script=edited_script)
+
+
+def size_command(caps: dict, desktop_env: str = "xfce") -> str | None:
+    recipe = desktop_catalog.BY_ID.get(desktop_env)
+    pm = package_manager_for(caps)
+    if recipe is None or pm is None or not desktop_catalog.available(recipe, pm):
+        return None
+    return desktop_setup.simulate_command(recipe, pm, os_id=_os_id(caps))
 
 
 async def install(
@@ -237,8 +161,11 @@ async def install(
     desktop_env: str = "xfce",
     on_chunk=None,
     on_start=None,
+    edited_script: str | None = None,
 ) -> dict:
-    script = install_script(caps, desktop_env)
+    if edited_script is None:
+        await asyncio.to_thread(_ensure_mozilla_repo, caps)
+    script = install_script(caps, desktop_env, edited_script=edited_script)
     return await asyncio.to_thread(
         session_service.command_capture,
         container,
@@ -247,3 +174,66 @@ async def install(
         on_chunk=on_chunk,
         on_start=on_start,
     )
+
+
+_SIZE = re.compile(r"([\d.]+)\s*([KMG])i?B", re.IGNORECASE)
+
+
+def _mb(value: str, unit: str) -> int:
+    factor = {"K": 1 / 1024, "M": 1, "G": 1024}[unit.upper()]
+    return round(float(value) * factor)
+
+
+def _first(text: str, pattern: str) -> int | None:
+    match = re.search(pattern, text, re.IGNORECASE)
+    return _mb(match.group(1), match.group(2)) if match else None
+
+
+def parse_size_output(command: str, output: str) -> dict:
+    """Best-effort download/installed MB from a package-manager dry run."""
+    text = output.replace(",", "")
+    download: int | None = None
+    installed: int | None = None
+    if "apt-get" in command:
+        download = _first(text, r"Need to get ([\d.]+)\s*([KMG])i?B")
+        installed = _first(text, r"After this operation,?\s*([\d.]+)\s*([KMG])i?B")
+    elif "dnf" in command:
+        download = _first(text, r"Total download size:\s*([\d.]+)\s*([KMG])")
+        installed = _first(text, r"Installed size:\s*([\d.]+)\s*([KMG])")
+    elif "zypper" in command:
+        download = _first(text, r"Overall download size:\s*([\d.]+)\s*([KMG])i?B")
+        installed = _first(text, r"additional ([\d.]+)\s*([KMG])i?B")
+    elif "xbps" in command:
+        download = _first(text, r"Size to download:\s*([\d.]+)\s*([KMG])")
+        installed = _first(text, r"Size required on disk:\s*([\d.]+)\s*([KMG])")
+    elif "pacman" in command:
+        total = 0
+        for line in text.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[1].isdigit():
+                total += int(parts[1])
+        download = round(total / (1024 * 1024)) if total else None
+    elif "apk" in command:
+        sizes = [_mb(value, unit) for value, unit in _SIZE.findall(text)]
+        download = max(sizes) if sizes else None
+    return {"download_mb": download, "installed_mb": installed}
+
+
+async def estimate_desktop_size(container: str, caps: dict, desktop_env: str) -> dict | None:
+    """Run the package manager's dry-run and parse its own size summary."""
+    command = size_command(caps, desktop_env)
+    if command is None:
+        return None
+    await asyncio.to_thread(_ensure_mozilla_repo, caps)
+    result = await asyncio.to_thread(
+        session_service.command_capture,
+        container,
+        ["/bin/sh", "-lc", command],
+        timeout=90.0,
+    )
+    if not result.get("ok"):
+        return None
+    parsed = parse_size_output(command, result.get("output", ""))
+    if parsed["download_mb"] is None and parsed["installed_mb"] is None:
+        return None
+    return parsed

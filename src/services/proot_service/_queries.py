@@ -116,8 +116,21 @@ def _icon_score(path: Path) -> int:
     return int(found.group(1)) if found else 0
 
 
+_ICON_INDEX_CACHE: dict[tuple[str, int], dict[str, Path]] = {}
+
+
 def _icon_index(rootfs: Path) -> dict[str, Path]:
     """icon name -> best icon file, one walk over the container's icon dirs."""
+    stamp = 0
+    for base in ("usr/share/icons", "usr/share/pixmaps"):
+        try:
+            stamp = max(stamp, (rootfs / base).stat().st_mtime_ns)
+        except OSError:
+            pass
+    key = (str(rootfs), stamp)
+    cached = _ICON_INDEX_CACHE.get(key)
+    if cached is not None:
+        return cached
     index: dict[str, Path] = {}
     for base in ("usr/share/icons", "usr/share/pixmaps"):
         folder = rootfs / base
@@ -132,6 +145,9 @@ def _icon_index(rootfs: Path) -> dict[str, Path]:
                 current = index.get(key)
                 if current is None or _icon_score(path) > _icon_score(current):
                     index[key] = path
+    _ICON_INDEX_CACHE[key] = index
+    if len(_ICON_INDEX_CACHE) > 16:
+        _ICON_INDEX_CACHE.pop(next(iter(_ICON_INDEX_CACHE)))
     return index
 
 

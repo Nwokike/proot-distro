@@ -243,17 +243,22 @@ def _ns_login_get_proot_cmd(container: str, **login_opts) -> SimpleNamespace:
     """
     common = {**_LOGIN_RUN_COMMON, **login_opts}
     login_cmd = common.pop("login_cmd", [])
-    return SimpleNamespace(
-        container_name=container,
-        fix_low_ports=False,
-        # IS_TERMUX-gated fields, kept for parser parity; inert when IS_TERMUX=False.
-        isolated=False,
-        minimal=False,
-        termux_home=False,
-        no_link2symlink=False,
-        no_sysvipc=False,
-        no_kill_on_exit=False,
-        get_proot_cmd=True,
-        login_cmd=list(login_cmd or []),
-        **common,
-    )
+    # The facade owns these two; every other gated key is passed through once.
+    common.pop("container_name", None)
+    common.pop("get_proot_cmd", None)
+    values = {
+        "container_name": container,
+        # IS_TERMUX-gated fields: default off, but a caller (the shell-options
+        # sheet) may turn them on and upstream reads them with getattr.
+        "fix_low_ports": False,
+        "isolated": False,
+        "minimal": False,
+        "termux_home": False,
+        "no_link2symlink": False,
+        "no_sysvipc": False,
+        "no_kill_on_exit": False,
+        "get_proot_cmd": True,
+        "login_cmd": list(login_cmd or []),
+    }
+    values.update(common)
+    return SimpleNamespace(**values)

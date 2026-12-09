@@ -16,6 +16,8 @@ DEFAULT_DISPLAY_SETTINGS: dict = {
     "audio_pm": 2,
     "mic": True,  # ON when a display starts; notification/Running row can turn it off
     "forward_guest_notifications": True,
+    # A single app has no desktop WM; fill the window instead of leaving it small.
+    "fill_screen": True,
 }
 
 
@@ -111,6 +113,10 @@ class AppState:
     detected_apps: dict | None = None
     detected_apps_at: dict | None = None
     app_presets: list | None = None
+    desktop_recipes: list | None = None
+    desktop_selection: dict | None = None
+    jobs: list | None = None
+    jobs_rev: int = 0
     # Session/log revisions let the Display tab re-read without a tab switch.
     display_sessions_rev: int = 0
     display_log_rev: int = 0
@@ -129,6 +135,9 @@ class AppState:
         self.build_logs = []
         self.display_support = {}
         self.display_settings = dict(DEFAULT_DISPLAY_SETTINGS)
+        self.desktop_recipes = []
+        self.desktop_selection = {}
+        self.jobs = []
 
 
 state = AppState()

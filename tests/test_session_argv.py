@@ -119,6 +119,38 @@ def test_hardening_makes_the_termux_only_login_options_real(monkeypatch, tmp_pat
     assert not any("--bind=/dev/urandom" in arg for arg in isolated)
 
 
+def test_alpine_apk_gets_the_memfd_noexec_bind(monkeypatch, tmp_path):
+    """apk-tools 3 silently skips package triggers when memfd exec fails under
+    proot — the documented Alpine black-screen cause. Every session (install,
+    shell, display, even --isolated) must bind memfd_noexec=2."""
+    from pathlib import Path
+
+    from services.session_service import argv as argv_mod
+
+    monkeypatch.setenv("ANDROID_NATIVE_LIBRARY_DIR", str(tmp_path))
+    rootfs = tmp_path / "rootfs"
+    (rootfs / "sbin").mkdir(parents=True)
+    (rootfs / "sbin" / "apk").write_text("", encoding="utf-8")
+    env, argv = argv_mod._parse_proot_cmd_line(f"env -i proot --rootfs={rootfs} --cwd=/ /bin/sh -l")
+
+    _env, hard = argv_mod._harden_session(dict(env), list(argv), "alpine")
+    bind = next(arg for arg in hard if "memfd_noexec" in arg)
+    assert bind.endswith(":/proc/sys/vm/memfd_noexec")
+    host = Path(bind.split("=", 1)[1].split(":", 1)[0])
+    assert host.read_text(encoding="utf-8").strip() == "2"
+
+    _env, isolated = argv_mod._harden_session(dict(env), list(argv), "alpine", isolated=True)
+    assert any("memfd_noexec" in arg for arg in isolated)
+
+    plain = tmp_path / "plain-rootfs"
+    plain.mkdir()
+    env2, argv2 = argv_mod._parse_proot_cmd_line(
+        f"env -i proot --rootfs={plain} --cwd=/ /bin/sh -l"
+    )
+    _env, debian = argv_mod._harden_session(dict(env2), list(argv2), "debian")
+    assert not any("memfd_noexec" in arg for arg in debian)
+
+
 def test_hardening_keeps_the_qemu_operand_with_its_flag(monkeypatch, tmp_path):
     """Cross-arch logins carry `-q <absolute emulator path>` (upstream
     arch.py). That path is an operand, not the guest command: hardening must

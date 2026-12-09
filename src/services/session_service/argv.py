@@ -9,7 +9,7 @@ import shlex
 from pathlib import Path
 
 from core import storage_paths
-from services import proot_service
+from services import compat_env, proot_service
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,7 @@ def _harden_session(
             rootfs_path = candidate
 
     shm_bind: str | None = None
+    apk_bind: str | None = None
     sysdata_binds: list[str] = []
     if rootfs_path and rootfs_path.is_dir():
         shm = rootfs_path / "tmp"
@@ -65,6 +66,8 @@ def _harden_session(
         # Mask Android SELinux so dpkg doesn't fail on missing transitions.
         proot_service.setup_fake_sysdata(str(rootfs_path))
         sysdata_binds = proot_service.fake_sysdata_bindings(str(rootfs_path))
+        compat_env.ensure_profile_script(rootfs_path)
+        compat_env.ensure_chromium_dropin(rootfs_path)
 
         # glibc's preinst needs a clean kernel release for dpkg.
         sysdata_base = rootfs_path.resolve().parent / "sysdata"
@@ -73,6 +76,21 @@ def _harden_session(
         if not osrelease_file.exists():
             osrelease_file.write_text("6.17.0-proot\n")
         sysdata_binds.append(f"--bind={osrelease_file}:/proc/sys/kernel/osrelease")
+
+        # apk-tools 3 runs package scripts/triggers from a memfd, and that
+        # exec fails under proot. It silently skips them, so Alpine never
+        # gets gschemas.compiled/gdk-pixbuf loaders and XFCE exits to a
+        # black screen. Forcing memfd_noexec=2 makes apk use /lib/apk/exec.
+        if any(
+            (rootfs_path / path).is_file() for path in ("sbin/apk", "usr/sbin/apk", "usr/bin/apk")
+        ):
+            memfd = sysdata_base / "memfd_noexec"
+            try:
+                if not memfd.is_file() or memfd.read_text(encoding="utf-8").strip() != "2":
+                    memfd.write_text("2\n", encoding="utf-8")
+                apk_bind = f"--bind={memfd}:/proc/sys/vm/memfd_noexec"
+            except OSError:
+                pass
 
         # bwrap needs overflowuid/gid; Android blocks them and GTK images fail.
         sysdata_dir = rootfs_path / "sysdata"
@@ -171,6 +189,10 @@ def _harden_session(
         else:
             _add_if_missing("--kill-on-exit")
 
+        # Package installation must keep working under --isolated too.
+        if apk_bind:
+            _add_if_missing(apk_bind)
+
         # --shared-tmp: one app-wide host dir for guest /tmp.
         if shared_tmp:
             try:
@@ -185,6 +207,8 @@ def _harden_session(
     env.setdefault("COLORTERM", "truecolor")
     # uv hardlinks break through link2symlink; copy avoids it.
     env.setdefault("UV_LINK_MODE", "copy")
+    for key, value in compat_env.PROOT_COMPAT_ENV.items():
+        env.setdefault(key, value)
 
     return env, head + tail
 

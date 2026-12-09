@@ -11,7 +11,7 @@ and fail the build (or worse, the device). Move all of them in one commit.
 | `flet` | exact | UI framework |
 | `flet-ads` | exact, same as flet | banner/interstitial/consent |
 | `flet-notifications` | exact, same as flet | foreground service + notifications |
-| `flet-x11` | exact (`0.1.0`) | Termux:X11/Xlorie native display (prebuilt AAR + Activity; GPL-3.0). Until PyPI publishing is configured, uv resolves it from the extension's release wheel URL (`[tool.uv.sources]`); CI downloads the same wheel for `flet build`'s pip step. |
+| `flet-x11` | exact (`0.1.3`) | Termux:X11/Xlorie native display (prebuilt AAR + Activity; GPL-3.0). Until PyPI publishing is configured, uv resolves it from the extension's release wheel URL (`[tool.uv.sources]`); CI downloads the same wheel for `flet build`'s pip step. |
 | `flet-audio-recorder` | exact, same as flet | RECORD_AUDIO grant |
 | `flet-terminal` | its own version (`0.4.2`) | terminal widget; depends on bare flet |
 | `proot-distro` | `>=5.11.0` | container engine (pure Python orchestrator) |

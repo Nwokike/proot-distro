@@ -106,6 +106,32 @@ def test_sync_and_clear_cache_and_run_namespaces():
     assert set(vars(_ns_run("demo", ["ls", "-l"]))) <= run_fields
 
 
+def test_login_namespace_accepts_gated_options_once():
+    """The shell-options sheet can turn these on without a duplicate-kwarg crash."""
+    pytest.importorskip("proot_distro")
+    from services.proot_service import _ns_login_get_proot_cmd
+
+    ns = _ns_login_get_proot_cmd(
+        "demo",
+        isolated=True,
+        minimal=True,
+        termux_home=True,
+        no_link2symlink=True,
+        no_sysvipc=True,
+        no_kill_on_exit=True,
+        fix_low_ports=True,
+    )
+    assert ns.container_name == "demo"
+    assert ns.get_proot_cmd is True
+    assert ns.isolated is True
+    assert ns.minimal is True
+    assert ns.termux_home is True
+    assert ns.no_link2symlink is True
+    assert ns.no_sysvipc is True
+    assert ns.no_kill_on_exit is True
+    assert ns.fix_low_ports is True
+
+
 def test_inspect_container_contract(monkeypatch, tmp_path):
     pytest.importorskip("proot_distro")
     import sys

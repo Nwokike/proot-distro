@@ -28,6 +28,8 @@ from core.constants import (
 )
 from core.state import state
 
+from ._common import _reason
+
 logger = logging.getLogger(__name__)
 
 
@@ -54,10 +56,13 @@ class AppMiscMixin:
 
     def _restore_wakelock(self) -> None:
         """Re-apply the lock after a temporary job (an install) finishes."""
+        store = getattr(self, "install_jobs", None)
+        jobs = bool(store.active()) if store is not None else False
         active = (
             bool(state.active_display)
             or bool(getattr(self.session_manager, "entries", None))
             or bool(self.desk_manager.running())
+            or jobs
         )
         self._wakelock(active)
 
@@ -66,13 +71,14 @@ class AppMiscMixin:
         iff work is visible. The FGS keeps the processes alive either way."""
         name = getattr(getattr(e, "state", None), "value", "")
         if name in ("hide", "pause", "detach"):
-            self._wakelock(False)
+            # A running install still needs the CPU/network kept awake.
+            store = getattr(self, "install_jobs", None)
+            if store is None or not store.active():
+                self._wakelock(False)
             await self._persist_display_settings()
             return
         if name in ("resume", "show"):
-            has_work = bool(state.active_display) or bool(self.session_manager.entries)
-            if has_work:
-                self._wakelock(True)
+            self._restore_wakelock()
             await self._update_fgs()
             await self.launch_shortcut()
 
@@ -180,7 +186,7 @@ class AppMiscMixin:
         """Silent background check; a newer build flips the header chip.
 
         Throttled across runs: one small TLS request per 6 h, not per reopen."""
-        from services.update_service import check_for_update
+        from services.update_service import UpdateStatus, check_for_update
 
         if self.prefs is not None:
             try:
@@ -190,7 +196,7 @@ class AppMiscMixin:
             except TypeError, ValueError:
                 pass
         try:
-            data = await check_for_update()
+            result = await check_for_update()
         except Exception as exc:
             logger.debug("Startup update check skipped: %s", exc)
             return
@@ -199,10 +205,10 @@ class AppMiscMixin:
                 await self.prefs.set(PREF_UPDATE_CHECKED_AT, str(time.time()))
             except Exception as exc:
                 logger.debug("update throttle write failed: %s", exc)
-        if not data:
+        if result.status is not UpdateStatus.UPDATE or not result.data:
             return
         state.update_available = True
-        state.update_data = data
+        state.update_data = result.data
 
     async def open_developer_tools(self, open_: bool = True) -> None:
         """Settings shows the Build & push screen in place (a component can only
@@ -332,20 +338,24 @@ class AppMiscMixin:
 
     async def check_updates_now(self) -> None:
         """Manual check from Settings -> About (the startup check is throttled)."""
-        from services.update_service import check_for_update
+        from services.update_service import UpdateStatus, check_for_update
 
         self.show_snack("checking for updates…")
         try:
-            data = await check_for_update()
+            result = await check_for_update()
         except Exception as exc:
             self.show_snack(f"update check failed: {exc}")
             return
-        if data:
+        if result.status is UpdateStatus.UPDATE and result.data:
             from components.update_dialog import show_update_dialog
 
-            show_update_dialog(self.page, data)
-        else:
+            show_update_dialog(self.page, result.data)
+        elif result.status is UpdateStatus.UP_TO_DATE:
             self.show_snack("this build is up to date")
+        elif result.status is UpdateStatus.NO_FEED:
+            self.show_snack("no update feed is published yet")
+        else:
+            self.show_snack("update check failed; try again later")
 
     async def replay_onboarding(self) -> None:
         prefs = getattr(self, "prefs", None)
@@ -417,6 +427,7 @@ class AppMiscMixin:
                 x11_runtime.start_activity(session_tag)
             except Exception as exc:
                 logger.debug("notification open failed: %s", exc)
+                self.show_snack(f"could not open the display: {_reason(exc)}")
             return
         if session is None and manager is not None:
             running = manager.running()
@@ -427,11 +438,14 @@ class AppMiscMixin:
             entries = list(self.session_manager.entries.values())
             if entries and not state.active_session:
                 state.active_session = entries[-1].key
+            else:
+                self.show_snack("that display is not running")
             return
         try:
             x11_runtime.start_activity(session.tag)
         except Exception as exc:
             logger.debug("notification open failed: %s", exc)
+            self.show_snack(f"could not open the display: {_reason(exc)}")
 
     def _on_notification_tap(self, e) -> None:
         """Tapping the persistent notification returns to the running work:

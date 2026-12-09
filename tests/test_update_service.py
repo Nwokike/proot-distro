@@ -15,6 +15,7 @@ import pytest
 
 from core.constants import APP_BUILD_NUMBER, APP_VERSION
 from services.update_service import (
+    UpdateStatus,
     check_for_update,
     is_allowed_launch_url,
     is_newer,
@@ -103,10 +104,10 @@ def test_check_for_update_returns_data_when_newer():
             return await check_for_update(client=client)
 
     result = asyncio.run(_run())
-    assert result is not None
-    assert result["version"] == "99.0.0"
-    assert result["build_number"] == APP_BUILD_NUMBER + 1
-    assert result["type"] == "update"
+    assert result.status is UpdateStatus.UPDATE
+    assert result.data["version"] == "99.0.0"
+    assert result.data["build_number"] == APP_BUILD_NUMBER + 1
+    assert result.data["type"] == "update"
 
 
 def test_check_for_update_returns_none_when_up_to_date():
@@ -126,10 +127,11 @@ def test_check_for_update_returns_none_when_up_to_date():
             return await check_for_update(client=client)
 
     result = asyncio.run(_run())
-    assert result is None
+    assert result.status is UpdateStatus.UP_TO_DATE
+    assert result.data is None
 
 
-def test_check_for_update_handles_404_as_none():
+def test_check_for_update_handles_404_as_no_feed():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(404)
 
@@ -139,7 +141,8 @@ def test_check_for_update_handles_404_as_none():
             return await check_for_update(client=client)
 
     result = asyncio.run(_run())
-    assert result is None
+    assert result.status is UpdateStatus.NO_FEED
+    assert result.data is None
 
 
 def test_check_for_update_retries_transient_500():
@@ -161,8 +164,8 @@ def test_check_for_update_retries_transient_500():
 
     result = asyncio.run(_run())
     assert attempts == 2
-    assert result is not None
-    assert result["version"] == "99.0.0"
+    assert result.status is UpdateStatus.UPDATE
+    assert result.data["version"] == "99.0.0"
 
 
 def test_check_for_update_raises_on_permanent_network_failure():

@@ -17,6 +17,9 @@ class BuildActions:
     async def run_build(self, opts: dict) -> None:
         if state.build_busy:
             return
+        if not state.online:
+            self.show_snack("offline — connect to build an image")
+            return
         # Busy/preparing FIRST: the in-app feedback must not wait for the ad.
         state.build_busy = True
         state.build_stage = "preparing"
@@ -60,6 +63,9 @@ class BuildActions:
 
     async def push_image(self, image_ref: str, arch: str = "", insecure: bool = False) -> None:
         if state.push_busy:
+            return
+        if not state.online:
+            self.show_snack("offline — connect to push an image")
             return
         await self.ad_service.show_interstitial()
         state.push_busy = True

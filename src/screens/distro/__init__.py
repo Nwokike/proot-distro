@@ -293,6 +293,12 @@ def DistroView() -> ft.Control:
     if active_banner:
         controls.append(active_banner)
 
+    from components.install_jobs_ui import build_jobs_section
+
+    jobs_section = build_jobs_section(page, methods, st)
+    if jobs_section:
+        controls.append(jobs_section)
+
     controls.append(section_header("Containers"))
     if st.containers:
         controls.extend(

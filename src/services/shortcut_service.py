@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
+import os
+import secrets
+import threading
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
+
+from core import storage_paths
 
 logger = logging.getLogger(__name__)
 
@@ -13,21 +20,86 @@ ACTION = "ng.kiri.prootdistro.LAUNCH_PRESET"
 EXTRA = "ng.kiri.prootdistro.payload"
 URI_SCHEME = "prootdistro"
 URI_HOST = "launch"
+SIGNING_KEY_FILE = "shortcut.key"
+_SECRET_LOCK = threading.Lock()
 
 
 def _payload_uri(payload: str) -> str:
     return f"{URI_SCHEME}://{URI_HOST}?payload={quote(payload)}"
 
 
+def _secret() -> str | None:
+    """A per-install signing key in the app's private data directory.
+
+    It is not in the APK and not in shared storage, so another app cannot
+    forge a deep link that runs a command in the user's container.
+    """
+    with _SECRET_LOCK:
+        path = storage_paths.data_root() / SIGNING_KEY_FILE
+        try:
+            if path.is_file():
+                value = path.read_text(encoding="utf-8").strip()
+                if len(value) >= 32:
+                    return value
+            path.parent.mkdir(parents=True, exist_ok=True)
+            value = secrets.token_hex(32)
+            path.write_text(value, encoding="utf-8")
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
+            return value
+        except OSError as exc:
+            logger.warning("shortcut signing key unavailable: %s", exc)
+            return None
+
+
+def _body(payload: dict) -> str:
+    return json.dumps(payload, separators=(",", ":"), sort_keys=True)
+
+
+def signed_payload(payload: dict) -> str | None:
+    """The JSON envelope a shortcut carries: payload + HMAC signature."""
+    secret = _secret()
+    if secret is None:
+        return None
+    body = _body(payload)
+    signature = hmac.new(secret.encode(), body.encode(), hashlib.sha256).hexdigest()
+    return json.dumps(
+        {"payload": payload, "sig": signature},
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+
+
+def _verify(raw: str) -> dict | None:
+    try:
+        data = json.loads(raw or "")
+        if not isinstance(data, dict):
+            return None
+        payload = data.get("payload")
+        signature = data.get("sig")
+        if not isinstance(payload, dict) or not isinstance(signature, str):
+            return None
+        secret = _secret()
+        if secret is None:
+            return None
+        expected = hmac.new(secret.encode(), _body(payload).encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(signature, expected):
+            return None
+        return payload
+    except Exception:
+        return None
+
+
 def payload_from_uri(uri: str) -> dict | None:
-    """Decode a shortcut deep link into its launch payload."""
+    """Decode a signed shortcut deep link into its launch payload."""
     try:
         parsed = urlparse(uri or "")
         if parsed.scheme != URI_SCHEME or parsed.netloc != URI_HOST:
             return None
         raw = parse_qs(parsed.query).get("payload", [""])[0]
-        data = json.loads(raw) if raw else None
-        return data if isinstance(data, dict) else None
+        return _verify(raw)
     except Exception:
         return None
 
@@ -80,10 +152,11 @@ def pin(
             return None
         Intent = autoclass("android.content.Intent")
         Uri = autoclass("android.net.Uri")
-        payload = json.dumps(
-            {"container": container, "command": command, "options": options or {}},
-            separators=(",", ":"),
+        payload = signed_payload(
+            {"container": container, "command": command, "options": options or {}}
         )
+        if payload is None:
+            return None
         intent = Intent()
         intent.setComponent(activity.getComponentName())
         intent.setAction(Intent.ACTION_VIEW)
@@ -122,8 +195,7 @@ def launch_payload() -> dict | None:
         if not raw:
             return payload_from_uri(str(intent.getDataString() or ""))
         intent.removeExtra(EXTRA)
-        data = json.loads(raw)
-        return data if isinstance(data, dict) else None
+        return _verify(raw)
     except Exception as exc:
         logger.debug("shortcut payload unavailable: %s", exc)
         return None

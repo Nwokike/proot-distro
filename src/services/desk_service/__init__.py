@@ -11,9 +11,14 @@ proot_service only).
 """
 
 from .manager import DeskManager, DeskSession, DeskStatus, session_key, shared_manager
+from .provision import (
+    estimate_desktop_size,
+    package_manager_for,
+    supported_desktops,
+    unsupported_reason,
+)
 from .provision import install as install_desktop
 from .provision import install_script as desktop_install_script
-from .provision import package_manager_for, supported_desktops, unsupported_reason
 from .script import build_guest_script
 
 __all__ = [
@@ -22,6 +27,7 @@ __all__ = [
     "DeskStatus",
     "build_guest_script",
     "desktop_install_script",
+    "estimate_desktop_size",
     "install_desktop",
     "package_manager_for",
     "session_key",

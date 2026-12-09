@@ -14,13 +14,14 @@ filesystem), so ``DISPLAY`` is the plain ``:N`` form and there is no
 from __future__ import annotations
 
 from core.constants import GUEST_X11_DIR
+from services import compat_env
 
 from .x11_paths import PULSE_TCP_PORT
 
 
 def guest_display_env(display: int, *, pulse: bool = True, bus: bool = True) -> dict[str, str]:
     """DISPLAY (+ PULSE_SERVER, DBUS) for guest processes on `display`."""
-    env = {"DISPLAY": f":{display}"}
+    env = {"DISPLAY": f":{display}", **compat_env.PROOT_COMPAT_ENV}
     if bus:
         # The display script starts one session bus per display; shells (and
         # the apps they launch) must see the SAME bus, or Chromium's dbus

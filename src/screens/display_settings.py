@@ -8,6 +8,8 @@ a running display through Termux:X11's own receiver.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import flet as ft
 
 from components.ui import house_field, pill_dropdown, switch_row
@@ -62,9 +64,18 @@ def _enabled(option: x11_options.X11Option, values: dict, facts: dict) -> bool:
 
 
 def build_display_options_panel(
-    page: ft.Page, methods, *, groups: tuple[str, ...] | None = None
+    page: ft.Page,
+    methods,
+    *,
+    groups: tuple[str, ...] | None = None,
+    on_apply: Callable[[], None] | None = None,
 ) -> ft.Control:
-    """Render the real options inline; changes persist and apply live."""
+    """Render the real options inline; changes persist and apply live.
+
+    In a component (Settings) the panel is frozen, so `on_apply` must trigger
+    a parent re-render; in an imperative dialog the panel is mutable and
+    reloads itself.
+    """
     try:
         x11_prefs.ensure_defaults()
     except Exception:
@@ -89,10 +100,16 @@ def build_display_options_panel(
                 methods.show_snack("use WIDTHxHEIGHT, for example 1600x900")
             else:
                 methods.show_snack(f"could not save {option.label.lower()}")
-            _reload()  # a rejected switch must snap back to the stored value
+            _applied()  # a rejected switch must snap back to the stored value
             return
         values[option.key] = value
-        _reload()
+        _applied()
+
+    def _applied() -> None:
+        if on_apply is not None:
+            on_apply()
+        else:
+            _reload()
 
     def _option_row(option: x11_options.X11Option) -> ft.Control:
         value = values.get(option.key, option.default)

@@ -17,9 +17,11 @@ Android app process
 Key decisions:
 
 - **Xlorie runs in the app**, not in the guest. A container needs no X packages for
-  any command. The default Home action is app-first (one app or command on its
-  own display); a desktop is an optional menu install of a minimal session stack,
-  after which Open starts the detected session.
+  any command. Home is desktop-first: tapping a container opens its desktop; with
+  no desktop the main action installs XFCE or LXQt (RAM only decides which one is
+  recommended), and an app or command stays available as App window. Any other
+  desktop is added from the terminal by saving its start command, which makes the
+  card treat it as installed.
 - **The display is a native Android Activity** (Termux:X11's own UI, shipped by
   the `flet-x11` extension AAR): EGL rendering into a Surface, IME, clipboard,
   touch/trackpad modes, PiP — no WebView, no RFB, no WebSocket, no encode/decode.

@@ -5,9 +5,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import inspect
-import json
 import logging
-import os
 
 import flet as ft
 import flet_notifications as ft_notifications
@@ -21,41 +19,35 @@ from controller_actions import (
     SessionActions,
 )
 from controller_actions.app_misc import AppMiscMixin
+from controller_actions.job_actions import JobActionsMixin
+from controller_actions.prefs_state import PrefsStateMixin
 from core import proot_probe, shared_services, theme
 from core.constants import (
     NOTIFICATION_ICON,
-    PREF_APP_PRESETS,
-    PREF_DISPLAY_SETTINGS,
-    PREF_DOCKER_TOKEN,
-    PREF_ENV_DEFAULTS,
-    PREF_TERMINAL_SETTINGS,
-    PREF_THEME_MODE,
     STORAGE_ONBOARDING_DONE,
     UPDATE_CHECK_INTERVAL_SEC,
 )
 from core.state import state
-from services import ad_service, desk_service, proot_service, session_manager
+from services import ad_service, desk_service, install_jobs, proot_service, session_manager
 from state.controller_ctx import ControllerMethods, ControllerMethodsCtx
 
 logger = logging.getLogger(__name__)
 
 
-_THEME_MODES = {
-    "system": ft.ThemeMode.SYSTEM,
-    "light": ft.ThemeMode.LIGHT,
-    "dark": ft.ThemeMode.DARK,
-}
-# The ONE theme cycle definition (house order: Light → Dark → System); the
-# header button and the Settings row both call it so they cannot diverge.
-_THEME_ORDER = ("light", "dark", "system")
-
-
 class AppController(
-    AppMiscMixin, DistroActions, ContainerActions, SessionActions, BuildActions, DisplayActions
+    AppMiscMixin,
+    PrefsStateMixin,
+    DistroActions,
+    ContainerActions,
+    SessionActions,
+    BuildActions,
+    DisplayActions,
+    JobActionsMixin,
 ):
     def __init__(self, page: ft.Page):
         self.page = page
         self.proot = proot_service
+        self._shutting_down = False
         # Process-wide registry: the FGS keeps the process alive across
         # activity destroy/recreate, so reopening the app re-attaches to the
         # same live shells instead of losing them (Termux behavior).
@@ -63,6 +55,9 @@ class AppController(
         # Shared singleton (same pattern): the FGS keeps the process alive, so
         # a reopened app re-adopts running display sessions instead of losing them.
         self.desk_manager = desk_service.shared_manager()
+        # Desktop installs (and future jobs) survive screen changes in this store.
+        self.install_jobs = install_jobs.shared_store()
+        self.install_jobs.on_change = self._bump_jobs
         # Session transitions (start/stop/fail) → observable rev bump, so the
         # Display tab re-reads the manager's lists immediately.
         self.desk_manager.on_sessions_changed = self._bump_display_sessions
@@ -114,36 +109,30 @@ class AppController(
 
         self.page.run_task(_apply)
 
-    async def init(self) -> None:
-        state.app_ready = False
-        state.startup_stage = "Starting…"
-        await self.check_probe()
-
-        # Housekeeping, off the UI thread: temp/ is throwaway by contract
-        # (.flet/README.md), and the durable display logs are bounded so a year
-        # of runs cannot grow without limit.
+    def _bump_jobs(self) -> None:
         try:
-            from core import storage_paths
+            self.page.run_task(self._apply_jobs)
+        except RuntimeError:
+            pass
 
-            await asyncio.to_thread(storage_paths.sweep_temp)
-            await asyncio.to_thread(storage_paths.prune_display_logs)
-        except Exception as exc:
-            logger.debug("startup housekeeping skipped: %s", exc)
+    async def _apply_jobs(self) -> None:
+        state.jobs = self.install_jobs.snapshot()
+        state.jobs_rev = (state.jobs_rev or 0) + 1
 
-        # New page session (app reopened while the process stayed alive via the
-        # foreground service): drop stale terminal widgets so each live shell
+    async def init(self) -> None:
+        state.startup_stage = "Starting…"
+        # A warm reopen (the FGS kept the process alive) lands on the shell now;
+        # a cold start paints the splash before any probe or network work.
+        state.app_ready = bool(state.containers)
+
+        # New page session: drop stale terminal widgets so each live shell
         # re-creates its MobileTerminal on THIS page and re-wires; the retained
         # scrollback replays on mount.
         for _entry in self.session_manager.entries.values():
             _entry.mt = None
             _entry.wired = False
-        # Display sessions keep their Activity tag; no page-bound widgets.
         self.desk_manager.release_page_bindings()
 
-        # Stale pooled-banner controls carry the PREVIOUS session's control
-        # ids; patching them into the fresh Dart tree makes the client drop
-        # patches ("unknown control … client is out of sync"). Rebuild the pool
-        # for this session.
         from components.banner_ad import clear_banner_pool
 
         clear_banner_pool()
@@ -153,8 +142,6 @@ class AppController(
         light, dark = theme.build_theme()
         self.page.theme = light
         self.page.dark_theme = dark
-        await self._restore_prefs()
-        await self._restore_onboarding()
 
         methods = ControllerMethods(
             refresh_containers=self.refresh_containers,
@@ -203,6 +190,9 @@ class AppController(
             open_desktop=self.open_desktop,
             open_desktop_install=self.open_desktop_install,
             install_desktop=self.install_desktop,
+            save_desktop_recipe=self.save_desktop_recipe,
+            delete_desktop_recipe=self.delete_desktop_recipe,
+            register_desktop=self.register_desktop,
             pin_shortcut=self.pin_shortcut,
             probe_display=self.probe_display,
             probe_apps=self.probe_apps,
@@ -214,6 +204,13 @@ class AppController(
             resume_display=self.resume_display,
             show_display_logs=self.show_display_logs,
             open_x11_settings=self.open_x11_settings,
+            toggle_display_option=self.toggle_display_option,
+            estimate_desktop_size=self.estimate_desktop_size,
+            cancel_job=self.cancel_job,
+            dismiss_job=self.dismiss_job,
+            show_job=self.show_job,
+            retry_job=self.retry_job,
+            open_job_desktop=self.open_job_desktop,
             finish_onboarding=self.finish_onboarding,
             exit_app=self.exit_app,
             run_build=self.run_build,
@@ -230,29 +227,39 @@ class AppController(
         self.methods = methods  # sheets opened imperatively (display launcher) need it
         self.page._controller = self
 
-        # Render immediately — AppShell shows the startup splash screen
-        # (brand icon + spinner + startup_stage) on cold boot only. A warm
-        # re-open (notification tap, FGS kept the process alive) already has
-        # the container list in memory: flip app_ready NOW so the shell lands
-        # straight on the terminal in ~1s, and refresh in the background.
+        # Paint before probes, housekeeping, network and prefs: the splash is
+        # visible on cold boot and a warm reopen is on the shell immediately.
         self.page.render(lambda: ControllerMethodsCtx(methods, lambda: AppShell()))
+        self.page.run_task(self._post_init)
 
-        warm_reopen = bool(state.containers)
-        if warm_reopen:
-            state.app_ready = True
+    async def _post_init(self) -> None:
+        await self.check_probe()
+        try:
+            await asyncio.to_thread(self.install_jobs.load_interrupted)
+            state.jobs = self.install_jobs.snapshot()
+        except Exception as exc:
+            logger.debug("install jobs restore failed: %s", exc)
+
+        try:
+            from core import storage_paths
+
+            await asyncio.to_thread(storage_paths.sweep_temp)
+            await asyncio.to_thread(storage_paths.prune_display_logs)
+        except Exception as exc:
+            logger.debug("startup housekeeping skipped: %s", exc)
+
+        await self._restore_prefs()
+        await self._restore_onboarding()
+
+        if state.containers:
             self.page.run_task(self.refresh_containers)
         else:
             state.startup_stage = "Loading containers…"
             await self.refresh_containers()
-            # Startup complete: dismiss splash into fully-loaded UI.
-            state.app_ready = True
+        state.app_ready = True
 
-        # The update check runs in the background and only flips state.
         self.page.run_task(self._check_for_updates)
 
-        # UMP consent then preload the first interstitial (Sherlock pattern:
-        # gather_consent defaults to allow on UMP failure; banners gate on
-        # state.can_request_ads).
         async def _consent_and_preload() -> None:
             await self.ad_service.gather_consent()
             state.can_request_ads = self.ad_service.can_request_ads
@@ -260,9 +267,6 @@ class AppController(
 
         self.page.run_task(_consent_and_preload)
 
-        # Request notification permission at startup (Android 13+ requires a
-        # runtime prompt for POST_NOTIFICATIONS). If the user denies, we
-        # re-request each time a foreground service is about to start.
         async def _request_notification_permission() -> None:
             try:
                 await self.notifications.request_permissions()
@@ -276,7 +280,7 @@ class AppController(
             await asyncio.to_thread(x11_prefs.ensure_defaults)
         except Exception as exc:
             logger.debug("x11 defaults skipped: %s", exc)
-        self.page.run_task(self.launch_shortcut)
+        await self.launch_shortcut()
 
     def _mount_services(self) -> None:
         mounted = shared_services.mount_shared_services(self.page)
@@ -322,86 +326,6 @@ class AppController(
         # Termux-style persistent notification: keeps the app alive in the
         # background while Linux sessions are running.
         self.page.services.append(self.notifications)
-
-    async def _restore_prefs(self) -> None:
-        if self.prefs is None:
-            return
-        # One bridge round-trip instead of three sequential ones on the splash path.
-        mode, token, saved_settings = await asyncio.gather(
-            self.prefs.get(PREF_THEME_MODE),
-            self.prefs.get(PREF_DOCKER_TOKEN),
-            self.prefs.get(PREF_DISPLAY_SETTINGS),
-        )
-        if isinstance(mode, str) and mode in _THEME_MODES:
-            state.theme_mode = mode
-            theme.apply_theme_mode(self.page, mode)
-        if isinstance(token, str):
-            if token and ":" not in token:
-                # A bare PAT saved by an older build would break even anonymous
-                # pulls (upstream needs user:token) — never apply it.
-                logger.warning("ignoring a malformed persisted Docker credential")
-                state.docker_token = ""
-                os.environ.pop("PD_DOCKER_AUTH", None)
-            else:
-                state.docker_token = token
-                if token:
-                    os.environ["PD_DOCKER_AUTH"] = token
-                else:
-                    os.environ.pop("PD_DOCKER_AUTH", None)
-        saved_terminal = await self.prefs.get(PREF_TERMINAL_SETTINGS)
-        from core.state import DEFAULT_TERMINAL_SETTINGS
-
-        state.terminal_settings = dict(DEFAULT_TERMINAL_SETTINGS)
-        if isinstance(saved_terminal, str) and saved_terminal:
-            try:
-                loaded_terminal = json.loads(saved_terminal)
-                if isinstance(loaded_terminal, dict):
-                    state.terminal_settings.update(loaded_terminal)
-            except TypeError, ValueError:
-                logger.debug("saved terminal_settings unparseable, keeping defaults")
-
-        # Guest defaults the user added in Settings -> Environment.
-        saved_env = await self.prefs.get(PREF_ENV_DEFAULTS)
-        state.env_defaults = {}
-        if isinstance(saved_env, str) and saved_env:
-            try:
-                loaded_env = json.loads(saved_env)
-                if isinstance(loaded_env, dict):
-                    state.env_defaults = {
-                        str(k): str(v) for k, v in loaded_env.items() if str(k).strip()
-                    }
-            except TypeError, ValueError:
-                logger.debug("saved env_defaults unparseable, keeping empty")
-
-        # User-made display presets (name + command + its login options).
-        saved_presets = await self.prefs.get(PREF_APP_PRESETS)
-        state.app_presets = []
-        if isinstance(saved_presets, str) and saved_presets:
-            try:
-                loaded_presets = json.loads(saved_presets)
-                if isinstance(loaded_presets, list):
-                    state.app_presets = [
-                        item
-                        for item in loaded_presets
-                        if isinstance(item, dict) and str(item.get("cmd", "")).strip()
-                    ]
-            except TypeError, ValueError:
-                logger.debug("saved app_presets unparseable, keeping empty")
-
-        if isinstance(saved_settings, str) and saved_settings:
-            try:
-                loaded = json.loads(saved_settings)
-                if isinstance(loaded, dict) and loaded.get("resize") == "remote":
-                    # "remote" was our old default and cropped the desktop on
-                    # Android; treat it as the fit default unless re-chosen.
-                    loaded["resize"] = "scale"
-                if isinstance(loaded, dict):
-                    from core.state import merge_display_settings
-
-                    state.display_settings = merge_display_settings(loaded)
-            except ValueError, TypeError:
-                logger.debug("saved display_settings unparseable, keeping defaults")
-        state.theme_revision += 1
 
     async def refresh_containers(self) -> None:
         try:

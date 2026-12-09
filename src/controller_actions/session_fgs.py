@@ -172,18 +172,27 @@ class SessionFgsMixin:
         return candidates[-1]
 
     async def _update_fgs(self, force: bool = False) -> None:
-        """Ref-count the foreground service: it runs while ANY shell or
-        display session is alive and stops only when both are gone. Closing
-        one shell must not kill the background service while a display (or
-        another shell) runs. STARTING and STOPPING sessions count too — a
-        display takes up to 60s to come up, and backgrounding during that
-        window used to kill the process and the start with it (device audit
-        2026-11-13)."""
+        """Ref-count the foreground service: it runs while ANY shell, display
+        or install job is alive and stops only when all are gone. Closing one
+        shell must not kill the background service while a display, another
+        shell or a desktop install runs. STARTING and STOPPING sessions count
+        too — a display takes up to 60s to come up, and backgrounding during
+        that window used to kill the process and the start with it (device
+        audit 2026-11-13)."""
+        if getattr(self, "_shutting_down", False):
+            return
         shells = list(getattr(self.session_manager, "entries", {}) or {})
         displays = []
         manager = getattr(self, "desk_manager", None)
         if manager is not None:
             displays = manager.starting() + manager.visible()
+        jobs = []
+        store = getattr(self, "install_jobs", None)
+        if store is not None:
+            try:
+                jobs = store.active()
+            except Exception as exc:
+                logger.debug("install job read failed: %s", exc)
         if displays:
             names = ", ".join(sorted(s.key for s in displays))
             label = (
@@ -207,7 +216,16 @@ class SessionFgsMixin:
                 if len(shells) == 1
                 else f"{len(shells)} Linux sessions running: {names}"
             )
-            await self._start_fgs(label, payload=f"shell:{sorted(shells)[-1]}")
+            await self._start_fgs(label, force=force, payload=f"shell:{sorted(shells)[-1]}")
+        elif jobs:
+            titles = sorted({job.title or job.target for job in jobs})
+            names = ", ".join(titles)
+            label = (
+                f"Installing {names}"
+                if len(titles) == 1
+                else f"{len(titles)} installs running: {names}"
+            )
+            await self._start_fgs(label, force=force)
         else:
             await self._stop_fgs()
 
@@ -229,6 +247,7 @@ class SessionFgsMixin:
             self._fgs_label = ""
             self._fgs_payload = None
             self._fgs_open_action = False
+            self._fgs_mic_state = None
             logger.info("FGS stopped")
         except Exception as exc:
             logger.debug("FGS stop failed: %s", exc)

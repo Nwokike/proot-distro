@@ -68,6 +68,8 @@ class DisplayAppsMixin:
 
         from services import desk_service, shortcut_service
 
+        if getattr(self, "_shutting_down", False):
+            return
         if payload is None:
             payload = await asyncio.to_thread(shortcut_service.launch_payload)
         if not payload:
@@ -108,6 +110,7 @@ class DisplayAppsMixin:
         from services import shortcut_service
 
         route = str(getattr(e, "route", "") or self.page.route or "")
+        is_launch = route.startswith("/launch") or route.startswith("prootdistro://launch")
         if route.startswith("/launch"):
             route = "prootdistro://launch" + route[len("/launch") :]
         elif route.startswith("/"):
@@ -115,6 +118,8 @@ class DisplayAppsMixin:
         payload = shortcut_service.payload_from_uri(route)
         if payload:
             await self.launch_shortcut(payload)
+        elif is_launch and "payload=" in route:
+            self.show_snack("this shortcut is out of date; add it again from Apps")
 
     async def probe_apps(self, container: str, force: bool = False) -> None:
         """Detect the preset GUI apps this container actually has.

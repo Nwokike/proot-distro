@@ -16,6 +16,8 @@ class SessionOpenMixin:
     async def open_session(self, container: str) -> None:
         """Open a NEW shell on the container (multi-shell; no ad on open).
         In-flight guard: a double-tap must not open two shells."""
+        if getattr(self, "_shutting_down", False):
+            return
         opening = getattr(self, "_opening_sessions", None)
         if opening is None:
             opening = self._opening_sessions = set()
@@ -85,6 +87,8 @@ class SessionOpenMixin:
         """Open a NEW shell with the upstream login options (100% proot-distro
         wrap: user, work-dir, env, bind, shared tmp/home, fix-low-ports,
         isolated). Same flow as open_session otherwise."""
+        if getattr(self, "_shutting_down", False):
+            return
         state.session_error = ""
         try:
             entry = await self.session_manager.open(
@@ -112,17 +116,38 @@ class SessionOpenMixin:
         await self._update_fgs()  # stops only when no shells AND no displays remain
         await self.ad_service.show_interstitial()
 
-    async def exit_app(self) -> None:
-        """Kill all sessions and displays, stop the foreground service, exit."""
+    async def shutdown(self, *, terminate: bool = True) -> None:
+        """The one teardown path: displays, shells, audio, FGS, notifications."""
+        if getattr(self, "_shutting_down", False):
+            return
+        self._shutting_down = True
+        await self._persist_display_settings()
+        store = getattr(self, "install_jobs", None)
+        if store is not None:
+            for job in store.active():
+                try:
+                    store.cancel(job.id)
+                except Exception as exc:
+                    logger.debug("install job teardown failed: %s", exc)
         manager = getattr(self, "desk_manager", None)
         if manager is not None:
-            await manager.stop_all()
-        await asyncio.to_thread(self.session_manager.close_all)
-        await self._stop_fgs()
+            try:
+                await manager.stop_all()
+            except Exception as exc:
+                logger.warning("display teardown failed: %s", exc)
+        try:
+            await asyncio.to_thread(self.session_manager.close_all)
+        except Exception as exc:
+            logger.warning("shell teardown failed: %s", exc)
+        self._wakelock(False)
+        try:
+            await self._stop_fgs()
+        except Exception as exc:
+            logger.debug("FGS teardown failed: %s", exc)
         notifications = getattr(self, "notifications", None)
         if notifications is not None:
             try:
-                await notifications.cancel_all()  # leave no stale shade entries
+                await notifications.cancel_all()
             except Exception as exc:
                 logger.debug("notification cleanup failed: %s", exc)
         ads = getattr(self, "ad_service", None)
@@ -131,12 +156,34 @@ class SessionOpenMixin:
                 await ads.close()
             except Exception as exc:
                 logger.debug("ad cleanup failed: %s", exc)
-        # Android: finish the activity directly.
+        await self._persist_display_settings()
+        if terminate:
+            try:
+                from jnius import autoclass
+
+                Process = autoclass("android.os.Process")
+                Process.killProcess(Process.myPid())
+            except Exception:
+                import os
+
+                os._exit(0)
+
+    def shutdown_sync(self) -> None:
+        """Bounded atexit fallback; never kills the process itself."""
         try:
-            from jnius import autoclass
+            asyncio.run(asyncio.wait_for(self.shutdown(terminate=False), timeout=8.0))
+        except Exception as exc:
+            logger.debug("sync shutdown fell back: %s", exc)
+            manager = getattr(self, "desk_manager", None)
+            if manager is not None:
+                try:
+                    manager.shutdown_sync()
+                except Exception:
+                    pass
+            try:
+                self.session_manager.close_all()
+            except Exception:
+                pass
 
-            autoclass("android.os.Process").killProcess(autoclass("android.os.Process").myPid())
-        except Exception:
-            import os
-
-            os._exit(0)
+    async def exit_app(self) -> None:
+        await self.shutdown(terminate=True)

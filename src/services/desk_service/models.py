@@ -32,6 +32,8 @@ class DeskSession:
     container: str
     key: str = ""  # "{container}:{display}" — the manager's dict key
     mode: str = "app"  # app | display (bare X server, terminal hand-off)
+    desktop: bool = False  # the command is a desktop session (has its own WM)
+    fill_screen: bool = True  # single apps get a small WM that maximizes them
     app_command: str = ""  # the command this display runs
     display: int = 0
     tag: str = ""  # the Activity/server tag (multiple displays side by side)

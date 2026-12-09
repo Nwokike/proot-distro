@@ -50,6 +50,8 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
         display: int | None = None,
         app_command: str | None = None,
         bare: bool = False,
+        desktop: bool = False,
+        fill_screen: bool = True,
         options: dict | None = None,
         mic: bool = False,
         guest_notifications: bool = False,
@@ -83,6 +85,8 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
                 container=container,
                 key=key,
                 mode="display" if bare else "app",
+                desktop=bool(desktop),
+                fill_screen=bool(fill_screen),
                 app_command=(app_command or "").strip(),
                 display=display,
                 tag=tag,
@@ -180,6 +184,20 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
             keys = [k for k, s in self._sessions.items() if s.status is not DeskStatus.IDLE]
         for key in keys:
             await self.stop(key)
+
+    def shutdown_sync(self) -> None:
+        """Bounded atexit teardown; no event loop required."""
+        with self._lock:
+            sessions = [s for s in self._sessions.values() if s.status is not DeskStatus.IDLE]
+        for session in sessions:
+            session._cancel.set()
+            session.status = DeskStatus.STOPPING
+            try:
+                x11_runtime.stop_activity(session.tag)
+            except Exception:
+                pass
+            self._stop_sync(session)
+        self._stop_pulseaudio()
 
     async def set_mic(self, key: str, enabled: bool) -> None:
         """Toggle the mic module at runtime; audio output is unaffected."""

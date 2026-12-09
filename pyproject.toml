@@ -28,6 +28,8 @@ product = "Proot Distro X11"
 company = "Kiri Research Labs"
 build_number = 6
 icon = "src/assets/icon.png"
+# `flet run` on Linux: include the flet-terminal and flet-x11 extensions.
+desktop_flavor = "full"
 
 [tool.flet.app]
 path = "src"

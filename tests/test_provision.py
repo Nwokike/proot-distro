@@ -13,11 +13,35 @@ def test_debian_xfce_script_is_minimal_and_has_no_guest_x_server():
     script = provision.install_script(_caps("debian"), "xfce")
 
     assert "apt-get install" in script
-    assert "xfce4-session" in script and "xfwm4" in script and "xfce4-panel" in script
-    assert "dbus-x11" in script
+    assert "xfce4" in script and "xfce4-terminal" in script and "thunar" in script
+    assert "dbus-x11" in script and "firefox-esr" in script
     assert "gdk-pixbuf-query-loaders" in script and "fc-cache -f" in script
     assert "Xvfb" not in script and "xauth" not in script
     assert "1280x1024" not in script
+
+
+def test_ubuntu_uses_mozilla_firefox_not_a_snap_or_epiphany():
+    script = provision.install_script(_caps("ubuntu"), "xfce")
+    assert "firefox" in script
+    assert "epiphany" not in script
+
+
+def test_mozilla_repo_files_are_written_into_the_rootfs(tmp_path):
+    provision.write_mozilla_repo(tmp_path, b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n")
+
+    key = tmp_path / "etc" / "apt" / "keyrings" / "packages.mozilla.org.asc"
+    sources = tmp_path / "etc" / "apt" / "sources.list.d" / "mozilla.sources"
+    prefs = tmp_path / "etc" / "apt" / "preferences.d" / "mozilla"
+    assert key.read_bytes().startswith(b"-----BEGIN PGP PUBLIC KEY BLOCK-----")
+    assert "packages.mozilla.org" in sources.read_text(encoding="utf-8")
+    assert "Pin: origin packages.mozilla.org" in prefs.read_text(encoding="utf-8")
+
+
+def test_desktop_setup_hides_broken_autostart_entries():
+    script = provision.install_script(_caps("debian"), "xfce")
+    assert "Hidden=true" in script
+    assert "99-proot-phone.js" in script
+    assert "caja" not in script
 
 
 def test_fedora_uses_dbus_tools_not_dbus_x11():
@@ -25,12 +49,12 @@ def test_fedora_uses_dbus_tools_not_dbus_x11():
 
     assert "dbus-daemon" in script and "dbus-tools" in script
     assert "dbus-x11" not in script
-    assert "xfce4-settings" in script
+    assert "xfce4-settings" in script and "firefox" in script
 
 
 def test_supported_desktops_follow_the_package_manager():
-    assert provision.supported_desktops(_caps("debian")) == ("xfce", "lxqt", "mate", "kde")
-    assert "kde" not in provision.supported_desktops(_caps("alpine"))
+    assert provision.supported_desktops(_caps("debian")) == ("xfce", "lxqt")
+    assert provision.supported_desktops(_caps("alpine")) == ("xfce", "lxqt")
     assert provision.package_manager_for(_caps("ubuntu", "debian")) == "apt-get"
     assert provision.unsupported_reason(_caps("unknown")) is not None
 
@@ -45,3 +69,43 @@ def test_void_uses_xbps():
 
     assert "xbps-install" in script
     assert "xfce4-session" in script
+
+
+def test_edited_script_is_used_verbatim():
+    script = provision.install_script(
+        _caps("debian"), "xfce", edited_script="apt-get install my-desktop\n"
+    )
+    assert script == "apt-get install my-desktop\n"
+
+
+def test_size_command_is_available_for_known_families():
+    assert "apt-get -s" in (provision.size_command(_caps("debian"), "xfce") or "")
+    assert provision.size_command(_caps("unknown"), "xfce") is None
+
+
+def test_size_parsers_read_the_package_manager_summary():
+    apt = (
+        "Need to get 123 MB of archives.\n"
+        "After this operation, 456 MB of additional disk space will be used."
+    )
+    assert provision.parse_size_output("apt-get -s install x", apt) == {
+        "download_mb": 123,
+        "installed_mb": 456,
+    }
+    dnf = "Total download size: 100 M\nInstalled size: 250 M"
+    assert provision.parse_size_output("dnf --assumeno install x", dnf) == {
+        "download_mb": 100,
+        "installed_mb": 250,
+    }
+    zypper = (
+        "Overall download size: 1.5 GiB.\nAfter the operation, additional 2.5 GiB will be used."
+    )
+    assert provision.parse_size_output("zypper --dry-run install x", zypper) == {
+        "download_mb": 1536,
+        "installed_mb": 2560,
+    }
+    pacman = "xfce4 1048576\nopenbox 524288\n"
+    assert provision.parse_size_output("pacman -Sp x", pacman) == {
+        "download_mb": 2,
+        "installed_mb": None,
+    }

@@ -2,9 +2,9 @@
 
 `launcher_sheet.py` owns the sheet's state and repaint; these are pure
 builders: a display setting pill, the shared display options, the shared
-"Run as / advanced" block, the preset row and form, and the sandbox helper.
-The native X11 window owns rendering/input preferences, so the sheet only needs
-the display number and the login options.
+"Run as / advanced" block and the preset form. The native X11 window owns
+rendering/input preferences, so the sheet only needs the display number and
+the login options.
 """
 
 from __future__ import annotations
@@ -13,48 +13,6 @@ import flet as ft
 
 from components.ui import house_field, pill_dropdown
 from core import theme, tokens
-
-# Chromium and Electron families are the ones that refuse to run as root
-# without --no-sandbox. GTK apps (Firefox, Nautilus, LibreOffice) reject an
-# unknown long option, so the checkbox must NOT start checked for them.
-_SANDBOX_FAMILIES = (
-    "chromium",
-    "chromium-browser",
-    "google-chrome",
-    "chrome",
-    "electron",
-    "brave",
-    "code",
-    "vscode",
-    "cursor",
-    "antigravity",
-    "zcode",
-    "opencode",
-)
-
-
-def with_sandbox(cmd: str, enabled: bool) -> str:
-    """The command to run, with --no-sandbox appended when the row asks for it.
-
-    Nothing is injected silently, and unchecking it (for an app that rejects
-    the flag) removes it again."""
-    if enabled and "--no-sandbox" not in cmd:
-        return f"{cmd} --no-sandbox"
-    return cmd
-
-
-def _real_binary(cmd: str) -> str:
-    """The executable a command actually launches (skip `env VAR=…`)."""
-    tokens = (cmd or "").strip().split()
-    while tokens and (tokens[0] == "env" or "=" in tokens[0]):
-        tokens.pop(0)
-    return tokens[0].rsplit("/", 1)[-1].lower() if tokens else ""
-
-
-def sandbox_default(cmd: str) -> bool:
-    """True when the checkbox should START checked for this detected app."""
-    base = _real_binary(cmd)
-    return any(base.startswith(family) for family in _SANDBOX_FAMILIES)
 
 
 def add_display_options(display_no: dict) -> list[ft.Control]:
@@ -133,70 +91,6 @@ def run_as_block(fields: dict) -> ft.Control:
             _toggle("isolated", "Isolated"),
             _toggle("fix_low_ports", "Fix low ports"),
         ],
-    )
-
-
-def preset_row(
-    preset: dict,
-    on_run,
-    on_delete,
-    *,
-    sandbox_checked: bool = False,
-    on_sandbox=None,
-) -> ft.Control:
-    """One saved preset: tap to start it, dustbin to forget it.
-
-    A user-made preset starts with its sandbox checkbox UNCHECKED (it is the
-    user's own command, unlike a detected app), and can be toggled freely."""
-    cmd = str(preset.get("cmd", ""))
-    subtitle = ft.Text(
-        with_sandbox(cmd, sandbox_checked),
-        size=tokens.FONT_XS,
-        color=theme.text_dim(),
-    )
-
-    def _toggle(e) -> None:
-        if on_sandbox is not None:
-            on_sandbox(bool(e.control.value))
-
-    return ft.ListTile(
-        is_three_line=True,
-        leading=ft.Icon(ft.Icons.BOOKMARK_ROUNDED, color=theme.primary()),
-        title=ft.Text(
-            str(preset.get("name", "")),
-            size=tokens.FONT_SM,
-            weight=ft.FontWeight.W_600,
-        ),
-        subtitle=ft.Column(
-            controls=[
-                subtitle,
-                # Checkbox and delete share a line UNDER the text, never the
-                # trailing edge (narrow-screen house rule).
-                ft.Row(
-                    controls=[
-                        ft.Checkbox(
-                            label="no sandbox",
-                            value=sandbox_checked,
-                            scale=tokens.SWITCH_SCALE,
-                            tooltip="Add --no-sandbox for this app (Chromium and Electron need it)",
-                            on_change=_toggle,
-                        ),
-                        ft.IconButton(
-                            icon=ft.Icons.DELETE_OUTLINE_ROUNDED,
-                            icon_size=tokens.ICON_SM,
-                            tooltip="Delete preset",
-                            on_click=on_delete,
-                        ),
-                    ],
-                    spacing=tokens.SPACE_XXS,
-                    tight=True,
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                ),
-            ],
-            spacing=tokens.SPACE_XXS,
-            tight=True,
-        ),
-        on_click=on_run,
     )
 
 

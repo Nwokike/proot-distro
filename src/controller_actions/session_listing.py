@@ -178,38 +178,15 @@ class SessionListingMixin:
         if entry is None or getattr(entry, "session", None) is None:
             self.show_snack("open a shell first")
             return
-        manager = getattr(self, "desk_manager", None)
-        if manager is None:
-            return
-        await self.ad_service.show_interstitial()
-        container = entry.container
-        settings = self._display_settings()
-        mic = bool(settings.get("mic", True))
-        if mic and not await self._ensure_mic_permission():
-            mic = False
-            self.show_snack("microphone permission not granted; starting without the mic")
         # If the shell was opened with --shared-tmp, the guest /tmp is the app
         # shared dir; the X socket must be created there or the shell cannot see
         # it. The session entry keeps the login options it was opened with.
         entry_opts = dict(getattr(entry, "options", None) or {})
         shared_tmp = bool(entry_opts.get("shared_tmp"))
-        try:
-            session = await manager.start(
-                container,
-                bare=True,
-                options={"shared_tmp": shared_tmp},
-                mic=mic,
-                audio_latency_ms=int(settings.get("audio_latency_ms", 0) or 0),
-                audio_pm=int(settings.get("audio_pm", 2) or 2),
-                audio_rate=int(settings.get("audio_rate", 0) or 0),
-                audio_no_close_hack=bool(settings.get("audio_no_close_hack", False)),
-                mic_rate=int(settings.get("mic_rate", 0) or 0),
-                mic_format=str(settings.get("mic_format", "") or ""),
-                mic_channels=int(settings.get("mic_channels", 0) or 0),
-                resample_method=str(settings.get("resample_method", "") or ""),
-            )
-        except Exception as exc:
-            self.show_snack(f"X display failed: {_reason(exc)}")
+        session = await self.start_display(
+            entry.container, bare=True, options={"shared_tmp": shared_tmp}
+        )
+        if session is None:
             return
         # Source THIS session's env file (not manager.guest_display_env, which
         # deterministically prefers an app display and would hand the shell the

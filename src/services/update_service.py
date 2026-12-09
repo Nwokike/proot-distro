@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from dataclasses import dataclass
+from enum import StrEnum
 from urllib.parse import urlsplit
 
 from core import tokens
@@ -25,6 +27,19 @@ from core.constants import (
 logger = logging.getLogger(__name__)
 
 _ALLOWED_HOSTS = ("github.com", "raw.githubusercontent.com", "play.google.com")
+
+
+class UpdateStatus(StrEnum):
+    UPDATE = "update"
+    UP_TO_DATE = "up_to_date"
+    NO_FEED = "no_feed"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class UpdateCheck:
+    status: UpdateStatus
+    data: dict | None = None
 
 
 def is_allowed_launch_url(url: str) -> bool:
@@ -91,8 +106,8 @@ def is_newer(remote_build, remote_version=None) -> bool:
 async def check_for_update(
     config_url: str = UPDATE_CONFIG_URL,
     client: object | None = None,
-) -> dict | None:
-    """Return the update info when the feed is ahead; None when up to date.
+) -> UpdateCheck:
+    """Report the feed state; `data` is set only for a newer build.
 
     Raises RuntimeError on network failure so the caller knows the check failed.
     """
@@ -126,34 +141,37 @@ async def check_for_update(
             response = await _fetch(local_c)
 
     if response.status_code == 404:
-        # Feed not published yet — clean up-to-date fallback.
-        return None
+        # The release feed is held back until the build is live.
+        return UpdateCheck(UpdateStatus.NO_FEED)
     if response.status_code != 200:
         logger.debug("Update check returned HTTP %s", response.status_code)
-        return None
+        return UpdateCheck(UpdateStatus.FAILED)
 
     try:
         data = response.json()
     except Exception as exc:
         logger.warning("Failed to parse update feed JSON: %s", exc)
-        return None
+        return UpdateCheck(UpdateStatus.FAILED)
 
     if not isinstance(data, dict):
-        return None
+        return UpdateCheck(UpdateStatus.FAILED)
 
     server_build = data.get("build_number") or 0
     if not is_newer(server_build, data.get("version")):
-        return None
+        return UpdateCheck(UpdateStatus.UP_TO_DATE)
 
     raw_type = data.get("type")
     kind = raw_type if raw_type in ("update", "announcement") else "update"
-    return {
-        "version": _safe_text(data.get("version"), 50, APP_VERSION),
-        "build_number": server_build,
-        "type": kind,
-        "title": _safe_text(data.get("title"), 500),
-        "release_notes": _safe_text(data.get("release_notes"), 10000),
-        "mandatory": data.get("mandatory") is True,
-        "github_url": _safe_url(data.get("github_url"), GITHUB_RELEASES_URL),
-        "playstore_url": _safe_url(data.get("playstore_url"), PLAY_STORE_URL),
-    }
+    return UpdateCheck(
+        UpdateStatus.UPDATE,
+        {
+            "version": _safe_text(data.get("version"), 50, APP_VERSION),
+            "build_number": server_build,
+            "type": kind,
+            "title": _safe_text(data.get("title"), 500),
+            "release_notes": _safe_text(data.get("release_notes"), 10000),
+            "mandatory": data.get("mandatory") is True,
+            "github_url": _safe_url(data.get("github_url"), GITHUB_RELEASES_URL),
+            "playstore_url": _safe_url(data.get("playstore_url"), PLAY_STORE_URL),
+        },
+    )

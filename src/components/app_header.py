@@ -131,6 +131,18 @@ def AppHeader(
                     color=theme.text(),
                 ),
                 ft.Container(expand=True),
+                *(
+                    [
+                        ft.Icon(
+                            ft.Icons.CLOUD_OFF,
+                            size=tokens.ICON_SM,
+                            color=theme.warn(),
+                            tooltip="Offline: containers, shells and displays still work",
+                        )
+                    ]
+                    if not state.online
+                    else []
+                ),
                 version_chip(page),
                 ft.IconButton(
                     icon=ft.Icons.HELP_OUTLINE_ROUNDED,

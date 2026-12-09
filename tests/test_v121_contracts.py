@@ -71,45 +71,28 @@ def test_pacman_sandbox_is_disabled_for_the_guest(tmp_path):
     assert conf.read_text(encoding="utf-8").count("DisableSandbox") == 1
 
 
-def test_sandbox_flag_is_per_preset_with_sensible_defaults():
-    """Detected Chromium/Electron apps start checked, GTK apps and user-made
-    presets start unchecked, and the flag is never injected silently (owner
-    ruling 2026-11-17)."""
-    from screens.display_sheets.sheet_parts import sandbox_default, with_sandbox
+def test_no_sandbox_is_handled_globally_not_per_preset():
+    """The container-wide compat env replaces per-app sandbox guesswork."""
+    from services import compat_env
 
-    assert sandbox_default("chromium --incognito")
-    assert sandbox_default("env ELECTRON_OZONE_PLATFORM_HINT=auto /opt/antigravity/antigravity")
-    assert sandbox_default("/usr/share/code/code --unity-launch")
-    assert not sandbox_default("firefox %u")
-    assert not sandbox_default("nautilus --new-window")
-    assert not sandbox_default("libreoffice --writer")
-    assert with_sandbox("chromium", True).endswith(" --no-sandbox")
-    assert with_sandbox("chromium --no-sandbox", True).count("--no-sandbox") == 1
-    assert with_sandbox("xterm", False) == "xterm"
-    assert "sandbox_prone" not in (ROOT / "src/services/proot_service/_queries.py").read_text(
-        encoding="utf-8"
-    )
+    assert compat_env.PROOT_COMPAT_ENV["ELECTRON_DISABLE_SANDBOX"] == "1"
     view = (ROOT / "src" / "screens" / "display_view.py").read_text(encoding="utf-8")
-    assert "sandbox.get(cmd, sandbox_default(cmd))" in view
-    assert "sandbox.get(cmd, False)" in view
-    sheet = (ROOT / "src" / "screens" / "display_sheets" / "launcher_sheet.py").read_text(
-        encoding="utf-8"
-    )
-    assert "Preset apps" not in sheet and "Your presets" not in sheet
+    assert "no sandbox" not in view
+    assert "sandbox_default" not in view
     parts = (ROOT / "src" / "screens" / "display_sheets" / "sheet_parts.py").read_text(
         encoding="utf-8"
     )
-    assert "def sandbox_default(" in parts
-    assert "def preset_row(" in parts and "sandbox_checked" in parts
+    assert "sandbox_default" not in parts and "with_sandbox" not in parts
 
 
 def test_ads_between_display_sections_and_after_the_home_distro_list():
     view = (ROOT / "src" / "screens" / "display_view.py").read_text(encoding="utf-8")
     distros = view.index('_section("Distros"')
     banner = view.index("pooled_banner_ad(AD_SLOT_DISPLAY, page)")
-    presets = view.index('"Individual app presets"')
+    presets = view.index('"Apps"')
     assert distros < banner < presets
-    assert 'insert_periodic(preset_rows, "display-presets"' in view
+    apps = (ROOT / "src" / "screens" / "display_apps_section.py").read_text(encoding="utf-8")
+    assert 'insert_periodic([_app_row(item) for item in visible], "display-presets"' in apps
     home = (ROOT / "src" / "screens" / "distro" / "__init__.py").read_text(encoding="utf-8")
     tiles = home.index("_POPULAR_DISTROS]")
     home_banner = home.index("pooled_banner_ad(AD_SLOT_INSTALL_LIST, page)")
@@ -314,15 +297,6 @@ def test_release_notes_are_per_version_and_historically_honest():
         feed = json.loads(feed_path.read_text(encoding="utf-8"))
         assert feed["version"] == "1.3.0" and feed["build_number"] == 6
         assert feed["release_notes"] == CHANGELOG["1.3.0"]
-
-
-def test_preset_rows_reserve_three_lines():
-    for rel in (
-        "src/screens/display_view.py",
-        "src/screens/display_sheets/sheet_parts.py",
-    ):
-        text = (ROOT / rel).read_text(encoding="utf-8")
-        assert "is_three_line=True" in text, rel
 
 
 def test_bundled_fonts_are_bound_into_the_guest(monkeypatch, tmp_path):

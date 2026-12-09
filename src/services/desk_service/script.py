@@ -5,6 +5,7 @@ from __future__ import annotations
 import shlex
 
 from core.constants import GUEST_X11_DIR
+from services import compat_env
 
 from .display_env import guest_display_env
 
@@ -17,6 +18,7 @@ def build_guest_script(
     display: int = 0,
     pulse: bool = True,
     notifications: bool = False,
+    single_app: bool = False,
     app_command: str | None = None,
 ) -> str:
     """The /bin/sh payload for one display session."""
@@ -46,6 +48,32 @@ def build_guest_script(
             "fi\n"
         )
 
+    single_app_block = ""
+    if single_app:
+        # Without a WM a single app keeps its own window size when the Android
+        # window goes fullscreen; openbox/matchbox fills the screen instead.
+        single_app_block = """# A single app has no desktop window manager.
+if command -v openbox >/dev/null 2>&1; then
+  mkdir -p /tmp/x11/openbox
+  cat > /tmp/x11/openbox/rc.xml <<'OPENBOX'
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <applications>
+    <application class="*">
+      <decor>no</decor>
+      <maximized>yes</maximized>
+    </application>
+  </applications>
+</openbox_config>
+OPENBOX
+  openbox --config-file /tmp/x11/openbox/rc.xml >/dev/null 2>&1 &
+  sleep 0.3
+elif command -v matchbox-window-manager >/dev/null 2>&1; then
+  matchbox-window-manager -use_titlebar no >/dev/null 2>&1 &
+  sleep 0.3
+fi
+"""
+
     guest_env = guest_display_env(display, pulse=pulse)
     bus = guest_env["DBUS_SESSION_BUS_ADDRESS"]
     pulse_line = (
@@ -53,6 +81,7 @@ def build_guest_script(
     )
     return f"""set -u
 export DISPLAY={guest_env["DISPLAY"]}
+{compat_env.exports()}
 {pulse_line}export XDG_SESSION_TYPE=x11
 export XDG_RUNTIME_DIR=/tmp/runtime-root
 export NO_AT_BRIDGE=1
@@ -76,9 +105,12 @@ if command -v dbus-daemon >/dev/null 2>&1; then
   dbus-daemon --session --address="{bus}" \\
     --nofork --print-address=1 >/dev/null 2>&1 &
   export DBUS_SESSION_BUS_ADDRESS="{bus}"
+  if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+    dbus-update-activation-environment --all >/dev/null 2>&1 || true
+  fi
 fi
 
-{notify_block}{session_cmd} &
+{single_app_block}{notify_block}{session_cmd} &
 SESSION_PID=$!
 
 wait "$SESSION_PID" 2>/dev/null

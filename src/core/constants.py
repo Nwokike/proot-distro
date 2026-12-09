@@ -37,6 +37,9 @@ PREF_UPDATE_CHECKED_AT = "update_checked_at"
 PREF_ENV_DEFAULTS = "env_defaults"
 # User-made launch presets for the display sheet: name, command, work dir, env.
 PREF_APP_PRESETS = "app_presets"
+# Custom desktop recipes and the per-container selected recipe.
+PREF_DESKTOP_RECIPES = "desktop_recipes"
+PREF_DESKTOP_SELECTION = "desktop_selection"
 
 # ── Android notifications ───────────────────────────────────────────────────
 NOTIFICATION_ICON = "ic_stat_prootdistro"

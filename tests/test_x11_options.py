@@ -214,7 +214,7 @@ def test_ensure_defaults_writes_only_missing_keys(monkeypatch):
         applied.update(values)
         return True
 
-    monkeypatch.setattr(x11_prefs, "_activity", lambda: None)
+    monkeypatch.setattr(x11_prefs, "_available", lambda: True)
     monkeypatch.setattr(x11_prefs, "apply", _apply)
     monkeypatch.setattr(x11_prefs, "read_stored", lambda: {})
 

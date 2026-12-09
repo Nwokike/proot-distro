@@ -34,16 +34,22 @@ class DisplayProbeMixin:
             }
         cached = state.display_support.get(container)
         if cached is not None and "error" not in cached and "desktops" in cached:
+            state.display_support = {
+                **(state.display_support or {}),
+                container: self._overlay_desktop_selection(container, cached),
+            }
             return
         if container in _probing:
             return
         disk = probe_cache.load("caps", container)
         if isinstance(disk, dict) and "error" not in disk and "desktops" in disk:
+            disk = self._overlay_desktop_selection(container, disk)
             state.display_support = {**(state.display_support or {}), container: disk}
             return
         _probing.add(container)
         try:
             caps = await asyncio.to_thread(proot_service.guest_capabilities, container)
+            caps = self._overlay_desktop_selection(container, caps)
         except Exception as exc:
             message = str(exc).strip().splitlines()[0][:200] or exc.__class__.__name__
             logger.warning("display probe failed for %s: %s", container, message)

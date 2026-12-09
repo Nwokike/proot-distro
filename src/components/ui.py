@@ -271,11 +271,13 @@ def pill_dropdown(
 
     def _select(opt: str) -> None:
         on_select(opt)
-        # Keep the face and the checkmarks correct even when the caller does
-        # not rebuild the surrounding panel (app-side audio pills, terminal).
-        face.value = _text(opt)
-        button.items = _items(opt)
+        # An imperative dialog owns mutable controls, so update the face and
+        # checkmarks in place. A control returned by @ft.component is frozen:
+        # its owner re-renders from the state that on_select just changed, so
+        # the mutation below must not escape as an error.
         try:
+            face.value = _text(opt)
+            button.items = _items(opt)
             button.update()
         except RuntimeError:
             pass

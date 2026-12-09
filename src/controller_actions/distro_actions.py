@@ -215,6 +215,9 @@ class DistroActions:
             await self.ad_service.show_interstitial()
 
     async def search_distro(self, query: str, limit: int = SEARCH_LIMIT_DEFAULT) -> None:
+        if not state.online:
+            state.search_status = "offline — connect to search Docker Hub"
+            return
         state.search_status = f"searching “{query}”…"
         try:
             results = await asyncio.to_thread(self.proot.search_images, query, limit)

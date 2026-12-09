@@ -14,15 +14,34 @@ from components import card
 from core import theme, tokens
 from services.desk_service import DeskStatus
 
+_DESKTOPS = {
+    "startxfce4": "XFCE",
+    "startlxqt": "LXQt",
+}
+
+
+def _session_label(session) -> str:
+    if session.mode == "display":
+        return "Bare X display"
+    command = (session.app_command or "").strip()
+    base = command.split()[0].rsplit("/", 1)[-1] if command else ""
+    if base in _DESKTOPS:
+        return f"Desktop ({_DESKTOPS[base]})"
+    if getattr(session, "desktop", False):
+        return f"Desktop ({base})" if base else "Desktop"
+    return f"App: {command}" if command else "App window"
+
 
 def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
     """One card per live session: key, Open, and the session menu."""
     rows = []
     for session in sessions:
-        # A bare display is the X server started from a terminal; an app
-        # display runs one command. The row icon says which.
+        label = _session_label(session)
+        is_desktop = getattr(session, "desktop", False) or label.startswith("Desktop")
         row_icon = (
-            ft.Icons.DESKTOP_WINDOWS if session.mode == "display" else ft.Icons.WINDOW_ROUNDED
+            ft.Icons.DESKTOP_WINDOWS
+            if is_desktop
+            else (ft.Icons.WINDOW_ROUNDED if session.mode != "display" else ft.Icons.APPS_ROUNDED)
         )
         stopping = session.status is DeskStatus.STOPPING
 
@@ -66,8 +85,7 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
                             overflow=ft.TextOverflow.ELLIPSIS,
                         ),
                         ft.Text(
-                            f"Individual display :{session.display} · {session.mode}"
-                            + (f" · {session.app_command}" if session.app_command else ""),
+                            f"{label} · :{session.display}",
                             size=tokens.FONT_XS,
                             color=theme.text_dim(),
                             max_lines=tokens.MAX_LINES_ONE,
@@ -78,7 +96,7 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
                     expand=True,
                 ),
                 ft.FilledButton(
-                    "Open",
+                    "Open desktop" if is_desktop else "Open",
                     on_click=_resume,
                     height=tokens.CONTROL_MD,
                     style=ft.ButtonStyle(
@@ -90,6 +108,18 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
                     icon_size=tokens.ICON_MD,
                     tooltip="More",
                     items=[
+                        ft.PopupMenuItem(
+                            icon=ft.Icons.FULLSCREEN,
+                            content=ft.Text("Toggle fullscreen"),
+                            on_click=lambda _e: page.run_task(
+                                methods.toggle_display_option, "fullscreen"
+                            ),
+                        ),
+                        ft.PopupMenuItem(
+                            icon=ft.Icons.PICTURE_IN_PICTURE,
+                            content=ft.Text("Picture-in-picture"),
+                            on_click=lambda _e: page.run_task(methods.toggle_display_option, "PIP"),
+                        ),
                         ft.PopupMenuItem(
                             content=ft.Text("Termux:X11 preferences"),
                             on_click=_native_prefs,

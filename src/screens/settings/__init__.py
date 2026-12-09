@@ -36,6 +36,9 @@ def SettingsView() -> ft.Control:
     is_narrow = layout.is_narrow(page)
     # Clearing the log needs a re-render; a counter is the declarative trigger.
     _debug_rev, set_debug_rev = ft.use_state(0)
+    # The native display options live in a frozen component subtree: a saved
+    # value must rebuild the panel instead of mutating it.
+    _display_rev, set_display_rev = ft.use_state(0)
 
     if st.settings_section == "build":
         from screens.build_view import BuildView
@@ -329,6 +332,9 @@ def SettingsView() -> ft.Control:
     def _persist_display() -> None:
         page.run_task(methods.save_display_settings)
 
+    def _refresh_display() -> None:
+        set_display_rev(lambda value: value + 1)
+
     terminal_controls_row = ft.Container(
         content=ft.Row(
             controls=[
@@ -381,7 +387,9 @@ def SettingsView() -> ft.Control:
                 "Applied to every new desktop and app display",
             ),
             ft.Container(
-                content=build_display_defaults(page, methods, _persist_display),
+                content=build_display_defaults(
+                    page, methods, _persist_display, on_apply=_refresh_display
+                ),
                 padding=ft.Padding(tokens.SPACE_LG, 0, tokens.SPACE_LG, tokens.SPACE_SM),
             ),
             ft.Divider(height=tokens.HAIRLINE, color=theme.glass_border()),

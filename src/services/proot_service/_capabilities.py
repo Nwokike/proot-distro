@@ -11,18 +11,11 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from services import desktop_catalog, distro_detect
+
 from ._core import _imp
 
 logger = logging.getLogger(__name__)
-
-# Real session starters checked inside the rootfs (no proot spawn). The UI
-# opens the first installed desktop when the container card is opened.
-DESKTOP_STARTERS: dict[str, tuple[str, str]] = {
-    "xfce": ("usr/bin/startxfce4", "startxfce4"),
-    "lxqt": ("usr/bin/startlxqt", "startlxqt"),
-    "mate": ("usr/bin/mate-session", "mate-session"),
-    "kde": ("usr/bin/startplasma-x11", "startplasma-x11"),
-}
 
 
 def guest_capabilities(name: str) -> dict:
@@ -50,8 +43,9 @@ def guest_capabilities(name: str) -> dict:
     except Exception as exc:
         logger.debug("os-release unreadable for %s: %r", name, exc)
 
-    desktops = {key: (rootfs / rel).exists() for key, (rel, _command) in DESKTOP_STARTERS.items()}
-    installed = next((key for key, present in desktops.items() if present), "")
+    installed_ids = desktop_catalog.detect_installed(rootfs)
+    installed = installed_ids[0] if installed_ids else ""
+    recipe = desktop_catalog.BY_ID.get(installed)
     return {
         "os": {
             "distro_id": os_release.get("ID", ""),
@@ -59,10 +53,15 @@ def guest_capabilities(name: str) -> dict:
             "version_id": os_release.get("VERSION_ID", ""),
             "pretty_name": os_release.get("PRETTY_NAME", ""),
         },
-        "desktops": desktops,
-        "desktop": installed,
+        # Host-side path for installers that must place files in the rootfs
+        # (the Mozilla apt repo); never shown as a guest path.
+        "rootfs": str(rootfs),
+        "pm": distro_detect.detect_package_manager(rootfs),
+        "desktops": {item.id: item.id in installed_ids for item in desktop_catalog.BUILTIN_RECIPES},
+        "desktop": recipe.label if recipe else "",
+        "desktop_id": installed,
         "has_desktop": bool(installed),
-        "starter": DESKTOP_STARTERS[installed][1] if installed else "",
+        "starter": recipe.start_command if recipe else "",
     }
 
 

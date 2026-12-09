@@ -42,22 +42,38 @@ class CommandCellController:
     def source(self) -> str:
         return self._editor.value or ""
 
-    def set_source(self, text: str) -> None:
-        self._editor.value = text
+    def _defer(self, fn) -> None:
+        async def _do() -> None:
+            fn()
+
         try:
-            self._editor.update()
-        except Exception:
-            pass
+            self._page.run_task(_do)
+        except RuntimeError:
+            fn()
+
+    def set_source(self, text: str) -> None:
+        def _apply() -> None:
+            self._editor.value = text
+            try:
+                self._editor.update()
+            except Exception:
+                pass
+
+        self._defer(_apply)
 
     def set_running(self, running: bool) -> None:
         self.running = running
-        self._run_row.visible = not running
-        self._stop_row.visible = running
-        try:
-            self._run_row.update()
-            self._stop_row.update()
-        except Exception:
-            pass
+
+        def _apply() -> None:
+            self._run_row.visible = not running
+            self._stop_row.visible = running
+            try:
+                self._run_row.update()
+                self._stop_row.update()
+            except Exception:
+                pass
+
+        self._defer(_apply)
 
     # ── output ───────────────────────────────────────────────────────────────
 
@@ -95,15 +111,18 @@ class CommandCellController:
             pass
 
     def clear_output(self) -> None:
-        self._lines = []
-        self._output_list.controls = []
-        self._output_list.height = 36
-        self._output_panel.visible = False
-        try:
-            self._output_list.update()
-            self._output_panel.update()
-        except Exception:
-            pass
+        def _apply() -> None:
+            self._lines = []
+            self._output_list.controls = []
+            self._output_list.height = 36
+            self._output_panel.visible = False
+            try:
+                self._output_list.update()
+                self._output_panel.update()
+            except Exception:
+                pass
+
+        self._defer(_apply)
 
     def output_text(self) -> str:
         return "\n".join(self._lines)

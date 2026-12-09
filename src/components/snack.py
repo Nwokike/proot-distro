@@ -7,6 +7,7 @@ page._dialogs modal stack.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import flet as ft
@@ -34,5 +35,16 @@ def show_snack(page: ft.Page | None, message: str) -> None:
         )
         page.overlay.append(snack)
         page.update()
+
+        async def _remove() -> None:
+            await asyncio.sleep(max(1.0, tokens.SNACK_DURATION_MS / 1000 + 0.5))
+            try:
+                if snack in page.overlay:
+                    page.overlay.remove(snack)
+                    page.update()
+            except Exception:
+                pass
+
+        page.run_task(_remove)
     except Exception as ex:
         logger.warning("Failed to show floating snack: %s", ex)

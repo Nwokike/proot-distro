@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import subprocess
 import threading
@@ -33,18 +34,9 @@ class SpawnMixin:
         finally:
             session._spawn_thread = None
 
-    def _cancel_spawn(self, session: DeskSession, log_file) -> None:
-        """A cancelled start: tear down what already started, leave no error.
-
-        Stop() has already flipped the status to STOPPING; this only reaps the
-        half-started tree so nothing leaks past the join."""
-        self._kill_session(session)
-        with session._log_lock:
-            session._log_file = None
-        try:
-            log_file.close()
-        except OSError:
-            pass
+    def _cancel_spawn(self, session: DeskSession) -> None:
+        """A cancelled start: reap the half-started tree, leave no error."""
+        self._stop_sync(session)
 
     def _spawn(self, session: DeskSession) -> None:
         """Start the X server, wait for its socket, then the guest + Activity.
@@ -105,7 +97,7 @@ class SpawnMixin:
             socket = x11_runtime.socket_path(tmpdir, session.display)
             while True:
                 if session._cancel.is_set():
-                    self._cancel_spawn(session, log_file)
+                    self._cancel_spawn(session)
                     return
                 if socket.exists():
                     break
@@ -119,7 +111,7 @@ class SpawnMixin:
                 time.sleep(0.25)
 
             if session._cancel.is_set():
-                self._cancel_spawn(session, log_file)
+                self._cancel_spawn(session)
                 return
             self._ensure_pulseaudio(
                 mic=session.mic,
@@ -135,7 +127,7 @@ class SpawnMixin:
             self._write_display_env_file(session)
 
             if session._cancel.is_set():
-                self._cancel_spawn(session, log_file)
+                self._cancel_spawn(session)
                 return
 
             if session.mode == "display":
@@ -152,18 +144,20 @@ class SpawnMixin:
             x11_runtime.consume_closed_marker(session.tag)
             x11_prefs.ensure_defaults()
             x11_runtime.start_activity(session.tag)
+            threading.Thread(target=self._watch_closed_marker, args=(session,), daemon=True).start()
             # Let the Activity measure its real window before the guest asks
             # Xlorie for a screen size; otherwise a desktop can start at the
             # server's initial landscape default and resize afterwards.
             time.sleep(0.5)
             if session._cancel.is_set():
-                self._cancel_spawn(session, log_file)
+                self._cancel_spawn(session)
                 return
 
             script = build_guest_script(
                 display=session.display,
                 pulse=self.pulse_server_alive(),
                 notifications=session.guest_notifications,
+                single_app=not session.desktop and session.fill_screen,
                 app_command=session.app_command or None,
             )
             guest_script = write_guest_script(
@@ -194,23 +188,17 @@ class SpawnMixin:
             session._reader.start()
 
             if session._cancel.is_set():
-                self._cancel_spawn(session, log_file)
+                self._cancel_spawn(session)
                 return
             if session.guest_notifications and session._process is not None:
                 threading.Thread(
                     target=self._watch_guest_notifications, args=(session,), daemon=True
                 ).start()
         except Exception:
-            # spawn failed — kill whatever side already started, don't leak
-            self._kill_session(session)
+            self._stop_sync(session, final_status=DeskStatus.ERROR)
             try:
                 x11_runtime.stop_activity(session.tag)
             except Exception:
-                pass
-            session._log_file = None
-            try:
-                log_file.close()
-            except OSError:
                 pass
             raise
 
@@ -241,9 +229,6 @@ class SpawnMixin:
         if process.stdout is None:
             return
         while True:
-            # Two reader threads share one handle and either may rotate it, so
-            # re-read it each iteration instead of capturing a stale object.
-            log_file = session._log_file
             line = process.stdout.readline()
             if not line:
                 break  # EOF: the process closed its stdout (usually dead)
@@ -259,24 +244,26 @@ class SpawnMixin:
                         cb()
                     except Exception:
                         pass
-            if log_file is not None:
-                try:
-                    if log_file.tell() < MAX_LOG_BYTES:
-                        log_file.write(line)
-                    else:
-                        current = Path(log_file.name)
-                        log_file.close()
-                        rotated = current.with_suffix(current.suffix + ".1")
-                        try:
-                            rotated.unlink(missing_ok=True)
-                            current.replace(rotated)
-                        except OSError:
-                            pass
-                        log_file = open(current, "wb", buffering=0)  # noqa: SIM115
-                        session._log_file = log_file
-                        log_file.write(line)
-                except OSError, ValueError:
-                    pass
+            with session._log_lock:
+                log_file = session._log_file
+                if log_file is not None:
+                    try:
+                        if log_file.tell() < MAX_LOG_BYTES:
+                            log_file.write(line)
+                        else:
+                            current = Path(log_file.name)
+                            log_file.close()
+                            rotated = current.with_suffix(current.suffix + ".1")
+                            try:
+                                rotated.unlink(missing_ok=True)
+                                current.replace(rotated)
+                            except OSError:
+                                pass
+                            log_file = open(current, "wb", buffering=0)  # noqa: SIM115
+                            session._log_file = log_file
+                            log_file.write(line)
+                    except OSError, ValueError:
+                        pass
         cb = self.on_log_line
         if cb is not None:
             try:
@@ -295,7 +282,7 @@ class SpawnMixin:
                 self._fail(
                     session, f"the X server exited (code {process.returncode})", session.log_tail
                 )
-                self._kill_session(session)
+                self._stop_sync(session, final_status=DeskStatus.ERROR)
                 self._maybe_stop_pulseaudio()
                 try:
                     x11_runtime.stop_activity(session.tag)
@@ -318,8 +305,23 @@ class SpawnMixin:
                     x11_runtime.stop_activity(session.tag)
                 except Exception:
                     pass
-                self._kill_session(session)
+                self._stop_sync(session, final_status=DeskStatus.ERROR)
                 self._maybe_stop_pulseaudio()
+
+    def _watch_closed_marker(self, session: DeskSession) -> None:
+        """The X button finishes the Activity; that closes the whole display."""
+        while session.status in (DeskStatus.STARTING, DeskStatus.RUNNING):
+            if session._cancel.is_set():
+                return
+            if x11_runtime.consume_closed_marker(session.tag):
+                loop = session._loop
+                if loop is not None:
+                    try:
+                        asyncio.run_coroutine_threadsafe(self.stop(session.key), loop)
+                    except RuntimeError:
+                        pass
+                return
+            time.sleep(1.0)
 
     def _watch_guest_notifications(self, session: DeskSession) -> None:
         """Daemon: tail the guest's notification log and forward each Notify.

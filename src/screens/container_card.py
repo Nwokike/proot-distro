@@ -1,4 +1,4 @@
-"""Installed-container card: app-first Open, optional desktop, terminal."""
+"""Installed-container card: desktop first, app window and terminal beside it."""
 
 from __future__ import annotations
 
@@ -20,6 +20,13 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
     desktop_label = str(caps.get("desktop") or "desktop")
     probe_error = str(caps.get("error") or "")
 
+    if probe_error:
+        status_text, status_color = "Could not inspect this container", theme.warn()
+    elif has_desktop:
+        status_text, status_color = f"Desktop installed: {desktop_label}", theme.ok()
+    else:
+        status_text, status_color = "No desktop installed", theme.text_dim()
+
     details_col = ft.Column(
         controls=[
             ft.Text(
@@ -34,34 +41,39 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
                 color=theme.text_dim(),
             ),
             ft.Text(
-                "Could not inspect this container"
-                if probe_error
-                else (
-                    f"Desktop installed: {desktop_label}" if has_desktop else "No desktop installed"
-                ),
+                status_text,
                 size=tokens.FONT_XXS,
-                color=theme.warn()
-                if probe_error
-                else (theme.ok() if has_desktop else theme.text_dim()),
+                color=status_color,
                 max_lines=tokens.MAX_LINES_ONE,
                 overflow=ft.TextOverflow.ELLIPSIS,
             ),
         ],
         spacing=tokens.SPACE_XXS,
-        expand=not is_narrow,
+        expand=True,
     )
 
-    def _open(_e) -> None:
-        if has_desktop:
+    def _primary(_e=None) -> None:
+        if probe_error:
+            page.run_task(methods.open_display, cname)
+        elif has_desktop:
             page.run_task(methods.open_desktop, cname)
         else:
-            page.run_task(methods.open_display, cname)
+            page.run_task(methods.open_desktop_install, cname)
 
-    btn_open = ft.FilledButton(
-        "Open" if has_desktop else "Individual display",
-        icon=ft.Icons.PLAY_ARROW_ROUNDED if has_desktop else ft.Icons.WINDOW_ROUNDED,
-        tooltip="Open the desktop" if has_desktop else "Run one app or command",
-        on_click=_open,
+    def _app_window(_e=None) -> None:
+        page.run_task(methods.open_display, cname)
+
+    primary_label = (
+        "App window" if probe_error else ("Open desktop" if has_desktop else "Install desktop")
+    )
+    primary_icon = ft.Icons.WINDOW_ROUNDED if probe_error else ft.Icons.DESKTOP_WINDOWS_ROUNDED
+    btn_primary = ft.FilledButton(
+        primary_label,
+        icon=primary_icon,
+        tooltip="Open this container's desktop"
+        if has_desktop
+        else "Install a desktop in this container",
+        on_click=_primary,
         height=tokens.CONTROL_SM,
         style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=tokens.RADIUS_PILL)),
     )
@@ -71,17 +83,16 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
         tooltip="Terminal",
         on_click=lambda _e: page.run_task(methods.open_session, cname),
     )
-    btn_individual = ft.FilledTonalButton(
-        "Individual display",
+    btn_app = ft.FilledTonalButton(
+        "App window",
         icon=ft.Icons.WINDOW_ROUNDED,
         tooltip="Run one app or command on its own display",
-        on_click=lambda _e: page.run_task(methods.open_display, cname),
+        on_click=_app_window,
         height=tokens.CONTROL_SM,
         style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=tokens.RADIUS_PILL)),
     )
-    # With no desktop the primary button already is the app/command path, so
-    # a second identical button would just be noise.
-    actions = [btn_open, *([btn_individual] if has_desktop else []), btn_terminal]
+    actions = [btn_primary, *([] if probe_error else [btn_app]), btn_terminal]
+
     menu_items: list[ft.PopupMenuItem] = []
     if probe_error:
         menu_items.append(
@@ -92,11 +103,14 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
             )
         )
         menu_items.append(ft.PopupMenuItem(content=ft.Divider(height=1)))
-    elif not has_desktop:
+    else:
         menu_items.append(
             ft.PopupMenuItem(
                 icon=ft.Icons.DESKTOP_WINDOWS,
-                content=ft.Text("Install desktop…", size=tokens.FONT_SM),
+                content=ft.Text(
+                    "Install another desktop…" if has_desktop else "Install desktop…",
+                    size=tokens.FONT_SM,
+                ),
                 on_click=lambda _e: page.run_task(methods.open_desktop_install, cname),
             )
         )
@@ -109,15 +123,26 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
         items=menu_items,
     )
 
+    tap_target = ft.Container(
+        content=ft.Row(
+            controls=[
+                ft.Icon(ft.Icons.APPS_ROUNDED, size=tokens.ICON_MD, color=theme.primary()),
+                details_col,
+            ],
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            spacing=tokens.SPACE_SM,
+        ),
+        on_click=_primary,
+        ink=True,
+        expand=True,
+        border_radius=tokens.RADIUS_MD,
+    )
+
     if is_narrow:
         card_content = ft.Column(
             controls=[
                 ft.Row(
-                    controls=[
-                        ft.Icon(ft.Icons.APPS_ROUNDED, size=tokens.ICON_MD, color=theme.primary()),
-                        details_col,
-                        menu_btn,
-                    ],
+                    controls=[tap_target, menu_btn],
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     spacing=tokens.SPACE_SM,
                 ),
@@ -131,12 +156,7 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
         )
     else:
         card_content = ft.Row(
-            controls=[
-                ft.Icon(ft.Icons.APPS_ROUNDED, size=tokens.ICON_MD, color=theme.primary()),
-                details_col,
-                *actions,
-                menu_btn,
-            ],
+            controls=[tap_target, *actions, menu_btn],
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
             spacing=tokens.SPACE_SM,
         )

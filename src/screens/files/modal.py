@@ -14,7 +14,7 @@ import flet as ft
 
 from components.file_item import build_file_item
 from components.ui import search_field
-from core import theme, tokens
+from core import layout, theme, tokens
 from core.constants import GUEST_HOME
 from screens.files.components import (
     build_breadcrumbs,
@@ -59,7 +59,19 @@ def show_manage_files_modal(page: ft.Page, container: str, initial_path: str = G
         filter_text = (e.control.value or "").strip().lower()
         _render()
 
-    filter_field = search_field(hint="Filter this folder", on_change=_on_filter)
+    # `expand=False`: a SearchBar in a Column expands to the whole remaining
+    # height and pushes the actions out of the dialog (the v1.2.1 Files fix;
+    # the FAB modal kept the old default).
+    filter_field = search_field(hint="Filter this folder", expand=False, on_change=_on_filter)
+
+    # Bounded to the page: the old fixed 640x480 content could overflow a
+    # phone and let the title/actions escape the dialog.
+    _, dlg_height = layout.sheet_size(page, max_height=tokens.FILE_MODAL_HEIGHT)
+    dlg_height = min(dlg_height, tokens.FILE_MODAL_HEIGHT)
+    dlg_width = layout.dialog_width(page, max_width=tokens.DIALOG_WIDTH_LG + 120)
+
+    def _close(_e=None) -> None:
+        page.pop_dialog()
 
     dlg = ft.AlertDialog(
         modal=True,
@@ -71,9 +83,17 @@ def show_manage_files_modal(page: ft.Page, container: str, initial_path: str = G
                     weight=ft.FontWeight.W_600,
                     size=tokens.FONT_LG,
                     color=theme.text(),
+                    expand=True,
+                ),
+                ft.IconButton(
+                    icon=ft.Icons.CLOSE_ROUNDED,
+                    icon_size=tokens.ICON_SM,
+                    tooltip="Close",
+                    on_click=_close,
                 ),
             ],
             spacing=tokens.SPACE_SM,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
         ),
         content=ft.Container(
             content=ft.Column(
@@ -97,8 +117,8 @@ def show_manage_files_modal(page: ft.Page, container: str, initial_path: str = G
                 spacing=tokens.SPACE_XS,
                 expand=True,
             ),
-            width=tokens.DIALOG_WIDTH_LG + 120,
-            height=tokens.FILE_MODAL_HEIGHT,
+            width=dlg_width,
+            height=dlg_height,
         ),
         actions=[
             ft.Row(
@@ -107,7 +127,7 @@ def show_manage_files_modal(page: ft.Page, container: str, initial_path: str = G
                     ft.Container(expand=True),
                     ft.TextButton(
                         "Close",
-                        on_click=lambda _: page.pop_dialog(),
+                        on_click=_close,
                     ),
                 ],
                 spacing=tokens.SPACE_SM,
@@ -117,7 +137,7 @@ def show_manage_files_modal(page: ft.Page, container: str, initial_path: str = G
         actions_alignment=ft.MainAxisAlignment.START,
     )
 
-    def _render():
+    def _render_now():
         nonlocal selection_mode
         up_target = parent_path(current_path)
         breadcrumb_container.content = ft.Row(
@@ -322,6 +342,12 @@ def show_manage_files_modal(page: ft.Page, container: str, initial_path: str = G
             dlg.update()
         except Exception:
             logger.debug("Modal render dialog update suppressed")
+
+    def _render() -> None:
+        async def _do() -> None:
+            _render_now()
+
+        page.run_task(_do)
 
     def _set_selected(new_sel: set[str]):
         nonlocal selected_files
