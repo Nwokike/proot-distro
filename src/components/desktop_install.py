@@ -137,7 +137,9 @@ def show_desktop_install_sheet(
             )
         title_row: list[ft.Control] = [*title]
         if menu is not None:
-            title_row.extend([ft.Container(expand=True), menu])
+            # No expand/spacer here: this Row wraps, and a flexible child in a
+            # Wrap is the Flutter WrapParentData crash.
+            title_row.append(menu)
         note = _note(recipe)
         return ft.Container(
             content=ft.Column(
