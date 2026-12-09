@@ -116,8 +116,8 @@ _PINNED_SOURCES = {
                 "7b4643fe9d0ab42c0c3c8a1018640816bdb43d422f2268a5e4ea80675624f539",
             ),
             "dbus": (
-                "pool/main/d/dbus/dbus_1.16.4_aarch64.deb",
-                "fff79b58f1a4d5819140ccd5b5d72bc157351285ababf0361229293a4fd69b82",
+                "pool/main/d/dbus/dbus_1.16.6_aarch64.deb",
+                "7fdc2d7891b80504808e762e010aff221555f7e7b66ad89b3a19e56add490e1b",
             ),
             "libiconv": (
                 "pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb",
@@ -178,8 +178,8 @@ _PINNED_SOURCES = {
                 "9a71bef5c3ba9da2a90ec6dfa0fd99e1802cb03cc3ec37059340c6c7b7f441fd",
             ),
             "dbus": (
-                "pool/main/d/dbus/dbus_1.16.4_x86_64.deb",
-                "f03a238d841c6bd146f324a6429333db29036a4063f2c3d54daa86ea040eb872",
+                "pool/main/d/dbus/dbus_1.16.6_x86_64.deb",
+                "724d61bd11af50d7090de72ed2b3e6657578aeeb8da871bea045270150c6fc14",
             ),
             "libiconv": (
                 "pool/main/libi/libiconv/libiconv_1.19.1_x86_64.deb",
