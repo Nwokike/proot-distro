@@ -72,7 +72,7 @@ XFCE = DesktopRecipe(
             "xfdesktop",
             "xfce4-settings",
             "xfce4-terminal",
-            "Thunar",
+            "thunar",
             "mousepad",
         ),
         "xbps": (
@@ -110,10 +110,18 @@ LXQT = DesktopRecipe(
     label="LXQt",
     description="The lightest full desktop. A complete session with the fewest processes.",
     packages={
-        "apt-get": ("lxqt-core", "openbox", "breeze-icon-theme", "qterminal", "pcmanfm-qt"),
+        "apt-get": (
+            "lxqt-core",
+            "lxqt-menu-data",
+            "openbox",
+            "breeze-icon-theme",
+            "libqt5svg5",
+            "libqt6svg6",
+            "qterminal",
+            "pcmanfm-qt",
+        ),
         "dnf": (
             "lxqt-session",
-            "lxqt-x11-session",
             "lxqt-panel",
             "lxqt-runner",
             "lxqt-config",
@@ -121,6 +129,8 @@ LXQT = DesktopRecipe(
             "lxqt-globalkeys",
             "lxqt-qtplugin",
             "lxqt-themes",
+            "lxqt-menu-data",
+            "qt6-qtsvg",
             "pcmanfm-qt",
             "qterminal",
             "featherpad",
@@ -142,6 +152,7 @@ LXQT = DesktopRecipe(
             "openbox",
             "obconf-qt",
             "breeze-icons",
+            "qt6-svg",
         ),
         "apk": (
             "lxqt-session",
@@ -160,10 +171,13 @@ LXQT = DesktopRecipe(
             "obconf-qt",
             "breeze-icons",
             "gsettings-desktop-schemas",
+            "qt6-qtsvg",
         ),
         "zypper": (
             "patterns-lxqt-lxqt",
             "lxqt-session",
+            "lxqt-menu-data",
+            "libQt6Svg6",
             "openbox",
             "qterminal",
             "pcmanfm-qt",
@@ -184,6 +198,7 @@ LXQT = DesktopRecipe(
             "openbox",
             "obconf-qt",
             "breeze-icons",
+            "qt6-svg",
         ),
     },
     start_command="startlxqt",
@@ -202,17 +217,6 @@ LXQT = DesktopRecipe(
 
 BUILTIN_RECIPES: tuple[DesktopRecipe, ...] = (XFCE, LXQT)
 BY_ID = {recipe.id: recipe for recipe in BUILTIN_RECIPES}
-
-
-def recommend_desktop(ram_mb: int | None) -> str:
-    """The one recommendation: <= 4 GB LXQt, more than 4 GB XFCE.
-
-    Returns "" when RAM is unknown, so the UI does not claim a recommendation
-    it cannot support. Not a block: both desktops stay selectable.
-    """
-    if not ram_mb:
-        return ""
-    return "lxqt" if ram_mb <= 4096 else "xfce"
 
 
 def from_user(data: dict) -> DesktopRecipe:

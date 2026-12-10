@@ -15,6 +15,7 @@ import pytest
 
 from core.constants import APP_BUILD_NUMBER, APP_VERSION
 from services.update_service import (
+    UpdateCheck,
     UpdateStatus,
     check_for_update,
     is_allowed_launch_url,
@@ -166,6 +167,26 @@ def test_check_for_update_retries_transient_500():
     assert attempts == 2
     assert result.status is UpdateStatus.UPDATE
     assert result.data["version"] == "99.0.0"
+
+
+def test_manual_recheck_handles_the_structured_result(monkeypatch):
+    """The dialog's Check for Updates used to pass the UpdateCheck object to a
+    dict-only dialog (AttributeError). It must branch on the status."""
+    import types
+
+    from components import update_dialog
+
+    async def _check():
+        return UpdateCheck(UpdateStatus.NO_FEED)
+
+    monkeypatch.setattr("services.update_service.check_for_update", _check)
+    snacks: list[str] = []
+    monkeypatch.setattr("components.snack.show_snack", lambda _page, text: snacks.append(text))
+    page = types.SimpleNamespace(pop_dialog=lambda: None)
+
+    asyncio.run(update_dialog._check_again(page))
+
+    assert snacks == ["no update feed is published yet"]
 
 
 def test_check_for_update_raises_on_permanent_network_failure():

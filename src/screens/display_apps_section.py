@@ -203,7 +203,9 @@ def build_apps_section(
     )
     total = len(filtered)
     visible = filtered[:visible_count]
-    rows = insert_periodic([_app_row(item) for item in visible], "display-presets", page=page)
+    rows = insert_periodic(
+        [_app_row(item) for item in visible], "display-presets", every=10, page=page
+    )
 
     def _kind_pill(value: str, label: str) -> ft.Control:
         active = kind == value
@@ -275,7 +277,7 @@ def build_apps_section(
                 ft.TextButton(
                     "Show more",
                     icon=ft.Icons.EXPAND_MORE_ROUNDED,
-                    on_click=lambda _e: set_visible_count(min(total, visible_count + 40)),
+                    on_click=lambda _e: set_visible_count(min(total, visible_count + 100)),
                 )
             )
         body: list[ft.Control] = [header_row, filter_row, *rows, *footer]
@@ -299,6 +301,6 @@ def build_apps_section(
         if total and len(visible) < total:
             extent = getattr(e, "max_scroll_extent", 0) or 0
             if e.pixels >= max(0.0, extent - 600):
-                set_visible_count(min(total, visible_count + 40))
+                set_visible_count(min(total, visible_count + 100))
 
     return card(ft.Column(body, spacing=tokens.SPACE_XXS), padding=tokens.SPACE_SM), _on_scroll

@@ -25,7 +25,7 @@ OTHER = "Other"
 GROUP_ORDER = (OUTPUT, POINTER, KEYBOARD, EXTRA_KEYS, USER_ACTIONS, OTHER)
 
 # App-chosen first-run values, shown and editable like every other option.
-APP_DEFAULTS: dict[str, object] = {"fullscreen": True}
+APP_DEFAULTS: dict[str, object] = {"fullscreen": True, "PIP": True}
 
 
 @dataclass(frozen=True)

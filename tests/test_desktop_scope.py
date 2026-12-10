@@ -12,18 +12,29 @@ from services import desktop_catalog
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_ram_only_recommends_never_warns():
-    assert desktop_catalog.recommend_desktop(None) == ""
-    assert desktop_catalog.recommend_desktop(0) == ""
-    assert desktop_catalog.recommend_desktop(4096) == "lxqt"
-    assert desktop_catalog.recommend_desktop(4097) == "xfce"
-    assert desktop_catalog.recommend_desktop(8192) == "xfce"
+def test_xfce_is_recommended_for_everyone():
+    source = (ROOT / "src" / "components" / "desktop_install.py").read_text(encoding="utf-8")
+    assert 'recommended = "xfce"' in source
+    assert "LXQt is the lighter option" in source
+    assert "RAM unknown" not in source
 
 
 def test_builtins_are_exactly_xfce_and_lxqt():
     assert tuple(recipe.id for recipe in desktop_catalog.BUILTIN_RECIPES) == ("xfce", "lxqt")
     assert "mate" not in desktop_catalog.BY_ID
     assert "kde" not in desktop_catalog.BY_ID
+
+
+def test_size_text_shows_the_real_incremental_download():
+    from components.desktop_install import _size_text
+
+    recipe = desktop_catalog.BY_ID["xfce"]
+    estimate = _size_text(recipe, {})
+    assert "estimate" in estimate and "shared packages are reused" in estimate
+    zero = _size_text(recipe, {recipe.id: {"download_mb": 0, "installed_mb": 0}})
+    assert "no new download" in zero
+    exact = _size_text(recipe, {recipe.id: {"download_mb": 12, "installed_mb": 40}})
+    assert "exact for this container" in exact and "12 MB" in exact
 
 
 def test_custom_detect_path_is_real(tmp_path):

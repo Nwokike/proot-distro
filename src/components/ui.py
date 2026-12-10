@@ -165,14 +165,26 @@ def changelog_rows(version: str) -> list[ft.Control]:
 
     rows: list[ft.Control] = []
     for raw in notes_for(version).splitlines():
-        line = raw.strip().lstrip("•").strip()
+        stripped = raw.strip()
+        is_bullet = stripped.startswith("•")
+        line = stripped.lstrip("•").lstrip("#").strip()
         if not line:
+            continue
+        text = ft.Text(
+            line,
+            size=tokens.FONT_SM,
+            color=theme.text(),
+            weight=ft.FontWeight.W_600 if stripped.startswith("#") else ft.FontWeight.W_400,
+            expand=is_bullet,
+        )
+        if not is_bullet:
+            rows.append(text)
             continue
         rows.append(
             ft.Row(
                 controls=[
                     ft.Icon(ft.Icons.CIRCLE, size=tokens.ICON_MICRO, color=theme.primary()),
-                    ft.Text(line, size=tokens.FONT_SM, color=theme.text(), expand=True),
+                    text,
                 ],
                 spacing=tokens.SPACE_SM,
                 vertical_alignment=ft.CrossAxisAlignment.START,

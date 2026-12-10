@@ -9,7 +9,7 @@ import shlex
 from pathlib import Path
 
 from core import storage_paths
-from services import compat_env, proot_service
+from services import compat_env, desktop_setup, proot_service
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +18,21 @@ Env = dict[str, str]
 Argv = list[str]
 _ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _HOST_ESSENTIALS = ("LD_LIBRARY_PATH", "PROOT_LOADER", "PROOT_TMP_DIR")
+
+
+def _pacman_major(rootfs: Path) -> int:
+    """The installed pacman major version (0 when unknown).
+
+    pacman 6 rejects the DisableSandbox directive with a warning on every
+    command; only 7+ has the sandbox it disables.
+    """
+    try:
+        matches = list((rootfs / "var/lib/pacman/local").glob("pacman-[0-9]*"))
+        if not matches:
+            return 0
+        return int(matches[0].name.split("-", 1)[1].split(".", 1)[0])
+    except OSError, ValueError, IndexError:
+        return 0
 
 
 def _harden_session(
@@ -68,6 +83,10 @@ def _harden_session(
         sysdata_binds = proot_service.fake_sysdata_bindings(str(rootfs_path))
         compat_env.ensure_profile_script(rootfs_path)
         compat_env.ensure_chromium_dropin(rootfs_path)
+        try:
+            desktop_setup.prepare_runtime(rootfs_path)
+        except Exception as exc:
+            logger.debug("desktop runtime preparation skipped: %r", exc)
 
         # glibc's preinst needs a clean kernel release for dpkg.
         sysdata_base = rootfs_path.resolve().parent / "sysdata"
@@ -133,12 +152,33 @@ def _harden_session(
             try:
                 text = pacman_conf.read_text(encoding="utf-8", errors="replace")
                 original = text
-                if "DisableSandbox" not in text:
-                    if "[options]" in text:
-                        text = text.replace("[options]", "[options]\nDisableSandbox", 1)
-                    else:
-                        text = "[options]\nDisableSandbox\n" + text
-                text = re.sub(r"(?m)^\s*DownloadUser\s*=.*$", "DownloadUser = root", text)
+                pacman7 = _pacman_major(rootfs_path) >= 7
+                if pacman7:
+                    # The stock file has a COMMENTED "#DisableSandbox"; a
+                    # plain substring check saw it and left the sandbox on.
+                    active = re.search(r"(?m)^\s*DisableSandbox\b", text)
+                    if active is None:
+                        commented = re.search(r"(?m)^\s*#\s*DisableSandbox\s*$", text)
+                        if commented is not None:
+                            text = re.sub(
+                                r"(?m)^(\s*)#\s*DisableSandbox\s*$",
+                                r"\1DisableSandbox",
+                                text,
+                                count=1,
+                            )
+                        elif "[options]" in text:
+                            text = text.replace("[options]", "[options]\nDisableSandbox", 1)
+                        else:
+                            text = "[options]\nDisableSandbox\n" + text
+                else:
+                    # pacman 6 does not know the directive and warns on every
+                    # command (Manjaro base).
+                    text = re.sub(r"(?m)^(\s*)DisableSandbox\s*$", r"\1#DisableSandbox", text)
+                # Android's /proc/mounts is often unreadable to the guest.
+                text = re.sub(r"(?m)^\s*CheckSpace\s*$", "#CheckSpace", text)
+                # Leave DownloadUser alone: with the sandbox disabled pacman
+                # does not switch users; forcing root caused a second error
+                # ("switching to sandbox user 'root' failed").
                 if text != original:
                     pacman_conf.write_text(text, encoding="utf-8")
             except OSError:

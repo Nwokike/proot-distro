@@ -40,9 +40,10 @@ def DisplayView() -> ft.Control:
     refreshing, set_refreshing = ft.use_state(False)
     query, set_query = ft.use_state("")
     kind, set_kind = ft.use_state("all")
-    visible_count, set_visible_count = ft.use_state(40)
-    # A new filter starts from the first chunk.
-    ft.use_effect(lambda: set_visible_count(40), [query, kind])
+    # Show a useful first page so app counts stay stable between visits;
+    # only genuinely long lists paginate.
+    visible_count, set_visible_count = ft.use_state(150)
+    ft.use_effect(lambda: set_visible_count(150), [query, kind])
 
     # Probe each container once per page session (the refresh actions force a
     # rescan); scheduling these on every render was task churn.

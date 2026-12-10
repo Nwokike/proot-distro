@@ -63,8 +63,8 @@ Android 8.0 and newer, ARM64 or x86_64.
 
 ## Linux containers on Android, no root and no Termux
 
-Install any Docker image: Debian, Ubuntu, Alpine, Fedora, Arch Linux, Kali, openSUSE
-or any public reference. Tapping a container opens its desktop; with no desktop,
+Install any Docker image: Debian, Ubuntu, Alpine, Fedora, Arch Linux, Manjaro,
+Kali, openSUSE Tumbleweed or Leap, or any public reference. Tapping a container opens its desktop; with no desktop,
 the main action installs XFCE or LXQt, the terminal icon opens a shell, and App
 window runs one app or command. No root, no system modification, no separate
 terminal app. Full
@@ -74,7 +74,7 @@ are all supported.
 ## Run any Linux GUI app on Android
 
 Any X11 command runs on its own display. Apps installed inside a container are
-detected automatically as one-tap presets, with a `--no-sandbox` checkbox required for Electron apps to run on PRoot-Distro. Save your own commands with their work dir and env.
+detected automatically as one-tap presets, with an app-wide proot compatibility environment so Electron, Chromium and Firefox start without per-app flags. Save your own commands with their work dir and env.
 
 <table>
   <tr>
@@ -92,8 +92,8 @@ detected automatically as one-tap presets, with a `--no-sandbox` checkbox requir
 ## Desktop apps on Android: VS Code, Antigravity, Chromium
 
 Full desktop applications run for real.
-Electron apps need `--no-sandbox` under proot; the detected preset adds it with
-one checkbox.
+Electron apps need `--no-sandbox` under proot; the app exports the compatibility
+environment to every display and shell, so no per-app checkbox is needed.
 
 <table>
   <tr>
@@ -117,7 +117,7 @@ one checkbox.
   <tr>
     <td>
       <b>A desktop only when you want one.</b><br/><br/>
-      The default path is desktop-first: tapping a container opens its desktop. With no desktop, <b>Install desktop</b> offers XFCE and LXQt, recommended by your phone's RAM (4 GB or less: LXQt; more than 4 GB: XFCE), and installs only the session, window manager, panel, dbus, icon, font and mime packages. Once installed, Open starts that desktop and <b>App window</b> stays beside it. Any other desktop can be added with its start command after installing it in the terminal. This is LXQt with its panel, a file manager and desktop settings.
+      The default path is desktop-first: tapping a container opens its desktop. With no desktop, <b>Install desktop</b> offers XFCE and LXQt. XFCE is recommended for every phone (it is the more complete, familiar desktop and works smoothly on 4 GB); LXQt stays as the lighter option. It installs only the session, window manager, panel, dbus, icon, font and mime packages. Once installed, Open starts that desktop and <b>App window</b> stays beside it. Any other desktop can be added with its start command after installing it in the terminal. This is LXQt with its panel, a file manager and desktop settings.
     </td>
   </tr>
 </table>
@@ -237,7 +237,7 @@ tar format.
 
 | Area | Options |
 | :--- | :--- |
-| **Desktop** | Install XFCE or LXQt from the container menu, recommended by RAM (4 GB or less: LXQt; more: XFCE); after that Open starts it. Any other desktop can be registered with its start command |
+| **Desktop** | Install XFCE (recommended) or LXQt (lighter); after that Open starts it. Any other desktop can be registered with its start command |
 | **Display** | Display number, defaults to the next free one |
 | **Rendering/input** | Every Termux:X11 option — resolution modes, scale, exact/custom size, filtering, stretch, PiP, fullscreen, orientation, cutout, idle timeout, touch mode, pointer capture, stylus, keyboard, extra keys, user actions, clipboard |
 | **Audio** | Playback and mic, AAudio mode, latency, rates, format, channels, resampler, guest notifications |

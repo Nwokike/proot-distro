@@ -176,9 +176,6 @@ async def install(
     )
 
 
-_SIZE = re.compile(r"([\d.]+)\s*([KMG])i?B", re.IGNORECASE)
-
-
 def _mb(value: str, unit: str) -> int:
     factor = {"K": 1 / 1024, "M": 1, "G": 1024}[unit.upper()]
     return round(float(value) * factor)
@@ -206,16 +203,16 @@ def parse_size_output(command: str, output: str) -> dict:
     elif "xbps" in command:
         download = _first(text, r"Size to download:\s*([\d.]+)\s*([KMG])")
         installed = _first(text, r"Size required on disk:\s*([\d.]+)\s*([KMG])")
-    elif "pacman" in command:
-        total = 0
-        for line in text.splitlines():
-            parts = line.split()
-            if len(parts) == 2 and parts[1].isdigit():
-                total += int(parts[1])
-        download = round(total / (1024 * 1024)) if total else None
-    elif "apk" in command:
-        sizes = [_mb(value, unit) for value, unit in _SIZE.findall(text)]
-        download = max(sizes) if sizes else None
+    elif "pacman" in command or "apk" in command:
+        # Neither dry-run prints a reliable download/installed delta in a
+        # form we can label "exact"; the chooser keeps the estimate instead.
+        pass
+    if (
+        download is None
+        and installed is None
+        and re.search(r"Nothing to do|0 upgraded,? 0 newly installed", text, re.IGNORECASE)
+    ):
+        return {"download_mb": 0, "installed_mb": 0}
     return {"download_mb": download, "installed_mb": installed}
 
 
@@ -231,9 +228,14 @@ async def estimate_desktop_size(container: str, caps: dict, desktop_env: str) ->
         ["/bin/sh", "-lc", command],
         timeout=90.0,
     )
-    if not result.get("ok"):
+    # A dry-run may legitimately exit nonzero: `dnf --assumeno` answers "no"
+    # after printing the exact sizes. Parse its output anyway.
+    if result.get("timed_out"):
         return None
-    parsed = parse_size_output(command, result.get("output", ""))
+    output = str(result.get("output") or "")
+    if not output.strip():
+        return None
+    parsed = parse_size_output(command, output)
     if parsed["download_mb"] is None and parsed["installed_mb"] is None:
         return None
     return parsed

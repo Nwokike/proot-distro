@@ -8,8 +8,8 @@ ship inside the APK), and CI checks it against pyproject + the workflow
 from __future__ import annotations
 
 APP_NAME = "Proot Distro X11"
-APP_VERSION = "1.3.0"
-APP_BUILD_NUMBER = 6
+APP_VERSION = "2.0.0"
+APP_BUILD_NUMBER = 7
 
 REPO_OWNER = "Nwokike"
 REPO_NAME = "proot-distro"

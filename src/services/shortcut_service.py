@@ -180,8 +180,8 @@ def pin(
         manager.pushDynamicShortcut(shortcut)
         return "dynamic"
     except Exception as exc:
-        logger.debug("shortcut pin failed: %s", exc)
-        return None
+        logger.warning("shortcut pin failed: %s", exc)
+        return f"error: {str(exc)[:200] or exc.__class__.__name__}"
 
 
 def launch_payload() -> dict | None:

@@ -120,20 +120,9 @@ def show_manage_files_modal(page: ft.Page, container: str, initial_path: str = G
             width=dlg_width,
             height=dlg_height,
         ),
-        actions=[
-            ft.Row(
-                controls=[
-                    action_row,
-                    ft.Container(expand=True),
-                    ft.TextButton(
-                        "Close",
-                        on_click=_close,
-                    ),
-                ],
-                spacing=tokens.SPACE_SM,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            ),
-        ],
+        # The title X is the only close control. A second Close in the actions
+        # row can overflow the dialog on a phone.
+        actions=[action_row],
         actions_alignment=ft.MainAxisAlignment.START,
     )
 

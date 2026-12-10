@@ -24,11 +24,11 @@ except ImportError:
 class AdService:
     """Manages AdMob interstitial ads and UMP consent."""
 
-    # Production unit IDs (owner's AdMob account);
-    # the CI quality gate fails the build if Google's test IDs appear anywhere.
+    # Production unit IDs; the CI quality gate fails the build if Google test
+    # IDs appear anywhere.
     INTERSTITIAL_ID_ANDROID = "ca-app-pub-5679949845754640/6520707042"
 
-    # One global cooldown for EVERY major action (owner ruling 2026-11-14).
+    # One global cooldown for every major action.
     INTERSTITIAL_MIN_INTERVAL_SEC = 60.0
 
     def __init__(self, page: ft.Page):

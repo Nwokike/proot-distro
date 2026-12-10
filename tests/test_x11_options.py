@@ -68,7 +68,7 @@ def test_missing_file_uses_app_defaults(monkeypatch, tmp_path):
     monkeypatch.setattr(x11_prefs, "_prefs_path", lambda: tmp_path / "absent.xml")
     values = x11_prefs.read_all()
     assert values["fullscreen"] is True  # app-chosen default, shown in the UI
-    assert values["PIP"] is False
+    assert values["PIP"] is True  # PiP on Home/Recents by default
     assert len(values) == len(x11_options.OPTIONS)
 
 
@@ -220,10 +220,10 @@ def test_ensure_defaults_writes_only_missing_keys(monkeypatch):
 
     x11_prefs.ensure_defaults()
 
-    assert applied == {"fullscreen": True}
+    assert applied == {"fullscreen": True, "PIP": True}
 
     applied.clear()
-    monkeypatch.setattr(x11_prefs, "read_stored", lambda: {"fullscreen": False})
+    monkeypatch.setattr(x11_prefs, "read_stored", lambda: {"fullscreen": False, "PIP": False})
 
     x11_prefs.ensure_defaults()
 

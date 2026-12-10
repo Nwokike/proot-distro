@@ -28,9 +28,19 @@ class DisplaySessionMixin:
 
         show_display_sheet(self.page, self.methods, container, caps)
 
-    async def open_desktop(self, container: str) -> None:
+    async def open_desktop(self, container: str, recipe_id: str | None = None) -> None:
         """Home primary action: open the installed desktop, or offer to install one."""
         await self.probe_display(container)
+        if recipe_id:
+            user = next(
+                (item for item in self.user_desktop_recipes() if str(item.get("id")) == recipe_id),
+                None,
+            )
+            chosen = desktop_catalog.BY_ID.get(recipe_id) or (
+                desktop_catalog.from_user(user) if user else None
+            )
+            if chosen is not None:
+                await self._select_desktop(container, chosen.id)
         recipe = self.desktop_recipe(container)
         if recipe is None:
             await self.open_desktop_install(container)
@@ -343,6 +353,9 @@ class DisplaySessionMixin:
             return
         try:
             x11_prefs.ensure_defaults()
+            # A previous window close only detached; clear its marker so the
+            # recreated Activity is not mistaken for a fresh close.
+            x11_runtime.consume_closed_marker(session.tag)
             x11_runtime.start_activity(session.tag)
         except Exception as exc:
             self.show_snack(f"could not open the native display: {_reason(exc)}")

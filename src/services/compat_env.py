@@ -2,8 +2,11 @@
 
 These are runtime switches, not patches:
 - Electron 5+ reads ELECTRON_DISABLE_SANDBOX and appends --no-sandbox itself.
-- Firefox needs its content/RDD/utility sandboxes off under proot.
+- Firefox needs its content/RDD/utility sandboxes off under proot, plus the
+  proot-specific MOZ_FAKE_NO_SANDBOX switch (termux/proot#139).
 - Chromium wrappers that honour CHROMIUM_FLAGS get the same treatment.
+- Xlorie is a software X server: force software GL and X11 backends so apps do
+  not try (and fail) to create a GPU/Wayland context.
 """
 
 from __future__ import annotations
@@ -16,13 +19,21 @@ PROOT_COMPAT_ENV: dict[str, str] = {
     "MOZ_DISABLE_CONTENT_SANDBOX": "1",
     "MOZ_DISABLE_RDD_SANDBOX": "1",
     "MOZ_DISABLE_UTILITY_SANDBOX": "1",
+    "MOZ_FAKE_NO_SANDBOX": "1",
     "MOZ_SHM_NO_SEALS": "1",
     "MOZ_CRASHREPORTER_DISABLE": "1",
+    "MOZ_ENABLE_WAYLAND": "0",
     "GIO_USE_VOLUME_MONITOR": "unix",
     "GVFS_DISABLE_FUSE": "1",
     "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS": "1",
     "WEBKIT_FORCE_SANDBOX": "0",
     "CHROMIUM_FLAGS": "--no-sandbox --disable-dev-shm-usage",
+    # Alpine's /usr/bin/chromium launcher overwrites CHROMIUM_FLAGS from
+    # /etc/chromium/chromium.conf and appends this variable instead.
+    "CHROMIUM_USER_FLAGS": "--no-sandbox --disable-dev-shm-usage",
+    "LIBGL_ALWAYS_SOFTWARE": "1",
+    "GDK_BACKEND": "x11",
+    "QT_QPA_PLATFORM": "xcb",
 }
 
 PROFILE_PATH = "etc/profile.d/99-proot-compat.sh"

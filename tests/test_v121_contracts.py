@@ -56,16 +56,17 @@ def test_notify_parser_ignores_other_calls_and_escapes():
 
 def test_pacman_sandbox_is_disabled_for_the_guest(tmp_path):
     """Arch's libalpm 7 sandbox cannot run under proot ("seccomp: 22"),
-    so the session hardening disables it and pins the download user."""
+    so the session hardening disables it; DownloadUser is left alone."""
     rootfs = tmp_path / "rootfs"
     (rootfs / "etc").mkdir(parents=True)
+    (rootfs / "var/lib/pacman/local/pacman-7.0.0-1").mkdir(parents=True)
     conf = rootfs / "etc" / "pacman.conf"
     conf.write_text("[options]\nHoldPkg = pacman glibc\nDownloadUser = alpm\n", encoding="utf-8")
     _harden_session({}, ["proot", f"--rootfs={rootfs}", "/bin/sh"], "arch")
     text = conf.read_text(encoding="utf-8")
     assert "DisableSandbox" in text
-    assert "DownloadUser = root" in text
-    assert "DownloadUser = alpm" not in text
+    assert "DownloadUser = alpm" in text
+    assert "DownloadUser = root" not in text
     # Idempotent: a second session must not append twice.
     _harden_session({}, ["proot", f"--rootfs={rootfs}", "/bin/sh"], "arch")
     assert conf.read_text(encoding="utf-8").count("DisableSandbox") == 1
@@ -92,9 +93,11 @@ def test_ads_between_display_sections_and_after_the_home_distro_list():
     presets = view.index('"Apps"')
     assert distros < banner < presets
     apps = (ROOT / "src" / "screens" / "display_apps_section.py").read_text(encoding="utf-8")
-    assert 'insert_periodic([_app_row(item) for item in visible], "display-presets"' in apps
+    assert "insert_periodic(" in apps
+    assert '"display-presets"' in apps
+    assert "every=10" in apps
     home = (ROOT / "src" / "screens" / "distro" / "__init__.py").read_text(encoding="utf-8")
-    tiles = home.index("_POPULAR_DISTROS]")
+    tiles = home.index("for item in _POPULAR_DISTROS")
     home_banner = home.index("pooled_banner_ad(AD_SLOT_INSTALL_LIST, page)")
     assert tiles < home_banner
     assert AD_SLOT_INSTALL_LIST == "install-list-1"
@@ -160,21 +163,21 @@ def test_reporting_a_problem_copies_the_log_then_opens_github():
     assert "Report a problem on GitHub" in help_src
 
 
-def test_version_is_1_3_0_build_6():
+def test_version_is_2_0_0_build_7():
     import tomllib
 
     from core.constants import APP_BUILD_NUMBER, APP_VERSION
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert APP_VERSION == "1.3.0"
-    assert APP_BUILD_NUMBER == 6
-    assert project["project"]["version"] == "1.3.0"
-    assert int(project["tool"]["flet"]["build_number"]) == 6
+    assert APP_VERSION == "2.0.0"
+    assert APP_BUILD_NUMBER == 7
+    assert project["project"]["version"] == "2.0.0"
+    assert int(project["tool"]["flet"]["build_number"]) == 7
     workflow = (ROOT / ".github" / "workflows" / "app.yml").read_text(encoding="utf-8")
     # The workflow_dispatch defaults AND the env fallbacks must both carry the
     # release identity (the tag-build check reads the env fallbacks).
-    assert 'default: "1.3.0"' in workflow and "|| '1.3.0'" in workflow
-    assert 'default: "6"' in workflow and "|| '6'" in workflow
+    assert 'default: "2.0.0"' in workflow and "|| '2.0.0'" in workflow
+    assert 'default: "7"' in workflow and "|| '7'" in workflow
 
 
 def test_play_features_are_declared_not_required():
@@ -278,25 +281,26 @@ NATIVE_DISPLAY_SENTENCE = "Native X11 display"
 
 def test_release_notes_are_per_version_and_historically_honest():
     """The shipped 1.2.1 entry is immutable history (it DID ship noVNC); the
-    native display belongs to 1.3.0, including its startup fixes. The feed,
-    when committed, mirrors the current entry verbatim (it is held back until
-    the verified release is live)."""
+    native display belongs to 2.0.0, including its startup fixes. 1.3.0 is
+    deliberately blank (abandoned). The feed, when committed, mirrors the
+    current entry verbatim (it is held back until the verified release is live)."""
     import json
 
     from core.changelog import CHANGELOG
 
     assert "noVNC panel" in CHANGELOG["1.2.1"]  # history stays true
     assert NATIVE_DISPLAY_SENTENCE not in CHANGELOG["1.2.1"]
-    assert NATIVE_DISPLAY_SENTENCE in CHANGELOG["1.3.0"]
-    assert "no browser viewer" in CHANGELOG["1.3.0"]
-    assert "The Android runtime bridge (pyjnius)" in CHANGELOG["1.3.0"]
-    assert "keeps Android's own linker path" in CHANGELOG["1.3.0"]
-    assert "Pause/resume no longer throws" in CHANGELOG["1.3.0"]
+    assert CHANGELOG["1.3.0"] == ""
+    assert NATIVE_DISPLAY_SENTENCE in CHANGELOG["2.0.0"]
+    assert "no browser viewer" in CHANGELOG["2.0.0"]
+    assert "The Android runtime bridge (pyjnius)" in CHANGELOG["2.0.0"]
+    assert "keeps Android's own linker path" in CHANGELOG["2.0.0"]
+    assert "Pause/resume no longer throws" in CHANGELOG["2.0.0"]
     feed_path = ROOT / "version.json"
     if feed_path.exists():
         feed = json.loads(feed_path.read_text(encoding="utf-8"))
-        assert feed["version"] == "1.3.0" and feed["build_number"] == 6
-        assert feed["release_notes"] == CHANGELOG["1.3.0"]
+        assert feed["version"] == "2.0.0" and feed["build_number"] == 7
+        assert feed["release_notes"] == CHANGELOG["2.0.0"]
 
 
 def test_bundled_fonts_are_bound_into_the_guest(monkeypatch, tmp_path):

@@ -173,19 +173,109 @@ class DistroActions:
         except OSError, ValueError:
             return {}
 
+    async def _stop_container_sessions(self, name: str) -> None:
+        """Stop this container's displays/shells before touching its rootfs."""
+        manager = getattr(self, "desk_manager", None)
+        if manager is not None:
+            for session in list(manager.for_container(name)):
+                try:
+                    await manager.stop(session.key)
+                except Exception as exc:
+                    logger.debug("display stop before container op failed: %s", exc)
+                if state.active_display == session.key:
+                    state.active_display = None
+        entries = [
+            entry
+            for entry in list((getattr(self.session_manager, "entries", {}) or {}).values())
+            if getattr(entry, "container", "") == name
+        ]
+        for entry in entries:
+            try:
+                await asyncio.to_thread(self.session_manager.close, entry.key)
+            except Exception as exc:
+                logger.debug("shell stop before container op failed: %s", exc)
+            if state.active_session == entry.key:
+                state.active_session = None
+
+    async def _drop_unshared_image(self, removed: str, meta: dict) -> None:
+        """After Remove, delete the cached image if no other container uses it.
+
+        Legacy containers may have no app-install.json; if any other container's
+        image is unknown, keep the cache rather than risk deleting a shared
+        image it still needs for reset/reinstall.
+        """
+        image = str(meta.get("image") or "").strip()
+        if not image:
+            return
+        for row in state.containers or []:
+            other = str(row.get("name") or "")
+            if not other or other == removed:
+                continue
+            other_image = str(self._install_metadata(other).get("image") or "")
+            if not other_image or other_image == image:
+                return
+        try:
+            await asyncio.to_thread(
+                self.proot.remove_cached_image,
+                image,
+                override_arch=str(meta.get("arch") or "") or None,
+            )
+        except Exception as exc:
+            logger.debug("cached image cleanup for %s failed: %s", image, exc)
+
+    async def _forget_container_data(self, name: str) -> None:
+        """Manual presets and per-container selections for a removed Linux."""
+        import json
+
+        from core import probe_cache
+        from core.constants import PREF_APP_PRESETS, PREF_DESKTOP_SELECTION
+
+        presets = [
+            item for item in (state.app_presets or []) if str(item.get("container") or "") != name
+        ]
+        if len(presets) != len(state.app_presets or []):
+            state.app_presets = presets
+            prefs = getattr(self, "prefs", None)
+            if prefs is not None:
+                try:
+                    await prefs.set(PREF_APP_PRESETS, json.dumps(presets))
+                except Exception as exc:
+                    logger.debug("app preset cleanup failed: %s", exc)
+        detected = dict(state.detected_apps or {})
+        detected.pop(name, None)
+        state.detected_apps = detected
+        stamps = dict(state.detected_apps_at or {})
+        stamps.pop(name, None)
+        state.detected_apps_at = stamps
+        probe_cache.drop("apps", name)
+        selection = dict(state.desktop_selection or {})
+        selection.pop(name, None)
+        state.desktop_selection = selection
+        prefs = getattr(self, "prefs", None)
+        if prefs is not None:
+            try:
+                await prefs.set(PREF_DESKTOP_SELECTION, json.dumps(selection))
+            except Exception as exc:
+                logger.debug("desktop selection cleanup failed: %s", exc)
+
     async def remove_container(self, name: str) -> None:
+        meta = self._install_metadata(name)
+        await self._stop_container_sessions(name)
         outcome = await asyncio.to_thread(self.proot.remove_container, name)
         self.show_snack(f"removed {name}" if outcome.ok else self.proot.friendly_job_error(outcome))
         if outcome.ok:
             from controller_actions.display_actions import invalidate_display_support
 
             invalidate_display_support(name)
+            await self._forget_container_data(name)
+            await self._drop_unshared_image(name, meta)
         await self.refresh_containers()
         if outcome.ok:
             await self.ad_service.show_interstitial()
 
     async def reset_container(self, name: str) -> None:
         meta = self._install_metadata(name)
+        await self._stop_container_sessions(name)
         if meta.get("insecure") and meta.get("image"):
             # Upstream reset re-pulls with TLS verification and has no
             # --allow-insecure, so insecure-registry containers could never

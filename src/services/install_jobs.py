@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 import uuid
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 MAX_TAIL = 400
 MAX_JOBS = 30
 LOG_TAIL_BYTES = 16 * 1024
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
 class JobStatus(StrEnum):
@@ -85,6 +87,7 @@ class InstallJobStore:
         self._lock = threading.RLock()
         self._jobs: dict[str, InstallJob] = {}
         self.on_change: Callable | None = None
+        self._last_feed_notify = 0.0
 
     def _dir(self) -> Path:
         return storage_paths.data_root() / "install-jobs"
@@ -145,16 +148,23 @@ class InstallJobStore:
         lines = text.replace("\r", "").splitlines()
         with self._lock:
             for line in lines:
-                if line.strip():
-                    job.tail.append(line)
+                clean = _ANSI.sub("", line).strip()
+                if clean:
+                    job.tail.append(clean)
             if job.log_path:
                 try:
                     with open(job.log_path, "ab") as handle:
                         handle.write(data)
                 except OSError as exc:
                     logger.debug("install log write failed: %r", exc)
-        # The live dialog reads job.tail directly; Home only needs start/
-        # finish/stage transitions, so a log chunk must not re-render the tree.
+        if job.tail:
+            job.stage = job.tail[-1][:200]
+        # The live dialog reads job.tail directly; Home only needs a periodic
+        # stage refresh, not one re-render per PTY chunk.
+        now = time.monotonic()
+        if now - self._last_feed_notify >= 1.0:
+            self._last_feed_notify = now
+            self._notify()
 
     def set_stage(self, job: InstallJob, stage: str) -> None:
         job.stage = stage[:200]
@@ -195,7 +205,10 @@ class InstallJobStore:
 
     def dismiss(self, job_id: str) -> None:
         with self._lock:
-            job = self._jobs.pop(job_id, None)
+            job = self._jobs.get(job_id)
+            if job is None or job.active:
+                return
+            self._jobs.pop(job_id, None)
         if job is not None:
             try:
                 (self._dir() / f"{job.id}.json").unlink(missing_ok=True)

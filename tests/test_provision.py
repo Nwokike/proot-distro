@@ -5,8 +5,11 @@ from __future__ import annotations
 from services.desk_service import provision
 
 
-def _caps(distro: str, like: str = "") -> dict:
-    return {"os": {"distro_id": distro, "distro_like": like}}
+def _caps(distro: str, like: str = "", pm: str = "") -> dict:
+    caps = {"os": {"distro_id": distro, "distro_like": like}}
+    if pm:
+        caps["pm"] = pm
+    return caps
 
 
 def test_debian_xfce_script_is_minimal_and_has_no_guest_x_server():
@@ -44,12 +47,46 @@ def test_desktop_setup_hides_broken_autostart_entries():
     assert "caja" not in script
 
 
-def test_fedora_uses_dbus_tools_not_dbus_x11():
+def test_fedora_has_dbus_tools_and_x11_launch_support():
     script = provision.install_script(_caps("fedora"), "xfce")
 
     assert "dbus-daemon" in script and "dbus-tools" in script
-    assert "dbus-x11" not in script
+    assert "dbus-x11" in script  # dbus-launch for the XFCE session
     assert "xfce4-settings" in script and "firefox" in script
+
+
+def test_package_manager_options_are_in_the_right_position():
+    from services import desktop_setup
+
+    zypper_install = desktop_setup.PM_INSTALL["zypper"]
+    assert "--auto-agree-with-licenses" not in zypper_install
+    zypper_simulate = desktop_setup.PM_SIMULATE["zypper"]
+    assert zypper_simulate.index("install") < zypper_simulate.index("--dry-run")
+    assert "--no-install-recommends" in desktop_setup.PM_SIMULATE["apt-get"]
+
+
+def test_fedora_lxqt_uses_packages_that_exist():
+    script = provision.install_script(_caps("fedora"), "lxqt")
+    assert "lxqt-x11-session" not in script
+    assert "lxqt-menu-data" in script and "qt6-qtsvg" in script
+
+
+def test_tumbleweed_and_leap_use_their_real_dbus_and_thunar_names():
+    tumbleweed = provision.install_script(_caps("opensuse-tumbleweed", "suse", "zypper"), "xfce")
+    assert "dbus-1-daemon" in tumbleweed and "dbus-1-x11" not in tumbleweed
+    assert " thunar " in tumbleweed or " thunar\n" in tumbleweed
+    leap = provision.install_script(_caps("opensuse-leap", "suse", "zypper"), "xfce")
+    assert "dbus-1-x11" in leap and "dbus-1-daemon" not in leap
+    assert " thunar " in leap or " thunar\n" in leap
+
+
+def test_desktops_install_the_icon_cache_and_xrdb():
+    xfce = provision.install_script(_caps("debian"), "xfce")
+    assert "hicolor-icon-theme" in xfce
+    assert "gtk-update-icon-cache" in xfce and "x11-xserver-utils" in xfce
+    assert "gtk-update-icon-cache -f -t" in xfce
+    lxqt = provision.install_script(_caps("debian"), "lxqt")
+    assert "lxqt-menu-data" in lxqt and "libqt6svg6" in lxqt
 
 
 def test_supported_desktops_follow_the_package_manager():
@@ -104,8 +141,15 @@ def test_size_parsers_read_the_package_manager_summary():
         "download_mb": 1536,
         "installed_mb": 2560,
     }
-    pacman = "xfce4 1048576\nopenbox 524288\n"
-    assert provision.parse_size_output("pacman -Sp x", pacman) == {
-        "download_mb": 2,
+    # pacman/apk dry-runs do not print a reliable delta we can call exact.
+    assert provision.parse_size_output("pacman -Sp x", "xfce4 1048576\n") == {
+        "download_mb": None,
         "installed_mb": None,
     }
+    assert provision.parse_size_output("apk add --simulate x", "OK: 246 MiB in 87 packages") == {
+        "download_mb": None,
+        "installed_mb": None,
+    }
+    assert provision.parse_size_output(
+        "apt-get -s install x", "0 upgraded, 0 newly installed, 0 to remove."
+    ) == {"download_mb": 0, "installed_mb": 0}

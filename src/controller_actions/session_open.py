@@ -169,21 +169,23 @@ class SessionOpenMixin:
                 os._exit(0)
 
     def shutdown_sync(self) -> None:
-        """Bounded atexit fallback; never kills the process itself."""
-        try:
-            asyncio.run(asyncio.wait_for(self.shutdown(terminate=False), timeout=8.0))
-        except Exception as exc:
-            logger.debug("sync shutdown fell back: %s", exc)
-            manager = getattr(self, "desk_manager", None)
-            if manager is not None:
-                try:
-                    manager.shutdown_sync()
-                except Exception:
-                    pass
+        """Atexit teardown: synchronous only.
+
+        Scheduling asyncio work (or page.run_task/wakelock) here runs after the
+        interpreter starts shutting down and raises "cannot schedule new
+        futures". The normal in-app shutdown does the async services; this only
+        guarantees the X servers and guest PTYs are gone.
+        """
+        manager = getattr(self, "desk_manager", None)
+        if manager is not None:
             try:
-                self.session_manager.close_all()
-            except Exception:
-                pass
+                manager.shutdown_sync()
+            except Exception as exc:
+                logger.debug("sync display teardown failed: %s", exc)
+        try:
+            self.session_manager.close_all()
+        except Exception as exc:
+            logger.debug("sync shell teardown failed: %s", exc)
 
     async def exit_app(self) -> None:
         await self.shutdown(terminate=True)

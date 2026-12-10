@@ -104,21 +104,23 @@ def DistroView() -> ft.Control:
         else:
             page.run_task(methods.search_distro, q, limit)
 
-    def _distro_tile(label: str, ref: str) -> ft.Container:
+    def _distro_tile(label: str, ref: str, name: str = "") -> ft.Container:
         # The container name is upstream derive_alias(ref): the last path
         # component, tag stripped ("kalilinux/kali-rolling" → "kali-rolling",
         # "opensuse/tumbleweed" → "tumbleweed", bare names unchanged). Compare
         # THAT, not the raw ref — namespaced refs never equal the name, so
-        # Kali/openSUSE used to show Install while already installed.
-        alias = ref.strip().split("@")[0].split(":")[0].rsplit("/", 1)[-1]
+        # Kali/openSUSE used to show Install while already installed. Images
+        # whose alias is generic (manjarolinux/base -> "base") pass an explicit
+        # name so the tile and the installed container agree.
+        alias = name or ref.strip().split("@")[0].split(":")[0].rsplit("/", 1)[-1]
         installed_names = {r.get("name", "") for r in (st.containers or [])}
         already = alias in installed_names
 
         def _action(_e, r=ref) -> None:
             if already:
-                page.run_task(methods.open_session, r)
+                page.run_task(methods.open_session, alias)
             else:
-                _consent_install(r, ref)
+                _consent_install(r, name or ref)
 
         return card(
             ft.Row(
@@ -273,7 +275,9 @@ def DistroView() -> ft.Control:
     _POPULAR_DISTROS = (
         ("Alpine", "alpine"),
         ("Fedora", "fedora"),
-        ("openSUSE", "opensuse/tumbleweed"),
+        ("openSUSE Tumbleweed", "opensuse/tumbleweed", "tumbleweed"),
+        ("openSUSE Leap", "opensuse/leap", "leap"),
+        ("Manjaro", "manjarolinux/base", "manjaro"),
         ("Kali", "kalilinux/kali-rolling"),
         ("Ubuntu", "ubuntu"),
         ("Debian", "debian"),
@@ -367,7 +371,7 @@ def DistroView() -> ft.Control:
                 color=theme.text_dim(),
             )
         )
-        controls.extend([_distro_tile(label, ref) for label, ref in _POPULAR_DISTROS])
+        controls.extend(_distro_tile(*item) for item in _POPULAR_DISTROS)
         # One banner after the certified-distro list (owner ruling 2026-11-17).
         controls.append(pooled_banner_ad(AD_SLOT_INSTALL_LIST, page))
 

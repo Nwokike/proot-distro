@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import subprocess
 import threading
@@ -144,7 +143,8 @@ class SpawnMixin:
             x11_runtime.consume_closed_marker(session.tag)
             x11_prefs.ensure_defaults()
             x11_runtime.start_activity(session.tag)
-            threading.Thread(target=self._watch_closed_marker, args=(session,), daemon=True).start()
+            # Closing the native window only detaches it: the X server, guest
+            # apps and audio keep running. Stop/Exit is the only teardown.
             # Let the Activity measure its real window before the guest asks
             # Xlorie for a screen size; otherwise a desktop can start at the
             # server's initial landscape default and resize afterwards.
@@ -307,21 +307,6 @@ class SpawnMixin:
                     pass
                 self._stop_sync(session, final_status=DeskStatus.ERROR)
                 self._maybe_stop_pulseaudio()
-
-    def _watch_closed_marker(self, session: DeskSession) -> None:
-        """The X button finishes the Activity; that closes the whole display."""
-        while session.status in (DeskStatus.STARTING, DeskStatus.RUNNING):
-            if session._cancel.is_set():
-                return
-            if x11_runtime.consume_closed_marker(session.tag):
-                loop = session._loop
-                if loop is not None:
-                    try:
-                        asyncio.run_coroutine_threadsafe(self.stop(session.key), loop)
-                    except RuntimeError:
-                        pass
-                return
-            time.sleep(1.0)
 
     def _watch_guest_notifications(self, session: DeskSession) -> None:
         """Daemon: tail the guest's notification log and forward each Notify.

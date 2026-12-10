@@ -1,4 +1,4 @@
-# Architecture (1.3.0)
+# Architecture (2.0.0)
 
 The app is a rootless Linux container host for Android, built with Flet 1.1
 (Python 3.14) and `proot-distro`.
@@ -18,8 +18,8 @@ Key decisions:
 
 - **Xlorie runs in the app**, not in the guest. A container needs no X packages for
   any command. Home is desktop-first: tapping a container opens its desktop; with
-  no desktop the main action installs XFCE or LXQt (RAM only decides which one is
-  recommended), and an app or command stays available as App window. Any other
+  no desktop the main action installs XFCE (recommended for every phone) or
+  LXQt (the lighter option), and an app or command stays available as App window. Any other
   desktop is added from the terminal by saving its start command, which makes the
   card treat it as installed.
 - **The display is a native Android Activity** (Termux:X11's own UI, shipped by
@@ -32,8 +32,10 @@ Key decisions:
   every new shell opened while a display runs inherits the whole environment.
 - **One session per `container:display`**, several displays per container are
   allowed, each in its own tagged Activity window. The server broadcasts its
-  binder to the Activity; the Activity's onDestroy marker tells the manager to
-  stop the session when the user closes the window.
+  binder to the Activity. Closing the native window only detaches it: the
+  onDestroy marker is consumed when the window is reopened, and the X server,
+  guest apps and audio keep running. Only the Running-row Stop or the
+  notification's Exit stops the session.
 - **The microphone is on when a display starts.** The app obtains the Android
   grant before PulseAudio loads the source, so guest apps enumerate it at
   startup; the notification and the Running row can turn it off.
@@ -70,4 +72,4 @@ sha-pinned upstream commit and APK, plus the xkb/font data the server needs.
   at build time (same-or-shorter, NUL-padded).
 - `split_per_abi = true`, `legacy_packaging = true` (extracts the .so files so
   `app_process` can load `libXlorie.so` by path).
-- The APK payload budget is enforced in CI (56 MiB arm64, ≤120 bitmap fonts).
+- The APK payload budget is enforced in CI (64 MiB arm64).

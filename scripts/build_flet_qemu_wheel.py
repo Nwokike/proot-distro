@@ -8,12 +8,12 @@ amd64/i386/armv7/riscv64 Linux images — and an x86_64 device run aarch64 etc.
 
 The Termux binaries are dynamically linked (glib, libdw, libgnutls, libpixman,
 libandroid-shmem), so this wheel also ships the closure NOT already provided by
-flet-xvnc/flet-proot: glib(+pcre2), libdw(+libelf, liblzma), libjson-c.
+flet-x11/flet-proot: glib(+pcre2), libdw(+libelf, liblzma), libjson-c.
 
 AGP only packages files named lib*.so, so each emulator ships as
 opt/lib/<jni>/libqemu-<arch>.so and every DT_NEEDED/SONAME that names a
 versioned soname is rewritten IN PLACE to the bare shipped name (the same
-trick the xvnc/proot builders use — replacements are length-checked).
+trick the proot builder uses — replacements are length-checked).
 
 Usage: uv run python scripts/build_flet_qemu_wheel.py --out wheels
 """

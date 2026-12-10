@@ -142,7 +142,7 @@ def _update_actions(page: ft.Page, data: dict) -> list[ft.Control]:
 async def _check_again(page: ft.Page) -> None:
     """Re-check live; morph the dialog when the feed moved."""
     from components.snack import show_snack
-    from services.update_service import check_for_update
+    from services.update_service import UpdateStatus, check_for_update
 
     try:
         page.pop_dialog()
@@ -153,7 +153,11 @@ async def _check_again(page: ft.Page) -> None:
     except Exception as exc:
         show_snack(page, f"Update check failed: {exc}")
         return
-    if result:
-        show_update_dialog(page, result)
-    else:
+    if result.status is UpdateStatus.UPDATE and result.data:
+        show_update_dialog(page, result.data)
+    elif result.status is UpdateStatus.UP_TO_DATE:
         show_snack(page, f"{APP_NAME} v{APP_VERSION} is up to date")
+    elif result.status is UpdateStatus.NO_FEED:
+        show_snack(page, "no update feed is published yet")
+    else:
+        show_snack(page, "update check failed; try again later")

@@ -171,6 +171,57 @@ def test_hardening_keeps_the_qemu_operand_with_its_flag(monkeypatch, tmp_path):
     assert hard.index("--link2symlink") > hard.index("-q")  # never inside the pair
 
 
+def test_arch_pacman_sandbox_is_actually_disabled(monkeypatch, tmp_path):
+    """The stock pacman.conf has a commented '#DisableSandbox'; a substring
+    check used to see it and leave the sandbox on, so pacman failed with
+    seccomp/sandbox-user errors under proot."""
+    from services.session_service import argv as argv_mod
+
+    monkeypatch.setenv("ANDROID_NATIVE_LIBRARY_DIR", str(tmp_path))
+    rootfs = tmp_path / "arch"
+    (rootfs / "etc").mkdir(parents=True)
+    (rootfs / "var/lib/pacman/local/pacman-7.0.0-1").mkdir(parents=True)
+    pacman = rootfs / "etc" / "pacman.conf"
+    pacman.write_text(
+        "[options]\nHoldPkg = pacman glibc\nCheckSpace\n#DisableSandbox\nDownloadUser = alpm\n",
+        encoding="utf-8",
+    )
+    env, argv = argv_mod._parse_proot_cmd_line(f"env -i proot --rootfs={rootfs} --cwd=/ /bin/sh -l")
+
+    argv_mod._harden_session(dict(env), list(argv), "archlinux")
+    text = pacman.read_text(encoding="utf-8")
+    assert "\nDisableSandbox\n" in text
+    assert "#DisableSandbox" not in text
+    assert "DownloadUser = alpm" in text
+    assert "DownloadUser = root" not in text
+    assert "#CheckSpace" in text
+
+    # A second session must not duplicate the option.
+    argv_mod._harden_session(dict(env), list(argv), "archlinux")
+    assert pacman.read_text(encoding="utf-8").count("DisableSandbox") == 1
+
+
+def test_manjaro_pacman6_does_not_get_the_unknown_directive(monkeypatch, tmp_path):
+    """pacman 6 warns on DisableSandbox on every command; Manjaro base ships 6."""
+    from services.session_service import argv as argv_mod
+
+    monkeypatch.setenv("ANDROID_NATIVE_LIBRARY_DIR", str(tmp_path))
+    rootfs = tmp_path / "manjaro"
+    (rootfs / "etc").mkdir(parents=True)
+    (rootfs / "var/lib/pacman/local/pacman-6.0.2-1").mkdir(parents=True)
+    pacman = rootfs / "etc" / "pacman.conf"
+    pacman.write_text(
+        "[options]\nCheckSpace\n#DisableSandbox\nDownloadUser = alpm\n", encoding="utf-8"
+    )
+    env, argv = argv_mod._parse_proot_cmd_line(f"env -i proot --rootfs={rootfs} --cwd=/ /bin/sh -l")
+
+    argv_mod._harden_session(dict(env), list(argv), "manjaro")
+    text = pacman.read_text(encoding="utf-8")
+    assert "\n#DisableSandbox\n" in text
+    assert "\nDisableSandbox\n" not in text
+    assert "#CheckSpace" in text
+
+
 def test_shared_tmp_does_not_need_the_fallback_import(monkeypatch, tmp_path):
     """When --rootfs is a real dir the fallback branch is skipped; shared_tmp
     must still build its bind (regression: UnboundLocalError)."""

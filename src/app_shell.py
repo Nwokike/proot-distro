@@ -142,6 +142,14 @@ def AppShell() -> ft.Control:
     if background_displays:
         # One tap back to the display that is still running behind this tab.
         names = ", ".join(s.key for s in background_displays)
+
+        def _show_displays(_e=None) -> None:
+            # A shell owns the body while active_session is set; detach it
+            # (do not close it) so the Display tab can actually show.
+            state.active_session = None
+            state.terminal_fullscreen = False
+            set_active_tab(TAB_DISPLAY)
+
         chrome.append(
             ft.Container(
                 content=ft.Row(
@@ -170,7 +178,7 @@ def AppShell() -> ft.Control:
                 ),
                 border_radius=tokens.RADIUS_MD,
                 ink=True,
-                on_click=lambda _e: set_active_tab(TAB_DISPLAY),
+                on_click=_show_displays,
             )
         )
     chrome.append(ft.Container(content=body, expand=True, bgcolor=theme.bg()))

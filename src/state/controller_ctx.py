@@ -85,7 +85,7 @@ class ControllerMethods:
     # Display / X11 sessions — methods take the session key "container:display"
     # (start_display takes the container and picks a display number).
     open_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
-    open_desktop: Callable[[str], Awaitable[None]] = field(default=_noop_async)
+    open_desktop: Callable[..., Awaitable[None]] = field(default=_noop_async)
     open_desktop_install: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     install_desktop: Callable[..., Awaitable[None]] = field(default=_noop_async)
     save_desktop_recipe: Callable[..., Awaitable[str]] = field(default=_noop_async)

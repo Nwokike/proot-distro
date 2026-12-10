@@ -9,7 +9,7 @@ one script under `scripts/` and declared under
 | `flet-proot` | `5.1.107.104` | `build_flet_proot_wheel.py` | [proot.md](proot.md) |
 | `flet-pulseaudio` | `17.0` | `build_flet_pulseaudio_wheel.py` | [pulseaudio.md](pulseaudio.md) |
 | `flet-qemu` | `11.1.4` | `build_flet_qemu_wheel.py` | [qemu.md](qemu.md) |
-| (extension) flet-x11 | `0.1.0` | its own repository (github.com/Nwokike/flet-x11) | — |
+| (extension) flet-x11 | `0.1.3` | its own repository (github.com/Nwokike/flet-x11) | — |
 
 ## Contract
 
@@ -27,7 +27,7 @@ one script under `scripts/` and declared under
 - **jniLibs-only.** These wheels are never imported on desktop; the runtime
   guards the imports (`flet_pulseaudio`, `flet_proot`). QEMU is found by name
   on `PATH` through symlinks; its wheel also carries the shared-library closure
-  (libc++_shared, gnutls, pixman…) the old Xvnc wheel used to provide.
+  (libc++_shared, gnutls, pixman…) QEMU needs.
 - **License/provenance** is generated into `THIRD-PARTY-SOURCES.md`
   (`scripts/generate_third_party_sources.py`) — do not hand-edit that table.
 
@@ -35,10 +35,9 @@ one script under `scripts/` and declared under
 
 ```sh
 uv run python scripts/build_flet_proot_wheel.py       --out wheels
-uv run python scripts/build_flet_xvnc_wheel.py       --out wheels
 uv run python scripts/build_flet_pulseaudio_wheel.py --out wheels
 uv run python scripts/build_flet_qemu_wheel.py       --out wheels
-uv run python scripts/fetch_novnc.py
+# The flet-x11 AAR/wheel is built in github.com/Nwokike/flet-x11.
 ```
 
 CI does the same in the `apk` and `aab` jobs, then audits the built artifact for

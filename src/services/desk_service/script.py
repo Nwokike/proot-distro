@@ -74,6 +74,28 @@ elif command -v matchbox-window-manager >/dev/null 2>&1; then
 fi
 """
 
+    desktop_cache_block = ""
+    base = app_command.strip().split()[0].rsplit("/", 1)[-1]
+    if base in ("startxfce4", "startlxqt"):
+        # Existing containers may predate the install-time icon fix. Rebuild
+        # the caches before the session so libwnck finds a default icon.
+        desktop_cache_block = """if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  for theme in /usr/share/icons/*; do
+    [ -f "$theme/index.theme" ] || continue
+    gtk-update-icon-cache -q -t "$theme" >/dev/null 2>&1 || true
+  done
+fi
+if command -v update-mime-database >/dev/null 2>&1; then
+  update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+if command -v gdk-pixbuf-query-loaders >/dev/null 2>&1; then
+  gdk-pixbuf-query-loaders --update-cache >/dev/null 2>&1 || true
+fi
+if command -v xfconf-query >/dev/null 2>&1; then
+  xfconf-query -c xfwm4 -p /general/use_compositing -s false >/dev/null 2>&1 || true
+fi
+"""
+
     guest_env = guest_display_env(display, pulse=pulse)
     bus = guest_env["DBUS_SESSION_BUS_ADDRESS"]
     pulse_line = (
@@ -110,7 +132,7 @@ if command -v dbus-daemon >/dev/null 2>&1; then
   fi
 fi
 
-{single_app_block}{notify_block}{session_cmd} &
+{desktop_cache_block}{single_app_block}{notify_block}{session_cmd} &
 SESSION_PID=$!
 
 wait "$SESSION_PID" 2>/dev/null

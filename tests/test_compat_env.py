@@ -11,13 +11,41 @@ def test_electron_and_firefox_switches_are_global():
     assert env["ELECTRON_DISABLE_SANDBOX"] == "1"
     assert env["MOZ_DISABLE_CONTENT_SANDBOX"] == "1"
     assert env["MOZ_DISABLE_RDD_SANDBOX"] == "1"
+    assert env["MOZ_FAKE_NO_SANDBOX"] == "1"
+    assert env["LIBGL_ALWAYS_SOFTWARE"] == "1"
+    assert env["GDK_BACKEND"] == "x11"
+    assert env["QT_QPA_PLATFORM"] == "xcb"
+    assert env["MOZ_ENABLE_WAYLAND"] == "0"
     assert "--no-sandbox" in env["CHROMIUM_FLAGS"]
+    assert "--no-sandbox" in env["CHROMIUM_USER_FLAGS"]  # Alpine launcher
 
 
 def test_display_env_carries_compat():
     env = guest_display_env(0)
     assert env["DISPLAY"] == ":0"
     assert env["ELECTRON_DISABLE_SANDBOX"] == "1"
+    assert env["MOZ_FAKE_NO_SANDBOX"] == "1"
+    assert env["LIBGL_ALWAYS_SOFTWARE"] == "1"
+
+
+def test_existing_xfce_gets_runtime_fixes(tmp_path):
+    from services import desktop_setup
+
+    rootfs = tmp_path / "rootfs"
+    (rootfs / "usr" / "bin").mkdir(parents=True)
+    (rootfs / "usr" / "bin" / "startxfce4").write_text("", encoding="utf-8")
+    autostart = rootfs / "etc" / "xdg" / "autostart"
+    autostart.mkdir(parents=True)
+    broken = autostart / "xfce4-power-manager.desktop"
+    broken.write_text("[Desktop Entry]\n", encoding="utf-8")
+
+    desktop_setup.prepare_runtime(rootfs)
+
+    assert not broken.exists()
+    assert (autostart / "xfce4-power-manager.desktop.disabled-by-proot").is_file()
+    xfwm = rootfs / "etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml"
+    assert "use_compositing" in xfwm.read_text(encoding="utf-8")
+    assert 'value="false"' in xfwm.read_text(encoding="utf-8")
 
 
 def test_profile_script_is_idempotent(tmp_path):

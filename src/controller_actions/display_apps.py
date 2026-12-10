@@ -40,6 +40,9 @@ class DisplayAppsMixin:
 
         from services import shortcut_service
 
+        if not any(row.get("name") == container for row in (state.containers or [])):
+            self.show_snack(f"This Linux was removed: {container}")
+            return
         shortcut_id = "pd:" + hashlib.sha256(f"{container}\0{command}".encode()).hexdigest()[:24]
         result = await asyncio.to_thread(
             shortcut_service.pin,
@@ -54,6 +57,8 @@ class DisplayAppsMixin:
             self.show_snack("confirm the shortcut on your home screen")
         elif result == "dynamic":
             self.show_snack("shortcut added to the app's long-press menu")
+        elif isinstance(result, str) and result.startswith("error:"):
+            self.show_snack(f"could not add the shortcut: {result[6:].strip()}")
         else:
             self.show_snack("could not add the shortcut")
 
@@ -142,6 +147,7 @@ class DisplayAppsMixin:
         now = time.monotonic()
         detected = dict(state.detected_apps or {})
         stamps = dict(state.detected_apps_at or {})
+        previous = list(detected.get(container) or [])
         if force:
             probe_cache.drop("apps", container)
             detected.pop(container, None)
@@ -197,15 +203,31 @@ class DisplayAppsMixin:
                 if item is not None
             ]
             # Every probe ERRORED (as opposed to a clean "not installed"): the
-            # answer is unknown, so do not pin "no apps" in the cache.
+            # answer is unknown, so keep the previous list and do not pin an
+            # empty answer in the cache.
             if errors["count"] == len(APP_PRESETS) or (scan_failed and errors["count"]):
-                detected[container] = found
+                if force:
+                    detected[container] = found
                 stamps[container] = now
                 state.detected_apps = detected
                 state.detected_apps_at = stamps
                 return
-        probe_cache.store("apps", container, found)
-        detected[container] = found
+        if force:
+            merged = found
+        else:
+            # A partial/timeout scan must not make an app disappear from the
+            # list; merge by command and let the explicit Refresh replace it.
+            by_cmd = {
+                str(item.get("cmd")): item
+                for item in previous
+                if isinstance(item, dict) and item.get("cmd")
+            }
+            for item in found:
+                if isinstance(item, dict) and item.get("cmd"):
+                    by_cmd[str(item["cmd"])] = item
+            merged = list(by_cmd.values())
+        probe_cache.store("apps", container, merged)
+        detected[container] = merged
         stamps[container] = now
         state.detected_apps = detected
         state.detected_apps_at = stamps

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Upstream | Termux PRoot 5.1.107.102, libtalloc 2.5.0, libandroid-shmem 0.7 |
+| Upstream | Termux PRoot 5.1.107.104, libtalloc 2.5.0, libandroid-shmem 0.7 |
 | Builder | `scripts/build_flet_proot_wheel.py` |
-| App pin | `flet-proot==5.1.107.102` |
+| App pin | `flet-proot==5.1.107.104` |
 | Ships | `libproot.so`, `libproot-loader.so`, `libtalloc.so`, `libandroid-shmem.so` |
 
 ## Why

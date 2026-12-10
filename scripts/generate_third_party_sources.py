@@ -211,7 +211,7 @@ def generate_markdown() -> str:
         "",
         "QEMU user-mode emulators (all four non-host architectures) and their full",
         "runtime closure (glib, gnutls, pixman, libc++ and friends — the shared-library",
-        "set the old Xvnc payload used to provide). QEMU is GPL-2.0; the written offer",
+        "set QEMU needs). QEMU is GPL-2.0; the written offer",
         "above covers it:",
         "",
         "| Package | Version | License | Upstream Source | Termux Pool URL | SHA-256 |",

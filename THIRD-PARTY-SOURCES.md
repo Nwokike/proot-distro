@@ -1,4 +1,4 @@
-# Third-Party Sources — proot-distro v1.3.0 (Build 6)
+# Third-Party Sources — proot-distro v2.0.0 (Build 7)
 
 This application incorporates third-party software components licensed under free and
 open-source software licenses, including the GNU General Public License (GPL).
@@ -8,7 +8,7 @@ open-source software licenses, including the GNU General Public License (GPL).
 The complete machine-readable Corresponding Source for the GPL-licensed components
 (PRoot, Termux:X11's Xlorie, PulseAudio, QEMU, talloc and friends) and for this application
 is available at:
-https://github.com/Nwokike/proot-distro/tree/v1.3.0/
+https://github.com/Nwokike/proot-distro/tree/v2.0.0/
 and via GitHub Releases at: https://github.com/Nwokike/proot-distro/releases/latest
 
 This offer is valid for at least three (3) years from the date of release to any third
@@ -74,7 +74,7 @@ sink/source, native-protocol-tcp) and its runtime closure:
 
 QEMU user-mode emulators (all four non-host architectures) and their full
 runtime closure (glib, gnutls, pixman, libc++ and friends — the shared-library
-set the old Xvnc payload used to provide). QEMU is GPL-2.0; the written offer
+set QEMU needs). QEMU is GPL-2.0; the written offer
 above covers it:
 
 | Package | Version | License | Upstream Source | Termux Pool URL | SHA-256 |

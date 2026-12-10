@@ -9,6 +9,7 @@ from core import theme, tokens
 from core.state import state
 from screens.container_actions import container_menu_items
 from screens.formatting import format_size
+from services import desktop_catalog
 
 
 def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> ft.Control:
@@ -93,6 +94,55 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
     )
     actions = [btn_primary, *([] if probe_error else [btn_app]), btn_terminal]
 
+    def _desktop_choices():
+        choices = []
+        for recipe_id, present in (caps.get("desktops") or {}).items():
+            recipe = desktop_catalog.BY_ID.get(recipe_id)
+            if present and recipe is not None:
+                choices.append(recipe)
+        selected = str((state.desktop_selection or {}).get(cname) or "")
+        for item in state.desktop_recipes or []:
+            if str(item.get("id") or "") != selected:
+                continue
+            try:
+                choices.append(desktop_catalog.from_user(item))
+            except TypeError, ValueError:
+                pass
+        return choices
+
+    def _choose_desktop(_e=None) -> None:
+        choices = _desktop_choices()
+        if not choices:
+            return
+
+        def _open(recipe) -> None:
+            page.pop_dialog()
+            page.run_task(methods.open_desktop, cname, recipe.id)
+
+        page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("Open which desktop?", size=tokens.FONT_LG),
+                content=ft.Column(
+                    [
+                        ft.ListTile(
+                            leading=ft.Icon(ft.Icons.DESKTOP_WINDOWS, color=theme.primary()),
+                            title=ft.Text(recipe.label, size=tokens.FONT_SM),
+                            subtitle=ft.Text(
+                                recipe.start_command,
+                                size=tokens.FONT_XS,
+                                color=theme.text_dim(),
+                            ),
+                            on_click=lambda _e, item=recipe: _open(item),
+                        )
+                        for recipe in choices
+                    ],
+                    spacing=tokens.SPACE_XXS,
+                    tight=True,
+                ),
+                actions=[ft.TextButton("Cancel", on_click=lambda _e: page.pop_dialog())],
+            )
+        )
+
     menu_items: list[ft.PopupMenuItem] = []
     if probe_error:
         menu_items.append(
@@ -104,6 +154,14 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
         )
         menu_items.append(ft.PopupMenuItem(content=ft.Divider(height=1)))
     else:
+        if len(_desktop_choices()) > 1:
+            menu_items.append(
+                ft.PopupMenuItem(
+                    icon=ft.Icons.LIST_ROUNDED,
+                    content=ft.Text("Choose desktop…", size=tokens.FONT_SM),
+                    on_click=_choose_desktop,
+                )
+            )
         menu_items.append(
             ft.PopupMenuItem(
                 icon=ft.Icons.DESKTOP_WINDOWS,

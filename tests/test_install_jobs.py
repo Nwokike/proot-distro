@@ -71,6 +71,8 @@ def test_dismiss_removes_record_and_log():
     store = _store()
     job = store.start(kind="desktop", target="debian", title="XFCE in debian")
     log = Path(job.log_path)
+    store.dismiss(job.id)  # active jobs cannot lose their record/log
+    assert store.get(job.id) is not None and log.is_file()
     store.finish(job, install_jobs.JobStatus.FAILED, stage="failed")
     assert log.is_file()
 

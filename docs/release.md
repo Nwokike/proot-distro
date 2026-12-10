@@ -20,8 +20,8 @@ Four places must agree before a release (CI's `quality` job fails otherwise):
 
 ```bash
 git push
-git tag -d v1.2.0 && git push origin :refs/tags/v1.2.0
-git tag v1.2.0 && git push origin v1.2.0
+git tag -d v2.0.0 && git push origin :refs/tags/v2.0.0
+git tag v2.0.0 && git push origin v2.0.0
 ```
 
 ## Release notes

@@ -5,7 +5,7 @@ from __future__ import annotations
 import flet as ft
 
 from components.ui import house_field
-from core import device_info, theme, tokens
+from core import theme, tokens
 from core.state import state
 from screens.display_sheets.common import _dialog_height, _sheet_width
 from services import desktop_catalog
@@ -31,17 +31,31 @@ def _recipes() -> list:
     return recipes
 
 
-def _size_text(recipe, sizes: dict) -> str:
-    exact = sizes.get(recipe.id) or {}
-    download = exact.get("download_mb") or recipe.download_mb
-    installed = exact.get("installed_mb") or recipe.disk_mb
-    label = "exact" if exact else "estimate"
-    if download and installed:
-        return f"~{download} MB download · ~{installed} MB installed ({label})"
-    if download:
-        return f"~{download} MB download ({label})"
+def _size_text(recipe, sizes: dict, calculating: bool = False) -> str:
     if recipe.source == "user":
         return "Custom desktop"
+    if calculating:
+        return "calculating exact size… (shared packages are reused)"
+    exact = sizes.get(recipe.id)
+    if exact is not None:
+        download = int(exact.get("download_mb") or 0)
+        installed = int(exact.get("installed_mb") or 0)
+        if not download and not installed:
+            return "no new download; shared packages are already installed"
+        if download and installed:
+            return f"~{download} MB download · ~{installed} MB installed (exact for this container)"
+        if download:
+            return f"~{download} MB download (exact for this container)"
+        return f"~{installed} MB installed (exact for this container)"
+    download = recipe.download_mb
+    installed = recipe.disk_mb
+    if download and installed:
+        return (
+            f"~{download} MB first install · ~{installed} MB installed "
+            "(estimate; shared packages are reused)"
+        )
+    if download:
+        return f"~{download} MB first install (estimate; shared packages are reused)"
     return "Size unknown until calculated"
 
 
@@ -49,8 +63,7 @@ def show_desktop_install_sheet(
     page: ft.Page, methods, container: str, caps: dict, select_id: str | None = None
 ) -> None:
     pm = provision.package_manager_for(caps)
-    ram = device_info.total_ram_mb()
-    recommended = desktop_catalog.recommend_desktop(ram)
+    recommended = "xfce"
     recipes = _recipes()
     if select_id:
         selected = next(
@@ -58,7 +71,7 @@ def show_desktop_install_sheet(
         )
     else:
         selected = recommended or "xfce"
-    ui: dict = {"selected": selected, "scripts": {}, "sizes": {}}
+    ui: dict = {"selected": selected, "scripts": {}, "sizes": {}, "calculating": set()}
 
     def _recipe(recipe_id: str):
         return next((item for item in recipes if item.id == recipe_id), None)
@@ -151,7 +164,7 @@ def show_desktop_install_sheet(
                         color=theme.text_dim(),
                     ),
                     ft.Text(
-                        _size_text(recipe, ui["sizes"]),
+                        _size_text(recipe, ui["sizes"], recipe.id in ui["calculating"]),
                         size=tokens.FONT_XXS,
                         color=theme.text_dim(),
                     ),
@@ -181,12 +194,8 @@ def show_desktop_install_sheet(
     rows = ft.Column(spacing=tokens.SPACE_XS, tight=True)
     advanced = ft.Column(spacing=tokens.SPACE_XS, tight=True)
     install_btn = ft.FilledButton("Install", on_click=lambda _e: _install())
-    recommended_label = desktop_catalog.BY_ID[recommended].label if recommended else ""
-    header_text = (
-        f"{round(ram / 1024)} GB RAM · {recommended_label} recommended"
-        if ram and recommended
-        else ("RAM unknown" if not ram else f"{round(ram / 1024)} GB RAM")
-    )
+    recommended_label = desktop_catalog.BY_ID[recommended].label
+    header_text = f"{recommended_label} recommended · LXQt is the lighter option"
     header = ft.Text(
         header_text + (f" · package manager: {pm}" if pm else " · no package manager detected"),
         size=tokens.FONT_XXS,
@@ -278,6 +287,28 @@ def show_desktop_install_sheet(
         except RuntimeError:
             pass
 
+    def _auto_size(recipe=None) -> None:
+        """Show the real size for this container, not a first-install estimate."""
+        recipe = recipe or _recipe(ui["selected"])
+        if recipe is None or recipe.source == "user" or not state.online:
+            return
+        if recipe.id in ui["sizes"] or recipe.id in ui["calculating"]:
+            return
+        ui["calculating"].add(recipe.id)
+        _refresh()
+
+        async def _do() -> None:
+            try:
+                result = await methods.estimate_desktop_size(container, recipe.id)
+            except Exception:
+                result = None
+            ui["calculating"].discard(recipe.id)
+            if result:
+                ui["sizes"][recipe.id] = result
+            _refresh()
+
+        page.run_task(_do)
+
     def _calculate(recipe) -> None:
         async def _do() -> None:
             result = await methods.estimate_desktop_size(container, recipe.id)
@@ -306,6 +337,7 @@ def show_desktop_install_sheet(
         ui["selected"] = recipe.id
         _script(recipe)
         _refresh_later()
+        _auto_size(recipe)
 
     def _install() -> None:
         recipe = _recipe(ui["selected"])
@@ -355,6 +387,11 @@ def show_desktop_install_sheet(
     body = ft.Column(
         controls=[
             header,
+            ft.Text(
+                "You can install both; the second desktop reuses shared packages.",
+                size=tokens.FONT_XXS,
+                color=theme.text_dim(),
+            ),
             rows,
             advanced,
             ft.Row(
@@ -384,3 +421,4 @@ def show_desktop_install_sheet(
     )
     _refresh()
     page.show_dialog(dialog)
+    _auto_size()

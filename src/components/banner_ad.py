@@ -18,7 +18,7 @@ from core.constants import AD_EVERY_ROWS
 
 logger = logging.getLogger(__name__)
 
-# Production unit ID (owner's AdMob account); CI fails on Google test IDs.
+# Production unit ID; CI fails on Google test IDs.
 BANNER_ID_ANDROID = "ca-app-pub-5679949845754640/4029827969"
 
 _BANNER_POOL: dict[str, Control] = {}
