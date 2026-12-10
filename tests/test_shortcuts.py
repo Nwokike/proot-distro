@@ -18,11 +18,12 @@ def test_shortcut_api_uses_framework_classes_only():
     assert "android.content.pm.ShortcutInfo$Builder" in source
 
 
-def test_shortcut_payload_is_stored_as_a_java_string():
-    """ShortcutInfo persists Intent extras; char[] is rejected."""
+def test_shortcut_payload_travels_in_the_data_uri():
+    """ShortcutInfo rejects non-persistable Bundle extras; use the URI instead."""
     source = (ROOT / "src" / "services" / "shortcut_service.py").read_text(encoding="utf-8")
-    assert 'JString = autoclass("java.lang.String")' in source
-    assert "intent.putExtra(EXTRA, JString(payload))" in source
+    assert "intent.putExtra" not in source
+    assert "intent.setData(Uri.parse(_payload_uri(payload)))" in source
+    assert "Builder(activity)" in source and ".setId(str(shortcut_id))" in source
 
 
 def test_payload_uri_round_trip():

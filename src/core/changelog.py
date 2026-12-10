@@ -33,7 +33,7 @@ CHANGELOG: dict[str, str] = {
         "• Detected .desktop apps show their real icons; apps without one keep the generic icon\n"
         "• Home is desktop-first: tapping a container opens its desktop; with no desktop the main action is Install desktop, and Manual display stays beside it\n"
         "• Install desktop offers XFCE and LXQt. XFCE is recommended for every phone; LXQt stays as the lighter option. Both have the live package log and Stop, and any other desktop can be added by its start command after installing it in the terminal\n"
-        "• Pin any preset or detected app to the Android home screen with its real icon; the launch payload is stored as an Android String, so pinning works (a char array was rejected by PersistableBundle). Tapping it starts that app on a display with the app-wide proot compatibility environment, and a removed container is reported instead of crashing\n"
+        "• Pin any preset or detected app to the Android home screen with its real icon; the signed payload travels in the shortcut's data URI, so ShortcutInfo no longer rejects a Bundle extra. Tapping it starts that app on a display with the app-wide proot compatibility environment, and a removed container is reported instead of crashing\n"
         "• Pinned shortcuts are signed with a per-install key, so another app cannot forge a deep link that runs a command in your container\n"
         "• Multiple displays run side by side, each in its own tagged native window\n"
         "• The light theme uses the app icon's exact navy (#001761) for primary actions, and the Home and Display buttons now say Manual display\n"

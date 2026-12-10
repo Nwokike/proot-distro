@@ -152,7 +152,6 @@ def pin(
             return None
         Intent = autoclass("android.content.Intent")
         Uri = autoclass("android.net.Uri")
-        JString = autoclass("java.lang.String")
         payload = signed_payload(
             {"container": container, "command": command, "options": options or {}}
         )
@@ -161,15 +160,16 @@ def pin(
         intent = Intent()
         intent.setComponent(activity.getComponentName())
         intent.setAction(Intent.ACTION_VIEW)
+        # The signed payload travels in the intent data URI. A Bundle extra is
+        # rejected by ShortcutInfo's PersistableBundle (char[] is not a
+        # persistable type), so no putExtra here.
         intent.setData(Uri.parse(_payload_uri(payload)))
-        # putExtra(String, ...) would pick the char[] overload for a Python
-        # str; ShortcutInfo only persists a real java.lang.String.
-        intent.putExtra(EXTRA, JString(payload))
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         Builder = autoclass("android.content.pm.ShortcutInfo$Builder")
         shortcut = (
-            Builder(activity, str(shortcut_id))
+            Builder(activity)
+            .setId(str(shortcut_id))
             .setActivity(activity.getComponentName())
             .setShortLabel(str(label)[:40])
             .setLongLabel(str(label)[:80])
@@ -194,11 +194,16 @@ def launch_payload() -> dict | None:
         intent = activity.getIntent()
         if intent is None:
             return None
-        raw = intent.getStringExtra(EXTRA)
-        if not raw:
-            return payload_from_uri(str(intent.getDataString() or ""))
-        intent.removeExtra(EXTRA)
-        return _verify(str(raw))
+        raw = None
+        try:
+            raw = intent.getStringExtra(EXTRA)
+        except Exception:
+            # Older shortcuts stored a char[] extra; fall through to the URI.
+            raw = None
+        if raw:
+            intent.removeExtra(EXTRA)
+            return _verify(str(raw))
+        return payload_from_uri(str(intent.getDataString() or ""))
     except Exception as exc:
         logger.debug("shortcut payload unavailable: %s", exc)
         return None
