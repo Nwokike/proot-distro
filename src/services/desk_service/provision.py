@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import threading
 from pathlib import Path
 
 import httpx
@@ -12,6 +13,63 @@ import httpx
 from services import desktop_catalog, desktop_setup, session_service
 
 logger = logging.getLogger(__name__)
+
+# apt, zypper and pacman take one system-wide lock per container, so a size
+# dry-run and an install in the same container must never overlap. The lock is
+# per container (rootfs), not global: different containers stay parallel.
+_STATE_LOCK = threading.Lock()
+_OP_LOCKS: dict[str, threading.Lock] = {}
+_ACTIVE_ESTIMATES: dict[str, object] = {}
+_INSTALLING: set[str] = set()
+
+_LOCK_MARKERS = (
+    "system management is locked",
+    "could not get lock",
+    "is held by process",
+    "unable to lock directory",
+    "database is locked",
+    "unable to lock database",
+    "could not lock database",
+)
+
+
+def _op_lock(container: str) -> threading.Lock:
+    with _STATE_LOCK:
+        return _OP_LOCKS.setdefault(container, threading.Lock())
+
+
+def _is_installing(container: str) -> bool:
+    with _STATE_LOCK:
+        return container in _INSTALLING
+
+
+def _begin_install(container: str) -> None:
+    """Mark an install and stop its live size check, which holds the lock."""
+    with _STATE_LOCK:
+        _INSTALLING.add(container)
+        session = _ACTIVE_ESTIMATES.get(container)
+    if session is not None:
+        try:
+            session.stop()
+        except Exception as exc:
+            logger.debug("size check stop failed for %s: %r", container, exc)
+
+
+def _end_install(container: str) -> None:
+    with _STATE_LOCK:
+        _INSTALLING.discard(container)
+
+
+def lock_conflict(output: str) -> str | None:
+    """The friendly message when another package manager holds the lock."""
+    text = (output or "").lower()
+    if any(marker in text for marker in _LOCK_MARKERS):
+        return (
+            "Another package manager is using this container. "
+            "Wait for it to finish, then tap Retry."
+        )
+    return None
+
 
 MOZILLA_KEY_URL = "https://packages.mozilla.org/apt/repo-signing-key.gpg"
 MOZILLA_KEYRING = "etc/apt/keyrings/packages.mozilla.org.asc"
@@ -136,6 +194,8 @@ def _ensure_mozilla_repo(caps: dict) -> bool:
 def install_script(caps: dict, desktop_env: str = "xfce", edited_script: str | None = None) -> str:
     recipe = desktop_catalog.BY_ID.get(desktop_env)
     pm = package_manager_for(caps)
+    if recipe is not None and desktop_catalog.blocked(recipe, pm):
+        raise ValueError(f"{recipe.label} cannot start under proot in this container")
     if recipe is None or pm is None or not desktop_catalog.available(recipe, pm):
         if edited_script is not None and edited_script.strip():
             return edited_script
@@ -152,6 +212,10 @@ def size_command(caps: dict, desktop_env: str = "xfce") -> str | None:
     pm = package_manager_for(caps)
     if recipe is None or pm is None or not desktop_catalog.available(recipe, pm):
         return None
+    if pm in ("pacman", "apk"):
+        # pacman -Sp takes db.lck (trans_init) and apk --simulate gives no
+        # reliable delta; don't race the install for a number we can't use.
+        return None
     return desktop_setup.simulate_command(recipe, pm, os_id=_os_id(caps))
 
 
@@ -163,17 +227,33 @@ async def install(
     on_start=None,
     edited_script: str | None = None,
 ) -> dict:
-    if edited_script is None:
-        await asyncio.to_thread(_ensure_mozilla_repo, caps)
     script = install_script(caps, desktop_env, edited_script=edited_script)
-    return await asyncio.to_thread(
-        session_service.command_capture,
-        container,
-        ["/bin/sh", "-lc", script],
-        timeout=None,
-        on_chunk=on_chunk,
-        on_start=on_start,
-    )
+    # The sheet always passes the script it shows, so this must run for edited
+    # scripts too; otherwise Ubuntu installs its snap wrapper instead.
+    if package_manager_for(caps) == "apt-get" and _os_id(caps) == "ubuntu":
+        repo_ready = await asyncio.to_thread(_ensure_mozilla_repo, caps)
+        wants_firefox = "firefox" in script and "firefox-esr" not in script
+        if not repo_ready and wants_firefox:
+            raise ValueError(
+                "Mozilla's apt repository is unavailable; connect to the internet and try again"
+            )
+
+    def _run() -> dict:
+        _begin_install(container)
+        try:
+            with _op_lock(container):
+                logger.info("desktop install start: %s (%s)", container, desktop_env)
+                return session_service.command_capture(
+                    container,
+                    ["/bin/sh", "-lc", script],
+                    timeout=None,
+                    on_chunk=on_chunk,
+                    on_start=on_start,
+                )
+        finally:
+            _end_install(container)
+
+    return await asyncio.to_thread(_run)
 
 
 def _mb(value: str, unit: str) -> int:
@@ -222,12 +302,34 @@ async def estimate_desktop_size(container: str, caps: dict, desktop_env: str) ->
     if command is None:
         return None
     await asyncio.to_thread(_ensure_mozilla_repo, caps)
-    result = await asyncio.to_thread(
-        session_service.command_capture,
-        container,
-        ["/bin/sh", "-lc", command],
-        timeout=90.0,
-    )
+
+    def _run() -> dict | None:
+        if _is_installing(container):
+            return None
+        with _op_lock(container):
+            if _is_installing(container):
+                return None
+            logger.info("desktop size check start: %s (%s)", container, desktop_env)
+
+            def _on_start(session) -> None:
+                with _STATE_LOCK:
+                    _ACTIVE_ESTIMATES[container] = session
+
+            try:
+                return session_service.command_capture(
+                    container,
+                    ["/bin/sh", "-lc", command],
+                    timeout=90.0,
+                    on_start=_on_start,
+                )
+            finally:
+                with _STATE_LOCK:
+                    _ACTIVE_ESTIMATES.pop(container, None)
+                logger.info("desktop size check end: %s", container)
+
+    result = await asyncio.to_thread(_run)
+    if result is None:
+        return None
     # A dry-run may legitimately exit nonzero: `dnf --assumeno` answers "no"
     # after printing the exact sizes. Parse its output anyway.
     if result.get("timed_out"):

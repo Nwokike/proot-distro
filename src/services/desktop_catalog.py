@@ -25,6 +25,7 @@ class DesktopRecipe:
     browser: dict[str, str] = field(default_factory=dict)
     download_mb: int = 0
     disk_mb: int = 0
+    blocked_pms: tuple[str, ...] = ()
 
 
 XFCE = DesktopRecipe(
@@ -103,6 +104,9 @@ XFCE = DesktopRecipe(
     },
     download_mb=420,
     disk_mb=1400,
+    # Alpine's gdk-pixbuf routes PNG through glycin/bubblewrap, which proot
+    # cannot sandbox; libwnck aborts XFCE. LXQt (Qt) is unaffected.
+    blocked_pms=("apk",),
 )
 
 LXQT = DesktopRecipe(
@@ -259,8 +263,12 @@ def detect_user_recipe(rootfs: Path, recipes: list[dict]) -> DesktopRecipe | Non
     return None
 
 
+def blocked(recipe: DesktopRecipe, pm: str | None) -> bool:
+    return bool(pm and pm in recipe.blocked_pms)
+
+
 def available(recipe: DesktopRecipe, pm: str | None) -> bool:
-    return bool(pm and pm in recipe.packages)
+    return bool(pm and pm in recipe.packages and not blocked(recipe, pm))
 
 
 def recipes_for(pm: str | None) -> tuple[DesktopRecipe, ...]:

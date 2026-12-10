@@ -152,6 +152,7 @@ def pin(
             return None
         Intent = autoclass("android.content.Intent")
         Uri = autoclass("android.net.Uri")
+        JString = autoclass("java.lang.String")
         payload = signed_payload(
             {"container": container, "command": command, "options": options or {}}
         )
@@ -161,7 +162,9 @@ def pin(
         intent.setComponent(activity.getComponentName())
         intent.setAction(Intent.ACTION_VIEW)
         intent.setData(Uri.parse(_payload_uri(payload)))
-        intent.putExtra(EXTRA, payload)
+        # putExtra(String, ...) would pick the char[] overload for a Python
+        # str; ShortcutInfo only persists a real java.lang.String.
+        intent.putExtra(EXTRA, JString(payload))
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         Builder = autoclass("android.content.pm.ShortcutInfo$Builder")
@@ -195,7 +198,7 @@ def launch_payload() -> dict | None:
         if not raw:
             return payload_from_uri(str(intent.getDataString() or ""))
         intent.removeExtra(EXTRA)
-        return _verify(raw)
+        return _verify(str(raw))
     except Exception as exc:
         logger.debug("shortcut payload unavailable: %s", exc)
         return None

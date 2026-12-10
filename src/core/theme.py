@@ -11,12 +11,13 @@ class AppColors:
     WHITE = ft.Colors.WHITE
     BLACK = ft.Colors.BLACK
     # Terminal-native brand: Catppuccin-derived dark, clean light.
+    BRAND_BLUE = "#001761"  # the icon's exact navy
     LIGHT_BG = "#F4F4F8"
     LIGHT_SURFACE = "#FFFFFF"
     LIGHT_SURFACE_ALT = "#EDEDF2"
     LIGHT_TEXT = "#1E1E2E"
     LIGHT_TEXT_DIM = "#5C5C6E"
-    LIGHT_PRIMARY = "#1E66F5"
+    LIGHT_PRIMARY = BRAND_BLUE
 
     DARK_BG = "#121218"
     DARK_SURFACE = "#1E1E2E"
@@ -43,7 +44,7 @@ class AppColors:
     # equivalents for the light palette.
     LIGHT_OK = "#1B7F3B"
     LIGHT_WARN = "#B3261E"
-    LIGHT_ACCENT = "#1E66F5"
+    LIGHT_ACCENT = BRAND_BLUE
 
 
 def _page() -> ft.Page | None:

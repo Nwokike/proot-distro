@@ -19,7 +19,8 @@ Key decisions:
 - **Xlorie runs in the app**, not in the guest. A container needs no X packages for
   any command. Home is desktop-first: tapping a container opens its desktop; with
   no desktop the main action installs XFCE (recommended for every phone) or
-  LXQt (the lighter option), and an app or command stays available as App window. Any other
+  LXQt (the lighter option; the only built-in on Alpine, where XFCE cannot
+  start under proot), and an app or command stays available as App window. Any other
   desktop is added from the terminal by saving its start command, which makes the
   card treat it as installed.
 - **The display is a native Android Activity** (Termux:X11's own UI, shipped by

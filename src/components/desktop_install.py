@@ -19,8 +19,8 @@ def _user_recipe(recipe_id: str) -> dict | None:
     return None
 
 
-def _recipes() -> list:
-    recipes = list(desktop_catalog.BUILTIN_RECIPES)
+def _recipes(pm: str | None = None) -> list:
+    recipes = [recipe for recipe in desktop_catalog.BUILTIN_RECIPES if pm not in recipe.blocked_pms]
     for item in state.desktop_recipes or []:
         if not isinstance(item, dict):
             continue
@@ -29,6 +29,24 @@ def _recipes() -> list:
         except TypeError, ValueError:
             continue
     return recipes
+
+
+def _recommended(pm: str | None) -> str | None:
+    if desktop_catalog.available(desktop_catalog.XFCE, pm):
+        return "xfce"
+    if desktop_catalog.available(desktop_catalog.LXQT, pm):
+        return "lxqt"
+    return None
+
+
+def _header_text(recommended: str | None, pm: str | None) -> str:
+    if recommended == "xfce":
+        text = "XFCE recommended · LXQt is the lighter option"
+    elif recommended == "lxqt":
+        text = "LXQt recommended · XFCE cannot start under proot here"
+    else:
+        text = "No built-in desktop is available for this container"
+    return text + (f" · package manager: {pm}" if pm else " · no package manager detected")
 
 
 def _size_text(recipe, sizes: dict, calculating: bool = False) -> str:
@@ -63,14 +81,15 @@ def show_desktop_install_sheet(
     page: ft.Page, methods, container: str, caps: dict, select_id: str | None = None
 ) -> None:
     pm = provision.package_manager_for(caps)
-    recommended = "xfce"
-    recipes = _recipes()
+    recommended = _recommended(pm)
+    recipes = _recipes(pm)
+    fallback = recipes[0].id if recipes else "xfce"
     if select_id:
         selected = next(
-            (item.id for item in recipes if item.id == select_id), recommended or "xfce"
+            (item.id for item in recipes if item.id == select_id), recommended or fallback
         )
     else:
-        selected = recommended or "xfce"
+        selected = recommended or fallback
     ui: dict = {"selected": selected, "scripts": {}, "sizes": {}, "calculating": set()}
 
     def _recipe(recipe_id: str):
@@ -194,10 +213,8 @@ def show_desktop_install_sheet(
     rows = ft.Column(spacing=tokens.SPACE_XS, tight=True)
     advanced = ft.Column(spacing=tokens.SPACE_XS, tight=True)
     install_btn = ft.FilledButton("Install", on_click=lambda _e: _install())
-    recommended_label = desktop_catalog.BY_ID[recommended].label
-    header_text = f"{recommended_label} recommended · LXQt is the lighter option"
     header = ft.Text(
-        header_text + (f" · package manager: {pm}" if pm else " · no package manager detected"),
+        _header_text(recommended, pm),
         size=tokens.FONT_XXS,
         color=theme.text_dim(),
     )
@@ -223,7 +240,7 @@ def show_desktop_install_sheet(
         rows.controls = [_row(item) for item in recipes]
         recipe = _recipe(ui["selected"])
         if recipe is None:
-            ui["selected"] = recommended or "xfce"
+            ui["selected"] = recommended or fallback
             recipe = _recipe(ui["selected"])
         install_btn.text = "Register" if recipe and recipe.install_mode == "register" else "Install"
         install_btn.disabled = not _can_install(recipe)
@@ -363,7 +380,7 @@ def show_desktop_install_sheet(
                 await methods.delete_desktop_recipe(recipe.id)
                 recipes[:] = _recipes()
                 if ui["selected"] == recipe.id:
-                    ui["selected"] = recommended or "xfce"
+                    ui["selected"] = recommended or fallback
                 _refresh()
 
             page.run_task(_do)

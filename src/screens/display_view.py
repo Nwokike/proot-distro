@@ -173,7 +173,7 @@ def DisplayView() -> ft.Control:
                             expand=True,
                         ),
                         ft.FilledButton(
-                            "App window",
+                            "Single app",
                             icon=ft.Icons.WINDOW_ROUNDED,
                             on_click=_open,
                             height=tokens.CONTROL_SM,

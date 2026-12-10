@@ -45,6 +45,13 @@ class DisplaySessionMixin:
         if recipe is None:
             await self.open_desktop_install(container)
             return
+        pm = desk_service.package_manager_for(self._display_caps(container))
+        if recipe.source == "builtin" and pm and desktop_catalog.blocked(recipe, pm):
+            self.show_snack(
+                f"{recipe.label} cannot start under proot in this container. Install LXQt instead"
+            )
+            await self.open_desktop_install(container)
+            return
         starter = recipe.start_command or "startxfce4"
         # Resume only the desktop itself. A bare X display or another app's
         # individual display must not stand in for the desktop.
@@ -153,19 +160,30 @@ class DisplaySessionMixin:
             busy.discard(container)
         cancelled = bool(job.metadata.get("cancelled"))
         if not result.get("ok"):
+            conflict = (
+                None if cancelled else desk_service.lock_conflict(str(result.get("output") or ""))
+            )
+            stage = (
+                "Install stopped."
+                if cancelled
+                else conflict or f"Install failed (exit {result.get('returncode')})"
+            )
             self.install_jobs.finish(
                 job,
                 install_jobs.JobStatus.CANCELLED if cancelled else install_jobs.JobStatus.FAILED,
-                stage="Install stopped."
-                if cancelled
-                else f"Install failed (exit {result.get('returncode')})",
+                stage=stage,
                 returncode=result.get("returncode"),
             )
-            self.show_snack(
-                "desktop install stopped"
-                if cancelled
-                else f"desktop install failed (exit {result.get('returncode')}); check the display logs"
-            )
+            if cancelled:
+                self.show_snack("desktop install stopped")
+            elif conflict:
+                logger.warning("desktop install lock conflict in %s", container)
+                self.show_snack(conflict)
+            else:
+                self.show_snack(
+                    f"desktop install failed (exit {result.get('returncode')}); "
+                    "check the display logs"
+                )
             await self._update_fgs(force=True)
             self._restore_wakelock()
             return

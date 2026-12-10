@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import secrets
 import shlex
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from services.desktop_catalog import DesktopRecipe
@@ -28,12 +30,19 @@ PM_INSTALL = {
     "xbps": "xbps-install -Sy {packages}",
 }
 
+# Ubuntu's firefox is a 1:1snap1 transitional package; allow the pinned
+# Mozilla deb (no epoch) to replace it instead of installing the snap wrapper.
+PM_INSTALL_UBUNTU = (
+    "DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "
+    "--no-install-recommends {packages}"
+)
+
 PM_BASE = {
     "apt-get": ("dbus-x11",),
     "apk": ("dbus", "dbus-x11"),
     "dnf": ("dbus-daemon", "dbus-tools", "dbus-x11"),
     "pacman": ("dbus",),
-    "zypper": ("dbus-1",),
+    "zypper": ("dbus-1", "dbus-1-daemon"),
     "xbps": ("dbus",),
 }
 
@@ -115,9 +124,9 @@ PM_SIMULATE = {
         "apt-get update >/dev/null 2>&1 && "
         "apt-get -s --no-install-recommends -o Debug::NoLocking=1 install {packages}"
     ),
-    "apk": "apk add --simulate --no-cache {packages}",
+    # pacman -Sp takes db.lck and apk --simulate has no reliable delta; neither
+    # is probed, so the chooser keeps its estimate instead.
     "dnf": "dnf --assumeno install {packages}",
-    "pacman": "pacman -Sp --print-format '%n %s' {packages}",
     "zypper": "zypper --non-interactive install --dry-run {packages}",
     "xbps": "xbps-install -Sny {packages}",
 }
@@ -162,6 +171,27 @@ _AUTOSTART_HIDE = {
     ),
 }
 
+# XFCE's default panel layout references these plugins, but neither works
+# under proot (PulseAudio is provided by the app, and power management has no
+# upower/logind). A missing plugin makes the panel ask to quit/remove, which
+# kills the taskbar; drop the packages and their panel entries.
+_DROP_PANEL_PLUGINS = {"pulseaudio", "power-manager-plugin"}
+_PANEL_DROP_PACKAGES = {
+    "apt-get": (
+        "DEBIAN_FRONTEND=noninteractive apt-get remove -y "
+        "xfce4-pulseaudio-plugin xfce4-power-manager >/dev/null 2>&1 || true"
+    ),
+    "dnf": "dnf remove -y xfce4-pulseaudio-plugin xfce4-power-manager >/dev/null 2>&1 || true",
+    "pacman": (
+        "pacman -R --noconfirm xfce4-pulseaudio-plugin xfce4-power-manager >/dev/null 2>&1 || true"
+    ),
+    "zypper": (
+        "zypper --non-interactive remove xfce4-pulseaudio-plugin xfce4-power-manager "
+        ">/dev/null 2>&1 || true"
+    ),
+    "xbps": ("xbps-remove -y xfce4-pulseaudio-plugin xfce4-power-manager >/dev/null 2>&1 || true"),
+}
+
 # Firefox for Android keeps one content process; desktop Firefox preallocates
 # several and Android's phantom-process killer then stops the whole app. These
 # are defaults only: a user can change them in about:config.
@@ -182,6 +212,70 @@ pref("media.utility-process.enabled", true);
 """
 
 
+def _strip_xfce_panel_plugins(rootfs: Path) -> None:
+    """Drop panel entries for plugins that cannot load under proot."""
+    candidates = [
+        rootfs / "etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml",
+        rootfs / "root/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml",
+        *rootfs.glob("home/*/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"),
+    ]
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            tree = ET.parse(path)  # noqa: S314 - container-generated panel config
+        except ET.ParseError, OSError:
+            continue
+        root = tree.getroot()
+        removed: set[str] = set()
+        for plugins in root.iter("property"):
+            if plugins.get("name") != "plugins":
+                continue
+            for child in list(plugins):
+                if child.tag == "property" and child.get("value") in _DROP_PANEL_PLUGINS:
+                    if child.get("name"):
+                        removed.add(str(child.get("name")))
+                    plugins.remove(child)
+        if not removed:
+            continue
+        ids = {name.removeprefix("plugin-") for name in removed}
+        for prop in root.iter("property"):
+            if prop.get("name") != "plugin-ids":
+                continue
+            for value in list(prop):
+                if value.tag == "value" and value.get("value") in ids:
+                    prop.remove(value)
+        try:
+            tree.write(path, encoding="UTF-8", xml_declaration=True)
+        except OSError:
+            pass
+
+
+def _ensure_machine_id(rootfs: Path) -> None:
+    """D-Bus refuses empty machine-id files; container images often ship them empty."""
+    etc = rootfs / "etc/machine-id"
+    var = rootfs / "var/lib/dbus/machine-id"
+    value = ""
+    try:
+        if etc.is_file():
+            value = etc.read_text(encoding="utf-8", errors="ignore").strip()
+    except OSError:
+        value = ""
+    if len(value) != 32 or any(char not in "0123456789abcdefABCDEF" for char in value):
+        value = secrets.token_hex(16)
+        try:
+            etc.parent.mkdir(parents=True, exist_ok=True)
+            etc.write_text(value + "\n", encoding="utf-8")
+        except OSError:
+            return
+    try:
+        if not var.is_file() or var.stat().st_size == 0:
+            var.parent.mkdir(parents=True, exist_ok=True)
+            var.write_text(value + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def prepare_runtime(rootfs: Path) -> None:
     """Apply desktop fixes to an existing rootfs on every session start.
 
@@ -189,10 +283,13 @@ def prepare_runtime(rootfs: Path) -> None:
     installed before the fix.
     """
     rootfs = Path(rootfs)
+    _ensure_machine_id(rootfs)
     xfce = (rootfs / "usr/bin/startxfce4").is_file()
     lxqt = (rootfs / "usr/bin/startlxqt").is_file()
     if not (xfce or lxqt):
         return
+    if xfce:
+        _strip_xfce_panel_plugins(rootfs)
     autostart = rootfs / "etc/xdg/autostart"
     names = {name for group in _AUTOSTART_HIDE.values() for name in group}
     for name in names:
@@ -303,10 +400,9 @@ def _packages(recipe: DesktopRecipe, pm: str, os_id: str) -> list[str]:
         *recipe.packages.get(pm, ()),
         *((browser,) if browser else ()),
     ]
-    if pm == "zypper":
-        # Tumbleweed ships dbus-1-daemon; Leap ships dbus-1-x11. Asking for the
-        # wrong one makes the whole zypper install fail.
-        packages.append("dbus-1-daemon" if os_id == "opensuse-tumbleweed" else "dbus-1-x11")
+    if pm == "zypper" and os_id != "opensuse-tumbleweed":
+        # Leap ships dbus-launch in dbus-1-x11; Tumbleweed does not have it.
+        packages.append("dbus-1-x11")
     seen: set[str] = set()
     return [package for package in packages if not (package in seen or seen.add(package))]
 
@@ -323,9 +419,18 @@ def script_for(
     packages = _packages(recipe, pm, os_id)
     reliability = _APT_RELIABILITY if pm == "apt-get" else ""
     starter = shlex.quote(recipe.start_command.split()[0])
+    install = PM_INSTALL_UBUNTU if pm == "apt-get" and os_id == "ubuntu" else PM_INSTALL[pm]
+    panel_drop = _PANEL_DROP_PACKAGES.get(pm, "") if recipe.id == "xfce" else ""
+    ubuntu_firefox = ""
+    if pm == "apt-get" and os_id == "ubuntu" and "firefox" in packages:
+        ubuntu_firefox = """if dpkg-query -W -f='${Version}' firefox 2>/dev/null | grep -q '^1:1snap1'; then
+  apt-get remove -y firefox >/dev/null 2>&1 || true
+fi
+"""
     return f"""set -e
 {PM_UPDATE[pm]}
-{reliability}{PM_INSTALL[pm].format(packages=shlex.join(packages))}
+{reliability}{ubuntu_firefox}{install.format(packages=shlex.join(packages))}
+{panel_drop}
 {_setup_script(recipe)}gdk-pixbuf-query-loaders --update-cache >/dev/null 2>&1 || true
 fc-cache -f >/dev/null 2>&1 || true
 update-desktop-database /usr/share/applications >/dev/null 2>&1 || true

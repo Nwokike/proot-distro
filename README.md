@@ -117,7 +117,7 @@ environment to every display and shell, so no per-app checkbox is needed.
   <tr>
     <td>
       <b>A desktop only when you want one.</b><br/><br/>
-      The default path is desktop-first: tapping a container opens its desktop. With no desktop, <b>Install desktop</b> offers XFCE and LXQt. XFCE is recommended for every phone (it is the more complete, familiar desktop and works smoothly on 4 GB); LXQt stays as the lighter option. It installs only the session, window manager, panel, dbus, icon, font and mime packages. Once installed, Open starts that desktop and <b>App window</b> stays beside it. Any other desktop can be added with its start command after installing it in the terminal. This is LXQt with its panel, a file manager and desktop settings.
+      The default path is desktop-first: tapping a container opens its desktop. With no desktop, <b>Install desktop</b> offers XFCE and LXQt. XFCE is recommended for every phone (it is the more complete, familiar desktop and works smoothly on 4 GB); LXQt stays as the lighter option. Alpine is the exception and offers LXQt only, because Alpine's current gdk-pixbuf cannot decode PNG under proot and XFCE's panel aborts; LXQt is unaffected. It installs only the session, window manager, panel, dbus, icon, font and mime packages. Once installed, Open starts that desktop and <b>App window</b> stays beside it. Any other desktop can be added with its start command after installing it in the terminal. This is LXQt with its panel, a file manager and desktop settings.
     </td>
   </tr>
 </table>

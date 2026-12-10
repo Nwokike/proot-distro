@@ -1,4 +1,4 @@
-"""Desktop scope: XFCE and LXQt only, RAM recommendation, custom registration."""
+"""Desktop scope: XFCE and LXQt only, data-driven recommendation, custom registration."""
 
 from __future__ import annotations
 
@@ -12,11 +12,25 @@ from services import desktop_catalog
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_xfce_is_recommended_for_everyone():
-    source = (ROOT / "src" / "components" / "desktop_install.py").read_text(encoding="utf-8")
-    assert 'recommended = "xfce"' in source
-    assert "LXQt is the lighter option" in source
-    assert "RAM unknown" not in source
+def test_xfce_is_recommended_where_it_can_run_and_lxqt_on_alpine():
+    from components.desktop_install import _header_text, _recommended
+
+    assert _recommended("apt-get") == "xfce"
+    assert _recommended("apk") == "lxqt"
+    assert _recommended(None) is None
+    assert "LXQt is the lighter option" in _header_text("xfce", "apt-get")
+    assert "XFCE cannot start under proot here" in _header_text("lxqt", "apk")
+    assert "RAM unknown" not in (ROOT / "src/components/desktop_install.py").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_alpine_offers_lxqt_only(monkeypatch):
+    from components.desktop_install import _recipes
+
+    monkeypatch.setattr(state, "desktop_recipes", [])
+    assert [recipe.id for recipe in _recipes("apk")] == ["lxqt"]
+    assert [recipe.id for recipe in _recipes("apt-get")] == ["xfce", "lxqt"]
 
 
 def test_builtins_are_exactly_xfce_and_lxqt():

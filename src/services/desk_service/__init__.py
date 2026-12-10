@@ -13,6 +13,7 @@ proot_service only).
 from .manager import DeskManager, DeskSession, DeskStatus, session_key, shared_manager
 from .provision import (
     estimate_desktop_size,
+    lock_conflict,
     package_manager_for,
     supported_desktops,
     unsupported_reason,
@@ -29,6 +30,7 @@ __all__ = [
     "desktop_install_script",
     "estimate_desktop_size",
     "install_desktop",
+    "lock_conflict",
     "package_manager_for",
     "session_key",
     "shared_manager",
