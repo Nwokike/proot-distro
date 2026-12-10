@@ -117,7 +117,7 @@ environment to every display and shell, so no per-app checkbox is needed.
   <tr>
     <td>
       <b>A desktop only when you want one.</b><br/><br/>
-      The default path is desktop-first: tapping a container opens its desktop. With no desktop, <b>Install desktop</b> offers XFCE and LXQt. XFCE is recommended for every phone (it is the more complete, familiar desktop and works smoothly on 4 GB); LXQt stays as the lighter option. Alpine is the exception and offers LXQt only, because Alpine's current gdk-pixbuf cannot decode PNG under proot and XFCE's panel aborts; LXQt is unaffected. It installs only the session, window manager, panel, dbus, icon, font and mime packages. Once installed, Open starts that desktop and <b>App window</b> stays beside it. Any other desktop can be added with its start command after installing it in the terminal. This is LXQt with its panel, a file manager and desktop settings.
+      The default path is desktop-first: tapping a container opens its desktop. With no desktop, <b>Install desktop</b> offers XFCE and LXQt. XFCE is recommended for every phone (it is the more complete, familiar desktop and works smoothly on 4 GB); LXQt stays as the lighter option. It installs only the session, window manager, panel, dbus, icon, font and mime packages. Once installed, Open starts that desktop and <b>Manual display</b> stays beside it. Any other desktop can be added with its start command after installing it in the terminal. This is LXQt with its panel, a file manager and desktop settings.
     </td>
   </tr>
 </table>
@@ -160,7 +160,7 @@ session running; tapping the persistent notification reopens it where it was.
   <tr>
     <td>
       <b>Real gestures, real keyboard.</b><br/><br/>
-      One finger drags the mouse, two fingers scroll, pinch zooms. The native window's own toolbar opens the keyboard and extra keys; Settings exposes every Termux:X11 option — resolution, scaling, orientation, input, keyboard, extra keys, user actions and clipboard — with changes applied live and kept after closing the page. The App window sheet repeats the screen options for that launch. The Display tab keeps each session's log with a Copy button so a failure can be reported.
+      One finger drags the mouse, two fingers scroll, pinch zooms. The native window's own toolbar opens the keyboard and extra keys; Settings exposes every Termux:X11 option — resolution, scaling, orientation, input, keyboard, extra keys, user actions and clipboard — with changes applied live and kept after closing the page. The Manual display sheet repeats the screen options for that launch. The Display tab keeps each session's log with a Copy button so a failure can be reported.
     </td>
   </tr>
 </table>
@@ -177,7 +177,7 @@ Playback is unaffected by the mic state.
 
 The audio surface is real: AAudio performance mode, latency, speaker rate, mic
 rate, mic format, mic channels and the PulseAudio resampler are all in
-Settings → Display defaults and in the App window sheet.
+Settings → Display defaults and in the Manual display sheet.
 
 <table>
   <tr>
@@ -244,7 +244,7 @@ tar format.
 | **Login** | User, work dir, env, binds, shared tmp/home, isolated, low ports, hostname, kernel, emulator |
 
 The display, audio and login options live in Settings so every new display
-starts with your choices; the App window sheet exposes the screen
+starts with your choices; the Manual display sheet exposes the screen
 options again for that launch. Every choice is stored and applies to a running
 display immediately.
 

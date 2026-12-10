@@ -156,7 +156,7 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
                     _row(
                         ft.Icons.TERMINAL_ROUNDED,
                         "3 · Launch",
-                        "Open starts the installed desktop (or offers to install one); the terminal icon opens a shell, and App window runs one app or command.",
+                        "Open starts the installed desktop (or offers to install one); the terminal icon opens a shell, and Manual display runs one app, command or desktop of your choice.",
                     ),
                 ),
             ],

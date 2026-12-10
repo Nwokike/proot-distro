@@ -194,8 +194,6 @@ def _ensure_mozilla_repo(caps: dict) -> bool:
 def install_script(caps: dict, desktop_env: str = "xfce", edited_script: str | None = None) -> str:
     recipe = desktop_catalog.BY_ID.get(desktop_env)
     pm = package_manager_for(caps)
-    if recipe is not None and desktop_catalog.blocked(recipe, pm):
-        raise ValueError(f"{recipe.label} cannot start under proot in this container")
     if recipe is None or pm is None or not desktop_catalog.available(recipe, pm):
         if edited_script is not None and edited_script.strip():
             return edited_script

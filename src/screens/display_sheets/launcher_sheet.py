@@ -170,7 +170,9 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
     )
 
     dlg = ft.AlertDialog(
-        title=ft.Text(f"App window: {container}", size=tokens.FONT_LG, weight=ft.FontWeight.BOLD),
+        title=ft.Text(
+            f"Manual display: {container}", size=tokens.FONT_LG, weight=ft.FontWeight.BOLD
+        ),
         content=ft.Column(
             controls=[body],
             scroll=ft.ScrollMode.AUTO,

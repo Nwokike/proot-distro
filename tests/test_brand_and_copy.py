@@ -1,4 +1,4 @@
-"""Brand navy and the two Single app button labels."""
+"""Brand navy and the Manual display feature name."""
 
 from __future__ import annotations
 
@@ -15,10 +15,20 @@ def test_light_primary_matches_the_icon_navy():
     assert "#001761" in (ROOT / "src" / "assets" / "icon.svg").read_text(encoding="utf-8")
 
 
-def test_only_the_home_and_display_buttons_say_single_app():
-    card = (ROOT / "src/screens/container_card.py").read_text(encoding="utf-8")
-    display = (ROOT / "src/screens/display_view.py").read_text(encoding="utf-8")
-    sheet = (ROOT / "src/screens/display_sheets/launcher_sheet.py").read_text(encoding="utf-8")
-    assert card.count('"Single app"') == 1
-    assert '"Single app"' in display
-    assert 'f"App window: {container}"' in sheet
+def test_manual_display_copy_is_used_everywhere():
+    sources = (
+        "src/screens/container_card.py",
+        "src/screens/display_view.py",
+        "src/screens/display_rows.py",
+        "src/screens/display_sheets/launcher_sheet.py",
+        "src/screens/display_sheets/common.py",
+        "src/screens/display_apps_section.py",
+        "src/screens/help/__init__.py",
+        "README.md",
+        "docs/architecture.md",
+    )
+    for name in sources:
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert "Manual display" in text, name
+        assert "App window" not in text, name
+        assert "Single app" not in text, name

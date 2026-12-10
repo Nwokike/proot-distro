@@ -5,6 +5,8 @@ These are runtime switches, not patches:
 - Firefox needs its content/RDD/utility sandboxes off under proot, plus the
   proot-specific MOZ_FAKE_NO_SANDBOX switch (termux/proot#139).
 - Chromium wrappers that honour CHROMIUM_FLAGS get the same treatment.
+- Glycin's image-loader sandbox cannot run inside proot; its documented
+  GLYCIN_DISABLE_SANDBOX sentinel keeps XFCE's icon path alive.
 - Xlorie is a software X server: force software GL and X11 backends so apps do
   not try (and fail) to create a GPU/Wayland context.
 """
@@ -31,6 +33,10 @@ PROOT_COMPAT_ENV: dict[str, str] = {
     # Alpine's /usr/bin/chromium launcher overwrites CHROMIUM_FLAGS from
     # /etc/chromium/chromium.conf and appends this variable instead.
     "CHROMIUM_USER_FLAGS": "--no-sandbox --disable-dev-shm-usage",
+    # Glycin (gdk-pixbuf's PNG/SVG loader) starts bwrap, which cannot nest
+    # inside proot; XFCE's libwnck icon fallback aborts without this. The
+    # sentinel is glycin's documented opt-out, not a free-form switch.
+    "GLYCIN_DISABLE_SANDBOX": "i-know-the-risks",
     "LIBGL_ALWAYS_SOFTWARE": "1",
     "GDK_BACKEND": "x11",
     "QT_QPA_PLATFORM": "xcb",

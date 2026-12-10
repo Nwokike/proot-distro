@@ -19,8 +19,8 @@ def _user_recipe(recipe_id: str) -> dict | None:
     return None
 
 
-def _recipes(pm: str | None = None) -> list:
-    recipes = [recipe for recipe in desktop_catalog.BUILTIN_RECIPES if pm not in recipe.blocked_pms]
+def _recipes() -> list:
+    recipes = list(desktop_catalog.BUILTIN_RECIPES)
     for item in state.desktop_recipes or []:
         if not isinstance(item, dict):
             continue
@@ -43,7 +43,7 @@ def _header_text(recommended: str | None, pm: str | None) -> str:
     if recommended == "xfce":
         text = "XFCE recommended · LXQt is the lighter option"
     elif recommended == "lxqt":
-        text = "LXQt recommended · XFCE cannot start under proot here"
+        text = "LXQt recommended · XFCE is not available for this package manager"
     else:
         text = "No built-in desktop is available for this container"
     return text + (f" · package manager: {pm}" if pm else " · no package manager detected")
@@ -82,7 +82,7 @@ def show_desktop_install_sheet(
 ) -> None:
     pm = provision.package_manager_for(caps)
     recommended = _recommended(pm)
-    recipes = _recipes(pm)
+    recipes = _recipes()
     fallback = recipes[0].id if recipes else "xfce"
     if select_id:
         selected = next(

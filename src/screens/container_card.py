@@ -9,7 +9,7 @@ from core import theme, tokens
 from core.state import state
 from screens.container_actions import container_menu_items
 from screens.formatting import format_size
-from services import desk_service, desktop_catalog
+from services import desktop_catalog
 
 
 def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> ft.Control:
@@ -20,22 +20,11 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
     has_desktop = bool(caps.get("has_desktop"))
     desktop_label = str(caps.get("desktop") or "desktop")
     probe_error = str(caps.get("error") or "")
-    desktop_recipe = desktop_catalog.BY_ID.get(str(caps.get("desktop_id") or ""))
-    pm = desk_service.package_manager_for(caps) if has_desktop else None
-    blocked = bool(
-        has_desktop
-        and desktop_recipe is not None
-        and pm
-        and desktop_catalog.blocked(desktop_recipe, pm)
-    )
 
     if probe_error:
         status_text, status_color = "Could not inspect this container", theme.warn()
     elif has_desktop:
-        status_text = f"Desktop installed: {desktop_label}" + (
-            " (not usable here)" if blocked else ""
-        )
-        status_color = theme.warn() if blocked else theme.ok()
+        status_text, status_color = f"Desktop installed: {desktop_label}", theme.ok()
     else:
         status_text, status_color = "No desktop installed", theme.text_dim()
 
@@ -67,7 +56,7 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
     def _primary(_e=None) -> None:
         if probe_error:
             page.run_task(methods.open_display, cname)
-        elif has_desktop and not blocked:
+        elif has_desktop:
             page.run_task(methods.open_desktop, cname)
         else:
             page.run_task(methods.open_desktop_install, cname)
@@ -76,21 +65,15 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
         page.run_task(methods.open_display, cname)
 
     primary_label = (
-        "App window"
-        if probe_error
-        else ("Install desktop" if (not has_desktop or blocked) else "Open desktop")
+        "Manual display" if probe_error else ("Open desktop" if has_desktop else "Install desktop")
     )
     primary_icon = ft.Icons.WINDOW_ROUNDED if probe_error else ft.Icons.DESKTOP_WINDOWS_ROUNDED
     btn_primary = ft.FilledButton(
         primary_label,
         icon=primary_icon,
-        tooltip="Install a desktop that can run in this container"
-        if blocked
-        else (
-            "Open this container's desktop"
-            if has_desktop
-            else "Install a desktop in this container"
-        ),
+        tooltip="Open this container's desktop"
+        if has_desktop
+        else "Install a desktop in this container",
         on_click=_primary,
         height=tokens.CONTROL_SM,
         style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=tokens.RADIUS_PILL)),
@@ -102,7 +85,7 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
         on_click=lambda _e: page.run_task(methods.open_session, cname),
     )
     btn_app = ft.FilledTonalButton(
-        "Single app",
+        "Manual display",
         icon=ft.Icons.WINDOW_ROUNDED,
         tooltip="Run one app or command on its own display",
         on_click=_app_window,

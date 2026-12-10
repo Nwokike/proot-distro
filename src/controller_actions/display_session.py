@@ -45,13 +45,6 @@ class DisplaySessionMixin:
         if recipe is None:
             await self.open_desktop_install(container)
             return
-        pm = desk_service.package_manager_for(self._display_caps(container))
-        if recipe.source == "builtin" and pm and desktop_catalog.blocked(recipe, pm):
-            self.show_snack(
-                f"{recipe.label} cannot start under proot in this container. Install LXQt instead"
-            )
-            await self.open_desktop_install(container)
-            return
         starter = recipe.start_command or "startxfce4"
         # Resume only the desktop itself. A bare X display or another app's
         # individual display must not stand in for the desktop.

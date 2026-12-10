@@ -286,7 +286,7 @@ def build_apps_section(
             f"No apps match “{query.strip()}”."
             if q
             else (
-                "No saved apps yet. Save a preset from the app window sheet."
+                "No saved apps yet. Save a preset from the Manual display sheet."
                 if kind == "saved"
                 else "No apps yet. Install apps in a container or save a preset."
             )

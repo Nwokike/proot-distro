@@ -29,7 +29,7 @@ def _session_label(session) -> str:
         return f"Desktop ({_DESKTOPS[base]})"
     if getattr(session, "desktop", False):
         return f"Desktop ({base})" if base else "Desktop"
-    return f"App: {command}" if command else "App window"
+    return f"Manual display: {command}" if command else "Manual display"
 
 
 def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:

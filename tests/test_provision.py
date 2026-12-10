@@ -185,21 +185,17 @@ def test_desktops_install_the_icon_cache_and_xrdb():
 
 def test_supported_desktops_follow_the_package_manager():
     assert provision.supported_desktops(_caps("debian")) == ("xfce", "lxqt")
-    assert provision.supported_desktops(_caps("alpine")) == ("lxqt",)
+    assert provision.supported_desktops(_caps("alpine")) == ("xfce", "lxqt")
     assert provision.package_manager_for(_caps("ubuntu", "debian")) == "apt-get"
     assert provision.unsupported_reason(_caps("unknown")) is not None
 
 
-def test_alpine_xfce_is_blocked_even_with_an_edited_script():
-    import pytest
-
+def test_alpine_xfce_is_available_and_installs():
     from services import desktop_catalog
 
-    assert desktop_catalog.available(desktop_catalog.XFCE, "apk") is False
-    assert desktop_catalog.blocked(desktop_catalog.XFCE, "apk") is True
-    assert desktop_catalog.available(desktop_catalog.XFCE, "apt-get") is True
-    with pytest.raises(ValueError, match="cannot start under proot"):
-        provision.install_script(_caps("alpine"), "xfce", edited_script="true")
+    assert desktop_catalog.available(desktop_catalog.XFCE, "apk") is True
+    script = provision.install_script(_caps("alpine"), "xfce")
+    assert "apk add" in script and "xfce4-session" in script
 
 
 def test_probe_error_is_reported_as_a_probe_error():

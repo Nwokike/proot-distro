@@ -18,6 +18,7 @@ def test_electron_and_firefox_switches_are_global():
     assert env["MOZ_ENABLE_WAYLAND"] == "0"
     assert "--no-sandbox" in env["CHROMIUM_FLAGS"]
     assert "--no-sandbox" in env["CHROMIUM_USER_FLAGS"]  # Alpine launcher
+    assert env["GLYCIN_DISABLE_SANDBOX"] == "i-know-the-risks"  # Alpine XFCE icons
 
 
 def test_display_env_carries_compat():
@@ -26,6 +27,7 @@ def test_display_env_carries_compat():
     assert env["ELECTRON_DISABLE_SANDBOX"] == "1"
     assert env["MOZ_FAKE_NO_SANDBOX"] == "1"
     assert env["LIBGL_ALWAYS_SOFTWARE"] == "1"
+    assert env["GLYCIN_DISABLE_SANDBOX"] == "i-know-the-risks"
 
 
 def test_existing_xfce_gets_runtime_fixes(tmp_path):
