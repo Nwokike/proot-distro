@@ -207,6 +207,11 @@ def test_licenses_view_has_compliance_content():
     assert "Software in the Public Interest" in blob  # Debian attribution
     assert "Canonical" in blob  # Ubuntu attribution
     assert "termux/proot" in blob  # upstream source pointers
+    from screens import license_view
+
+    assert "flet-x11" in license_view._PY_DISTS
+    assert "flet-notifications" in license_view._PY_DISTS
+    assert "flet-audio-recorder" in license_view._PY_DISTS
 
 
 def test_theme_modes_resolve():

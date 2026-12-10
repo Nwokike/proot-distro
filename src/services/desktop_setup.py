@@ -116,7 +116,7 @@ PM_SIMULATE = {
         "apt-get -s --no-install-recommends -o Debug::NoLocking=1 install {packages}"
     ),
     "apk": "apk add --simulate --no-cache {packages}",
-    "dnf": "dnf -y --assumeno install {packages}",
+    "dnf": "dnf --assumeno install {packages}",
     "pacman": "pacman -Sp --print-format '%n %s' {packages}",
     "zypper": "zypper --non-interactive install --dry-run {packages}",
     "xbps": "xbps-install -Sny {packages}",

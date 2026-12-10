@@ -115,6 +115,28 @@ def test_edited_script_is_used_verbatim():
     assert script == "apt-get install my-desktop\n"
 
 
+def test_exact_size_parses_a_nonzero_dnf_dry_run(monkeypatch):
+    """`dnf --assumeno` exits nonzero after printing the real sizes."""
+    import asyncio
+
+    from services import session_service
+
+    monkeypatch.setattr(
+        provision, "size_command", lambda _caps, _desktop: "dnf --assumeno install x"
+    )
+    monkeypatch.setattr(
+        session_service,
+        "command_capture",
+        lambda *_args, **_kwargs: {
+            "ok": False,
+            "timed_out": False,
+            "output": "Total download size: 100 M\nInstalled size: 250 M",
+        },
+    )
+    result = asyncio.run(provision.estimate_desktop_size("fedora", {}, "xfce"))
+    assert result == {"download_mb": 100, "installed_mb": 250}
+
+
 def test_size_command_is_available_for_known_families():
     assert "apt-get -s" in (provision.size_command(_caps("debian"), "xfce") or "")
     assert provision.size_command(_caps("unknown"), "xfce") is None
