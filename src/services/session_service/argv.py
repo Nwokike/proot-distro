@@ -9,7 +9,7 @@ import shlex
 from pathlib import Path
 
 from core import storage_paths
-from services import compat_env, desktop_setup, proot_service
+from services import compat_env, desktop_repairs, proot_service
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +84,7 @@ def _harden_session(
         compat_env.ensure_profile_script(rootfs_path)
         compat_env.ensure_chromium_dropin(rootfs_path)
         try:
-            desktop_setup.prepare_runtime(rootfs_path)
+            desktop_repairs.prepare_runtime(rootfs_path)
         except Exception as exc:
             logger.debug("desktop runtime preparation skipped: %r", exc)
 

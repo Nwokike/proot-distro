@@ -40,10 +40,14 @@ def test_debian_xfce_script_is_minimal_and_has_no_guest_x_server():
 
 def test_ubuntu_uses_mozilla_firefox_not_a_snap_or_epiphany():
     script = provision.install_script(_caps("ubuntu"), "xfce")
-    assert "firefox" in script
     assert "--allow-downgrades" in script
     assert "1:1snap1" in script
-    assert "epiphany" not in script
+    assert "dpkg --purge --force-depends" in script
+    assert "apt-cache policy firefox" in script
+    assert "Mozilla Firefox" in script
+    assert "epiphany-browser" in script
+    assert "update-alternatives --set x-www-browser" in script
+    assert "update-alternatives --set www-browser" in script
 
 
 def test_mozilla_repo_files_are_written_into_the_rootfs(tmp_path):
@@ -54,7 +58,26 @@ def test_mozilla_repo_files_are_written_into_the_rootfs(tmp_path):
     prefs = tmp_path / "etc" / "apt" / "preferences.d" / "mozilla"
     assert key.read_bytes().startswith(b"-----BEGIN PGP PUBLIC KEY BLOCK-----")
     assert "packages.mozilla.org" in sources.read_text(encoding="utf-8")
-    assert "Pin: origin packages.mozilla.org" in prefs.read_text(encoding="utf-8")
+    text = prefs.read_text(encoding="utf-8")
+    assert "Pin: origin packages.mozilla.org" in text
+    assert "Pin-Priority: 1001" in text
+    assert "Pin: release o=Ubuntu" in text
+    assert "Pin-Priority: -1" in text
+
+
+def test_ensure_mozilla_repo_repairs_an_old_positive_only_pin(tmp_path):
+    provision.write_mozilla_repo(tmp_path, b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n")
+    prefs = tmp_path / "etc" / "apt" / "preferences.d" / "mozilla"
+    prefs.write_text(
+        "Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n",
+        encoding="utf-8",
+    )
+    caps = _caps("ubuntu", "debian", "apt-get")
+    caps["rootfs"] = str(tmp_path)
+
+    assert provision._ensure_mozilla_repo(caps) is True
+    text = prefs.read_text(encoding="utf-8")
+    assert "Pin: release o=Ubuntu" in text and "Pin-Priority: -1" in text
 
 
 def test_desktop_setup_hides_broken_autostart_entries():
@@ -98,7 +121,7 @@ def test_tumbleweed_and_leap_use_their_real_dbus_and_thunar_names():
 
 
 def test_prepare_runtime_repairs_empty_machine_id(tmp_path):
-    from services import desktop_setup
+    from services import desktop_repairs
 
     rootfs = tmp_path / "rootfs"
     (rootfs / "etc").mkdir(parents=True)
@@ -106,7 +129,7 @@ def test_prepare_runtime_repairs_empty_machine_id(tmp_path):
     (rootfs / "etc/machine-id").write_text("", encoding="utf-8")
     (rootfs / "var/lib/dbus/machine-id").write_text("", encoding="utf-8")
 
-    desktop_setup.prepare_runtime(rootfs)
+    desktop_repairs.prepare_runtime(rootfs)
 
     for name in ("etc/machine-id", "var/lib/dbus/machine-id"):
         value = (rootfs / name).read_text(encoding="utf-8").strip()
@@ -124,7 +147,7 @@ def test_xfce_install_drops_the_two_broken_panel_plugins():
 def test_strip_xfce_panel_plugins_removes_entries_and_ids(tmp_path):
     import xml.etree.ElementTree as ET
 
-    from services import desktop_setup
+    from services import desktop_repairs
 
     rootfs = tmp_path / "rootfs"
     (rootfs / "usr/bin").mkdir(parents=True)
@@ -155,7 +178,7 @@ def test_strip_xfce_panel_plugins_removes_entries_and_ids(tmp_path):
         encoding="utf-8",
     )
 
-    desktop_setup.prepare_runtime(rootfs)
+    desktop_repairs.prepare_runtime(rootfs)
 
     root = ET.parse(panel).getroot()  # noqa: S314 - test fixture
     values = {

@@ -1,0 +1,257 @@
+"""Runtime repairs for existing desktop containers.
+
+These run on every session start, before the guest command: they repair files
+that package installs do not get right under proot (machine-id, XFCE panel
+plugins, stale browser alternatives, old Mozilla apt pins).
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+# Mozilla's repo wins for firefox*, and Ubuntu's snap-transitional package is
+# excluded outright. Both stanzas must live in the same file; Mozilla's own
+# instructions overwrite the first with the second (bug 2083380).
+MOZILLA_PREFS_TEXT = (
+    "Package: firefox*\n"
+    "Pin: origin packages.mozilla.org\n"
+    "Pin-Priority: 1001\n"
+    "\n"
+    "Package: firefox*\n"
+    "Pin: release o=Ubuntu\n"
+    "Pin-Priority: -1\n"
+)
+
+# Autostart entries that fail under proot (no polkitd/logind/upower) and would
+# pop an error dialog on every desktop start. Hidden with a user-level XDG
+# override; the distro's own files are left untouched.
+AUTOSTART_HIDE = {
+    "xfce": (
+        "xfce-polkit",
+        "pulseaudio",
+        "tracker-miner-fs-3",
+        "geoclue-demo-agent",
+        "update-notifier",
+        "xiccd",
+        "print-applet",
+        "blueman",
+        "nm-applet",
+        "org.gnome.Evolution-alarm-notify",
+        "xfce4-power-manager",
+        "xscreensaver",
+        "light-locker",
+    ),
+    "lxqt": (
+        "lxqt-policykit-agent",
+        "lxqt-powermanagement",
+        "pulseaudio",
+        "tracker-miner-fs-3",
+        "geoclue-demo-agent",
+        "update-notifier",
+        "xiccd",
+        "print-applet",
+        "blueman",
+        "nm-applet",
+        "org.gnome.Evolution-alarm-notify",
+    ),
+}
+
+# XFCE's default panel layout references these plugins, but neither works
+# under proot (PulseAudio is provided by the app, and power management has no
+# upower/logind). A missing plugin makes the panel ask to quit/remove, which
+# kills the taskbar.
+_DROP_PANEL_PLUGINS = {"pulseaudio", "power-manager-plugin"}
+
+
+def repair_mozilla_prefs(rootfs: Path) -> None:
+    """Rewrite the old positive-only pin; Ubuntu needs the negative pin too."""
+    keyring = rootfs / "etc/apt/keyrings/packages.mozilla.org.asc"
+    sources = rootfs / "etc/apt/sources.list.d/mozilla.sources"
+    if not (keyring.is_file() and sources.is_file()):
+        return
+    prefs = rootfs / "etc/apt/preferences.d/mozilla"
+    try:
+        if prefs.is_file() and prefs.read_text(encoding="utf-8") == MOZILLA_PREFS_TEXT:
+            return
+        prefs.parent.mkdir(parents=True, exist_ok=True)
+        prefs.write_text(MOZILLA_PREFS_TEXT, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _browser_binary(rootfs: Path) -> str | None:
+    """Guest path of a browser that is not Ubuntu's snap wrapper."""
+    candidates = (
+        ("usr/lib/firefox/firefox", "/usr/lib/firefox/firefox"),
+        ("usr/bin/firefox-esr", "/usr/bin/firefox-esr"),
+        ("usr/bin/firefox", "/usr/bin/firefox"),
+        ("usr/bin/epiphany", "/usr/bin/epiphany"),
+        ("usr/bin/falkon", "/usr/bin/falkon"),
+    )
+    for relative, guest in candidates:
+        path = rootfs / relative
+        if not path.is_file():
+            continue
+        target = path
+        if path.is_symlink():
+            try:
+                target = path.resolve()
+            except OSError:
+                continue
+        if target.is_file():
+            try:
+                head = target.read_text(encoding="utf-8", errors="ignore")[:4096].lower()
+            except OSError:
+                head = ""
+            if "snap" in head:
+                continue
+        return guest
+    return None
+
+
+def _repair_browser_alternative(rootfs: Path) -> None:
+    """Point x-www-browser/www-browser away from a stale snap wrapper."""
+    browser = _browser_binary(rootfs)
+    if browser is None:
+        return
+    for name in ("x-www-browser", "www-browser"):
+        alternative = rootfs / "etc/alternatives" / name
+        if not alternative.is_symlink():
+            continue
+        try:
+            target = str(Path(os.readlink(alternative)))
+        except OSError:
+            continue
+        target_path = (
+            rootfs / target.lstrip("/") if target.startswith("/") else alternative.parent / target
+        )
+        try:
+            wrapped = (
+                target_path.is_file()
+                and "snap"
+                in target_path.read_text(encoding="utf-8", errors="ignore")[:4096].lower()
+            )
+        except OSError:
+            wrapped = False
+        if not wrapped:
+            continue
+        try:
+            alternative.unlink()
+            alternative.symlink_to(browser)
+        except OSError:
+            pass
+
+
+def _strip_xfce_panel_plugins(rootfs: Path) -> None:
+    """Drop panel entries for plugins that cannot load under proot."""
+    candidates = [
+        rootfs / "etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml",
+        rootfs / "root/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml",
+        *rootfs.glob("home/*/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"),
+    ]
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            tree = ET.parse(path)  # noqa: S314 - container-generated panel config
+        except ET.ParseError, OSError:
+            continue
+        root = tree.getroot()
+        removed: set[str] = set()
+        for plugins in root.iter("property"):
+            if plugins.get("name") != "plugins":
+                continue
+            for child in list(plugins):
+                if child.tag == "property" and child.get("value") in _DROP_PANEL_PLUGINS:
+                    if child.get("name"):
+                        removed.add(str(child.get("name")))
+                    plugins.remove(child)
+        if not removed:
+            continue
+        ids = {name.removeprefix("plugin-") for name in removed}
+        for prop in root.iter("property"):
+            if prop.get("name") != "plugin-ids":
+                continue
+            for value in list(prop):
+                if value.tag == "value" and value.get("value") in ids:
+                    prop.remove(value)
+        try:
+            tree.write(path, encoding="UTF-8", xml_declaration=True)
+        except OSError:
+            pass
+
+
+def _ensure_machine_id(rootfs: Path) -> None:
+    """D-Bus refuses empty machine-id files; container images often ship them empty."""
+    etc = rootfs / "etc/machine-id"
+    var = rootfs / "var/lib/dbus/machine-id"
+    value = ""
+    try:
+        if etc.is_file():
+            value = etc.read_text(encoding="utf-8", errors="ignore").strip()
+    except OSError:
+        value = ""
+    if len(value) != 32 or any(char not in "0123456789abcdefABCDEF" for char in value):
+        value = secrets.token_hex(16)
+        try:
+            etc.parent.mkdir(parents=True, exist_ok=True)
+            etc.write_text(value + "\n", encoding="utf-8")
+        except OSError:
+            return
+    try:
+        if not var.is_file() or var.stat().st_size == 0:
+            var.parent.mkdir(parents=True, exist_ok=True)
+            var.write_text(value + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def prepare_runtime(rootfs: Path) -> None:
+    """Apply desktop fixes to an existing rootfs on every session start."""
+    rootfs = Path(rootfs)
+    repair_mozilla_prefs(rootfs)
+    _repair_browser_alternative(rootfs)
+    _ensure_machine_id(rootfs)
+    xfce = (rootfs / "usr/bin/startxfce4").is_file()
+    lxqt = (rootfs / "usr/bin/startlxqt").is_file()
+    if not (xfce or lxqt):
+        return
+    if xfce:
+        _strip_xfce_panel_plugins(rootfs)
+    autostart = rootfs / "etc/xdg/autostart"
+    names = {name for group in AUTOSTART_HIDE.values() for name in group}
+    for name in names:
+        source = autostart / f"{name}.desktop"
+        if not source.is_file():
+            continue
+        target = source.with_name(source.name + ".disabled-by-proot")
+        if target.exists():
+            # A package reinstall recreated the autostart file; drop it again.
+            try:
+                source.unlink()
+            except OSError:
+                pass
+            continue
+        try:
+            source.rename(target)
+        except OSError:
+            pass
+    if xfce:
+        target = rootfs / "etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml"
+        if not target.is_file():
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<channel name="xfwm4" version="1.0">\n'
+                    '  <property name="general" type="empty">\n'
+                    '    <property name="use_compositing" type="bool" value="false"/>\n'
+                    "  </property>\n"
+                    "</channel>\n",
+                    encoding="utf-8",
+                )
+            except OSError:
+                pass

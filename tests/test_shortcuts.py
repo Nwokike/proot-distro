@@ -26,6 +26,15 @@ def test_shortcut_payload_travels_in_the_data_uri():
     assert "Builder(activity)" in source and ".setId(str(shortcut_id))" in source
 
 
+def test_shortcut_icon_is_optional_and_failures_have_reasons():
+    source = (ROOT / "src" / "services" / "shortcut_service.py").read_text(encoding="utf-8")
+    assert "builder = builder.setIcon(icon)" in source
+    assert "shortcut icon: app icon" in source
+    assert 'return "error: shortcuts need Android 8.0 or newer"' in source
+    assert 'return "error: Android\'s shortcut manager is unavailable"' in source
+    assert 'return "error: the shortcut signing key is unavailable"' in source
+
+
 def test_payload_uri_round_trip():
     payload = {"container": "kali-rolling", "command": "zcode", "options": {"work_dir": "/root"}}
     signed = shortcut_service.signed_payload(payload)

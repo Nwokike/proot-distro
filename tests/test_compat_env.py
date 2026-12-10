@@ -31,7 +31,7 @@ def test_display_env_carries_compat():
 
 
 def test_existing_xfce_gets_runtime_fixes(tmp_path):
-    from services import desktop_setup
+    from services import desktop_repairs
 
     rootfs = tmp_path / "rootfs"
     (rootfs / "usr" / "bin").mkdir(parents=True)
@@ -41,13 +41,35 @@ def test_existing_xfce_gets_runtime_fixes(tmp_path):
     broken = autostart / "xfce4-power-manager.desktop"
     broken.write_text("[Desktop Entry]\n", encoding="utf-8")
 
-    desktop_setup.prepare_runtime(rootfs)
+    desktop_repairs.prepare_runtime(rootfs)
 
     assert not broken.exists()
     assert (autostart / "xfce4-power-manager.desktop.disabled-by-proot").is_file()
     xfwm = rootfs / "etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml"
     assert "use_compositing" in xfwm.read_text(encoding="utf-8")
     assert 'value="false"' in xfwm.read_text(encoding="utf-8")
+
+
+def test_prepare_runtime_repoints_a_snap_browser_alternative(tmp_path):
+    import os
+
+    from services import desktop_repairs
+
+    rootfs = tmp_path / "rootfs"
+    (rootfs / "usr/lib/firefox").mkdir(parents=True)
+    (rootfs / "usr/lib/firefox/firefox").write_text("", encoding="utf-8")
+    (rootfs / "usr/bin").mkdir(parents=True)
+    (rootfs / "usr/bin/firefox").write_text(
+        "#!/bin/sh\necho requires the firefox snap\n", encoding="utf-8"
+    )
+    alternatives = rootfs / "etc/alternatives"
+    alternatives.mkdir(parents=True)
+    link = alternatives / "x-www-browser"
+    link.symlink_to("/usr/bin/firefox")
+
+    desktop_repairs.prepare_runtime(rootfs)
+
+    assert os.readlink(link) == "/usr/lib/firefox/firefox"
 
 
 def test_profile_script_is_idempotent(tmp_path):

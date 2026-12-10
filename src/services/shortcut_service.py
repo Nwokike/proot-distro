@@ -120,13 +120,23 @@ def _icon(activity, icon_path: str | None):
             BitmapFactory = autoclass("android.graphics.BitmapFactory")
             bitmap = BitmapFactory.decodeFile(str(Path(icon_path)))
             if bitmap is not None:
+                logger.debug("shortcut icon: bitmap %s", icon_path)
                 return Icon.createWithBitmap(bitmap)
         except Exception as exc:
             logger.debug("shortcut icon unavailable: %s", exc)
     try:
-        return Icon.createWithResource(activity, activity.getApplicationInfo().icon)
-    except Exception:
-        return Icon.createWithResource(activity, autoclass("android.R$drawable").sym_def_app_icon)
+        icon = Icon.createWithResource(activity, activity.getApplicationInfo().icon)
+        logger.debug("shortcut icon: app icon")
+        return icon
+    except Exception as exc:
+        logger.debug("shortcut app icon unavailable: %s", exc)
+    try:
+        icon = Icon.createWithResource(activity, autoclass("android.R$drawable").sym_def_app_icon)
+        logger.debug("shortcut icon: system fallback")
+        return icon
+    except Exception as exc:
+        logger.warning("shortcut icon: none (%s)", exc)
+        return None
 
 
 def pin(
@@ -138,25 +148,29 @@ def pin(
     options: dict | None = None,
     icon_path: str | None = None,
 ) -> str | None:
-    """Pin to the home screen, or add a dynamic shortcut; None on failure."""
+    """Pin to the home screen, or add a dynamic shortcut; an error string on failure."""
     try:
         from jnius import autoclass
 
+        command = str(command or "").strip()
+        if not command:
+            return "error: this preset has no command"
+        label = str(label or "").strip() or Path(command.split()[0]).name or "App"
         activity = _activity()
         Build = autoclass("android.os.Build$VERSION")
         if int(Build.SDK_INT) < 26:
-            return None
+            return "error: shortcuts need Android 8.0 or newer"
         Context = autoclass("android.content.Context")
         manager = activity.getSystemService(Context.SHORTCUT_SERVICE)
         if manager is None:
-            return None
+            return "error: Android's shortcut manager is unavailable"
         Intent = autoclass("android.content.Intent")
         Uri = autoclass("android.net.Uri")
         payload = signed_payload(
             {"container": container, "command": command, "options": options or {}}
         )
         if payload is None:
-            return None
+            return "error: the shortcut signing key is unavailable"
         intent = Intent()
         intent.setComponent(activity.getComponentName())
         intent.setAction(Intent.ACTION_VIEW)
@@ -167,16 +181,18 @@ def pin(
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         Builder = autoclass("android.content.pm.ShortcutInfo$Builder")
-        shortcut = (
+        builder = (
             Builder(activity)
             .setId(str(shortcut_id))
             .setActivity(activity.getComponentName())
-            .setShortLabel(str(label)[:40])
-            .setLongLabel(str(label)[:80])
+            .setShortLabel(label[:40])
+            .setLongLabel(label[:80])
             .setIntent(intent)
-            .setIcon(_icon(activity, icon_path))
-            .build()
         )
+        icon = _icon(activity, icon_path)
+        if icon is not None:
+            builder = builder.setIcon(icon)
+        shortcut = builder.build()
         if manager.isRequestPinShortcutSupported():
             manager.requestPinShortcut(shortcut, None)
             return "pinned"

@@ -60,7 +60,7 @@ class DisplayAppsMixin:
         elif isinstance(result, str) and result.startswith("error:"):
             self.show_snack(f"could not add the shortcut: {result[6:].strip()}")
         else:
-            self.show_snack("could not add the shortcut")
+            self.show_snack("could not add the shortcut: the system returned no reason")
 
     async def launch_shortcut(self, payload: dict | None = None) -> None:
         """Run a preset delivered by a pinned shortcut, if any.

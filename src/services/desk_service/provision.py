@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 
-from services import desktop_catalog, desktop_setup, session_service
+from services import desktop_catalog, desktop_repairs, desktop_setup, session_service
 
 logger = logging.getLogger(__name__)
 
@@ -154,11 +154,7 @@ def write_mozilla_repo(rootfs: Path, key: bytes) -> None:
             "Signed-By: /etc/apt/keyrings/packages.mozilla.org.asc\n",
             encoding="utf-8",
         )
-    if not prefs.is_file():
-        prefs.write_text(
-            "Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n",
-            encoding="utf-8",
-        )
+    prefs.write_text(desktop_repairs.MOZILLA_PREFS_TEXT, encoding="utf-8")
 
 
 def _ensure_mozilla_repo(caps: dict) -> bool:
@@ -170,8 +166,8 @@ def _ensure_mozilla_repo(caps: dict) -> bool:
         return False
     keyring = rootfs / MOZILLA_KEYRING
     sources = rootfs / MOZILLA_SOURCES
-    prefs = rootfs / MOZILLA_PREFS
-    if keyring.is_file() and sources.is_file() and prefs.is_file():
+    if keyring.is_file() and sources.is_file():
+        desktop_repairs.repair_mozilla_prefs(rootfs)
         return True
     try:
         response = httpx.get(

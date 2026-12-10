@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import secrets
 import shlex
-import xml.etree.ElementTree as ET
-from pathlib import Path
 
 from services.desktop_catalog import DesktopRecipe
+from services.desktop_repairs import AUTOSTART_HIDE
 
 PM_UPDATE = {
     "apt-get": "apt-get update",
@@ -137,45 +135,10 @@ printf '%s\\n' 'APT::Sandbox::User "root";' 'Acquire::Retries "3";' \\
 DEBIAN_FRONTEND=noninteractive dpkg --configure -a >/dev/null 2>&1 || true
 """
 
-# Autostart entries that fail under proot (no polkitd/logind/upower) and would
-# pop an error dialog on every desktop start. Hidden with a user-level XDG
-# override; the distro's own files are left untouched.
-_AUTOSTART_HIDE = {
-    "xfce": (
-        "xfce-polkit",
-        "pulseaudio",
-        "tracker-miner-fs-3",
-        "geoclue-demo-agent",
-        "update-notifier",
-        "xiccd",
-        "print-applet",
-        "blueman",
-        "nm-applet",
-        "org.gnome.Evolution-alarm-notify",
-        "xfce4-power-manager",
-        "xscreensaver",
-        "light-locker",
-    ),
-    "lxqt": (
-        "lxqt-policykit-agent",
-        "lxqt-powermanagement",
-        "pulseaudio",
-        "tracker-miner-fs-3",
-        "geoclue-demo-agent",
-        "update-notifier",
-        "xiccd",
-        "print-applet",
-        "blueman",
-        "nm-applet",
-        "org.gnome.Evolution-alarm-notify",
-    ),
-}
+# Autostart entries that fail under proot are hidden by desktop_repairs.
 
-# XFCE's default panel layout references these plugins, but neither works
-# under proot (PulseAudio is provided by the app, and power management has no
-# upower/logind). A missing plugin makes the panel ask to quit/remove, which
-# kills the taskbar; drop the packages and their panel entries.
-_DROP_PANEL_PLUGINS = {"pulseaudio", "power-manager-plugin"}
+# XFCE's default panel layout references plugins that cannot load under proot;
+# desktop_repairs strips those panel entries and the install removes the packages.
 _PANEL_DROP_PACKAGES = {
     "apt-get": (
         "DEBIAN_FRONTEND=noninteractive apt-get remove -y "
@@ -212,124 +175,10 @@ pref("media.utility-process.enabled", true);
 """
 
 
-def _strip_xfce_panel_plugins(rootfs: Path) -> None:
-    """Drop panel entries for plugins that cannot load under proot."""
-    candidates = [
-        rootfs / "etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml",
-        rootfs / "root/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml",
-        *rootfs.glob("home/*/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"),
-    ]
-    for path in candidates:
-        if not path.is_file():
-            continue
-        try:
-            tree = ET.parse(path)  # noqa: S314 - container-generated panel config
-        except ET.ParseError, OSError:
-            continue
-        root = tree.getroot()
-        removed: set[str] = set()
-        for plugins in root.iter("property"):
-            if plugins.get("name") != "plugins":
-                continue
-            for child in list(plugins):
-                if child.tag == "property" and child.get("value") in _DROP_PANEL_PLUGINS:
-                    if child.get("name"):
-                        removed.add(str(child.get("name")))
-                    plugins.remove(child)
-        if not removed:
-            continue
-        ids = {name.removeprefix("plugin-") for name in removed}
-        for prop in root.iter("property"):
-            if prop.get("name") != "plugin-ids":
-                continue
-            for value in list(prop):
-                if value.tag == "value" and value.get("value") in ids:
-                    prop.remove(value)
-        try:
-            tree.write(path, encoding="UTF-8", xml_declaration=True)
-        except OSError:
-            pass
-
-
-def _ensure_machine_id(rootfs: Path) -> None:
-    """D-Bus refuses empty machine-id files; container images often ship them empty."""
-    etc = rootfs / "etc/machine-id"
-    var = rootfs / "var/lib/dbus/machine-id"
-    value = ""
-    try:
-        if etc.is_file():
-            value = etc.read_text(encoding="utf-8", errors="ignore").strip()
-    except OSError:
-        value = ""
-    if len(value) != 32 or any(char not in "0123456789abcdefABCDEF" for char in value):
-        value = secrets.token_hex(16)
-        try:
-            etc.parent.mkdir(parents=True, exist_ok=True)
-            etc.write_text(value + "\n", encoding="utf-8")
-        except OSError:
-            return
-    try:
-        if not var.is_file() or var.stat().st_size == 0:
-            var.parent.mkdir(parents=True, exist_ok=True)
-            var.write_text(value + "\n", encoding="utf-8")
-    except OSError:
-        pass
-
-
-def prepare_runtime(rootfs: Path) -> None:
-    """Apply desktop fixes to an existing rootfs on every session start.
-
-    New installs get these from the install script; this covers containers
-    installed before the fix.
-    """
-    rootfs = Path(rootfs)
-    _ensure_machine_id(rootfs)
-    xfce = (rootfs / "usr/bin/startxfce4").is_file()
-    lxqt = (rootfs / "usr/bin/startlxqt").is_file()
-    if not (xfce or lxqt):
-        return
-    if xfce:
-        _strip_xfce_panel_plugins(rootfs)
-    autostart = rootfs / "etc/xdg/autostart"
-    names = {name for group in _AUTOSTART_HIDE.values() for name in group}
-    for name in names:
-        source = autostart / f"{name}.desktop"
-        if not source.is_file():
-            continue
-        target = source.with_name(source.name + ".disabled-by-proot")
-        if target.exists():
-            # A package reinstall recreated the autostart file; drop it again.
-            try:
-                source.unlink()
-            except OSError:
-                pass
-            continue
-        try:
-            source.rename(target)
-        except OSError:
-            pass
-    if xfce:
-        target = rootfs / "etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml"
-        if not target.is_file():
-            try:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(
-                    '<?xml version="1.0" encoding="UTF-8"?>\n'
-                    '<channel name="xfwm4" version="1.0">\n'
-                    '  <property name="general" type="empty">\n'
-                    '    <property name="use_compositing" type="bool" value="false"/>\n'
-                    "  </property>\n"
-                    "</channel>\n",
-                    encoding="utf-8",
-                )
-            except OSError:
-                pass
-
-
 def _setup_script(recipe: DesktopRecipe) -> str:
     """Desktop-specific setup that packages alone do not get right under proot."""
     blocks: list[str] = []
-    hidden = _AUTOSTART_HIDE.get(recipe.id, ())
+    hidden = AUTOSTART_HIDE.get(recipe.id, ())
     if hidden:
         names = " ".join(shlex.quote(name) for name in hidden)
         blocks.append(
@@ -422,15 +271,49 @@ def script_for(
     install = PM_INSTALL_UBUNTU if pm == "apt-get" and os_id == "ubuntu" else PM_INSTALL[pm]
     panel_drop = _PANEL_DROP_PACKAGES.get(pm, "") if recipe.id == "xfce" else ""
     ubuntu_firefox = ""
+    ubuntu_browser_install = ""
+    ubuntu_browser = ""
+    install_packages = packages
     if pm == "apt-get" and os_id == "ubuntu" and "firefox" in packages:
+        install_packages = [package for package in packages if package != "firefox"]
         ubuntu_firefox = """if dpkg-query -W -f='${Version}' firefox 2>/dev/null | grep -q '^1:1snap1'; then
-  apt-get remove -y firefox >/dev/null 2>&1 || true
+  apt-get purge -y firefox >/dev/null 2>&1 || dpkg --purge --force-depends firefox >/dev/null 2>&1 || true
+  apt-get -f install -y >/dev/null 2>&1 || true
+fi
+apt-cache policy firefox 2>/dev/null | sed -n '1,4p' || true
+"""
+        ubuntu_browser_install = (
+            "DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "
+            "--no-install-recommends firefox || true\n"
+        )
+        ubuntu_browser = """browser=""
+for candidate in /usr/lib/firefox/firefox /usr/bin/firefox-esr /usr/bin/firefox; do
+  if [ -x "$candidate" ] && "$candidate" --version 2>&1 | grep -qi "Mozilla Firefox"; then
+    browser="$candidate"
+    break
+  fi
+done
+if [ -z "$browser" ]; then
+  echo "Firefox could not start; installing Epiphany"
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends epiphany-browser || true
+  if [ -x /usr/bin/epiphany ]; then
+    browser=/usr/bin/epiphany
+  fi
+fi
+if [ -n "$browser" ]; then
+  update-alternatives --install /usr/bin/x-www-browser x-www-browser "$browser" 40 >/dev/null 2>&1 || true
+  update-alternatives --set x-www-browser "$browser" >/dev/null 2>&1 || true
+  update-alternatives --install /usr/bin/www-browser www-browser "$browser" 40 >/dev/null 2>&1 || true
+  update-alternatives --set www-browser "$browser" >/dev/null 2>&1 || true
+  echo "browser: $browser"
+else
+  echo "no working browser found (Firefox and Epiphany both failed)" >&2
 fi
 """
     return f"""set -e
 {PM_UPDATE[pm]}
-{reliability}{ubuntu_firefox}{install.format(packages=shlex.join(packages))}
-{panel_drop}
+{reliability}{ubuntu_firefox}{install.format(packages=shlex.join(install_packages))}
+{ubuntu_browser_install}{ubuntu_browser}{panel_drop}
 {_setup_script(recipe)}gdk-pixbuf-query-loaders --update-cache >/dev/null 2>&1 || true
 fc-cache -f >/dev/null 2>&1 || true
 update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
