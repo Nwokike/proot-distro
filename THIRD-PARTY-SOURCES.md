@@ -68,7 +68,7 @@ sink/source, native-protocol-tcp) and its runtime closure:
 | `libopus` | 1.6.1 | BSD-3-Clause | [libopus](https://opus-codec.org) | [pool/main/libo/libopus/libopus_1.6.1_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/libo/libopus/libopus_1.6.1_aarch64.deb) | `005a9335ce0ec0f510bbe6e0229c901d6f920cc375fcda56461e96cef70f8ff0` |
 | `libogg` | 1.3.6-1 | BSD-3-Clause | [libogg](https://packages.termux.com) | [pool/main/libo/libogg/libogg_1.3.6-1_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/libo/libogg/libogg_1.3.6-1_aarch64.deb) | `4f1700a532f251ad3600f44f88cd764f1f6b0542d3343391117944b47a92802d` |
 | `libmpg123` | 1.33.7 | LGPL-2.1-or-later | [libmpg123](https://packages.termux.com) | [pool/main/libm/libmpg123/libmpg123_1.33.7_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/libm/libmpg123/libmpg123_1.33.7_aarch64.deb) | `883b104faae53820b2e758363300ccf99e28f627a263d766af61ae07b73b07b3` |
-| `libmp3lame` | 4.0-1 | LGPL-2.0-or-later | [libmp3lame](https://packages.termux.com) | [pool/main/libm/libmp3lame/libmp3lame_4.0-1_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/libm/libmp3lame/libmp3lame_4.0-1_aarch64.deb) | `59f70ad8885578063bcbea3b11e74fb69e2416ca036b47aa255c1fa4f074565e` |
+| `libmp3lame` | 4.1 | LGPL-2.0-or-later | [libmp3lame](https://packages.termux.com) | [pool/main/libm/libmp3lame/libmp3lame_4.1_aarch64.deb](https://packages.termux.dev/apt/termux-main/pool/main/libm/libmp3lame/libmp3lame_4.1_aarch64.deb) | `a7d6c13c198f719d519e06e324436bea2f9d8dd4b3433e5acba1d8dfe744255d` |
 
 ## Native Payloads (Packaged in flet-qemu)
 

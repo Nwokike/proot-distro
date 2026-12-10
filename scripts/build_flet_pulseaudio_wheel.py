@@ -160,8 +160,8 @@ _PINNED_SOURCES = {
                 "883b104faae53820b2e758363300ccf99e28f627a263d766af61ae07b73b07b3",
             ),
             "libmp3lame": (
-                "pool/main/libm/libmp3lame/libmp3lame_4.0-1_aarch64.deb",
-                "59f70ad8885578063bcbea3b11e74fb69e2416ca036b47aa255c1fa4f074565e",
+                "pool/main/libm/libmp3lame/libmp3lame_4.1_aarch64.deb",
+                "a7d6c13c198f719d519e06e324436bea2f9d8dd4b3433e5acba1d8dfe744255d",
             ),
         },
     },
@@ -222,8 +222,8 @@ _PINNED_SOURCES = {
                 "d39a982b5080b1a01f3d21707d4de72ea6ce13ab795548fa307bafdb4c4c0323",
             ),
             "libmp3lame": (
-                "pool/main/libm/libmp3lame/libmp3lame_4.0-1_x86_64.deb",
-                "1599ab4003ae944c648d5bd7a9b00001bf4ef34a2dde6cf8c23b7ea58a2174a5",
+                "pool/main/libm/libmp3lame/libmp3lame_4.1_x86_64.deb",
+                "8521bb0995fb1d564a827759ce877a99fbf503e085ba6cab141d8318a5583672",
             ),
         },
     },
