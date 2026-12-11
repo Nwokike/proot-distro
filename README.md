@@ -18,14 +18,14 @@
   </p>
 
   <p>
-    <a href="#download">Download</a> |
-    <a href="#the-app">The app</a> |
-    <a href="#linux-containers-on-android-no-root">Containers</a> |
-    <a href="#native-x11-desktop-on-android">Desktop</a> |
-    <a href="#desktop-apps-on-android">Desktop apps</a> |
-    <a href="#linux-terminal-on-android">Terminal</a> |
-    <a href="#file-manager-and-backups-on-android">Files</a> |
-    <a href="#display-options">Display options</a> |
+    <a href="#download">Download</a> ·
+    <a href="#the-app">The app</a> ·
+    <a href="#linux-containers-on-android-no-root">Containers</a> ·
+    <a href="#native-x11-desktop-on-android">Desktop</a> ·
+    <a href="#desktop-apps-on-android">Desktop apps</a> ·
+    <a href="#linux-terminal-on-android">Terminal</a> ·
+    <a href="#file-manager-and-backups-on-android">Files</a> ·
+    <a href="#display-options">Display options</a> ·
     <a href="#architecture">Architecture</a>
   </p>
 </div>
@@ -69,6 +69,8 @@ Android 8.0 and newer, ARM64 or x86_64.
   </tr>
 </table>
 
+---
+
 ## Linux containers on Android, no root
 
 Install any Docker image: Debian, Alpine, Fedora, Arch Linux, Manjaro, Kali,
@@ -79,7 +81,7 @@ or desktop. Custom names, architectures and insecure registries are supported.
 
 <table>
   <tr>
-    <td width="55%" valign="top">
+    <td width="56%" valign="middle">
       <h3>Install a desktop without guessing</h3>
       <p><b>Install desktop</b> offers <b>XFCE</b> (recommended for every phone)
       and <b>LXQt</b> (the lighter option). Both install only the session,
@@ -88,21 +90,24 @@ or desktop. Custom names, architectures and insecure registries are supported.
       commands can be opened and edited before anything runs, and any other
       desktop can be registered with its start command after installing it in
       the terminal.</p>
-      <p>Where the package manager has a reliable dry-run (apt, dnf, zypper,
-      xbps), the chooser shows this container's download and installed size.
-      Arch, Manjaro and Alpine show the estimate because pacman takes the
-      database lock and apk has no reliable delta.</p>
-      <p>Ubuntu uses <b>Epiphany</b> as its browser: Ubuntu's Firefox and
-      Chromium packages are snap transitions that cannot run under proot.
-      Other distributions keep Firefox, and the browser is set as the desktop
-      default.</p>
     </td>
-    <td width="45%" align="center" valign="top">
+    <td width="44%" align="center" valign="middle">
       <a href="screenshots/desktop_install_chooser.png"><img src="screenshots/desktop_install_chooser.png" width="100%" alt="Choose XFCE or LXQt for a Linux container on Android"></a><br/>
       <sub>XFCE or LXQt, with this container's size and editable commands.</sub>
     </td>
   </tr>
 </table>
+
+Where the package manager has a reliable dry-run (`apt`, `dnf`, `zypper`,
+`xbps`), the chooser shows this container's download and installed size. Arch,
+Manjaro and Alpine show the estimate because `pacman` takes the database lock
+and `apk` has no reliable delta.
+
+Ubuntu uses **Epiphany** as its browser: Ubuntu's Firefox and Chromium packages
+are snap transitions that cannot run under proot. Other distributions keep
+Firefox, and the browser is set as the desktop default.
+
+---
 
 ## Native X11 desktop on Android
 
@@ -116,21 +121,24 @@ sound.
 
 <table>
   <tr>
-    <td width="45%" align="center" valign="top">
+    <td width="44%" align="center" valign="middle">
       <a href="screenshots/manual_display_app.png"><img src="screenshots/manual_display_app.png" width="100%" alt="Manual display running a desktop app over the Display tab"></a><br/>
       <sub>Manual display: one app or command with its own screen options.</sub>
     </td>
-    <td width="55%" valign="top">
+    <td width="56%" valign="middle">
       <h3>Real gestures, real keyboard</h3>
       <p>One finger drags the mouse, two fingers scroll, pinch zooms. The native
       window's own toolbar opens the keyboard and extra keys. Every Termux:X11
       option is in Settings, applied live and kept after closing the page.</p>
-      <p>Closing the window, or the whole app, only detaches it: the desktop,
-      its apps and audio keep running. The persistent notification or the
-      Running row reopens the same window. Stop or Exit is the only teardown.</p>
     </td>
   </tr>
 </table>
+
+Closing the window, or the whole app, only detaches it: the desktop, its apps
+and audio keep running. The persistent notification or the Running row reopens
+the same window. Stop or Exit is the only teardown.
+
+---
 
 ## Desktop apps on Android
 
@@ -140,21 +148,19 @@ and shell, so it is the primary path for Electron, Chromium, Firefox, WebKit
 and QtWebEngine; a per-app **no sandbox** switch remains as a backup. No
 per-app flags are required in the normal case.
 
-<table>
-  <tr>
-    <td width="55%" valign="top">
-      <h3>VS Code, Chromium, Electron</h3>
-      <p>Editors, browsers and Electron apps open in the same native window as
-      a desktop. VS Code keeps its Marketplace, extensions and Copilot. QtWebEngine
-      apps such as Falkon and qutebrowser get their own documented sandbox
-      opt-out, and Chromium and Firefox start from the same environment.</p>
-    </td>
-    <td width="45%" align="center" valign="top">
-      <a href="screenshots/vscode_marketplace.png"><img src="screenshots/vscode_marketplace.png" width="100%" alt="VS Code with Marketplace and Copilot on Android"></a><br/>
-      <sub>VS Code with its Marketplace and Copilot.</sub>
-    </td>
-  </tr>
-</table>
+### VS Code, Chromium, Electron
+
+Editors, browsers and Electron apps open in the same native window as a
+desktop. VS Code keeps its Marketplace, extensions and Copilot. QtWebEngine
+apps such as Falkon and qutebrowser get their own documented sandbox opt-out,
+and Chromium and Firefox start from the same environment.
+
+<div align="center">
+  <a href="screenshots/vscode_marketplace.png"><img src="screenshots/vscode_marketplace.png" width="100%" alt="VS Code with Marketplace and Copilot on Android"></a><br/>
+  <sub>VS Code with its Marketplace and Copilot running natively on Android.</sub>
+</div>
+
+---
 
 ## Run any Linux GUI app on Android
 
@@ -165,22 +171,25 @@ and env, or pin an app to the Android home screen.
 
 <table>
   <tr>
-    <td width="45%" align="center" valign="top">
+    <td width="44%" align="center" valign="middle">
       <a href="screenshots/apps_pin.png"><img src="screenshots/apps_pin.png" width="100%" alt="Pin a detected Linux app to the Android home screen"></a><br/>
       <sub>Pin a detected app to the Android home screen.</sub>
     </td>
-    <td width="55%" valign="top">
+    <td width="56%" valign="middle">
       <h3>Detect, run, pin</h3>
       <p>A detected app runs on its own display with one tap, or starts from a
       pinned shortcut with its real icon. A preset without an icon uses the app
       icon, and a removed container is reported instead of crashing.</p>
-      <p><b>Manual display</b> runs one app, command or desktop with its own
-      working directory, environment, binds and screen options. Fullscreen,
-      Picture-in-Picture, microphone and the no-sandbox backup are switches on
-      that launch, not global guesses.</p>
     </td>
   </tr>
 </table>
+
+**Manual display** runs one app, command or desktop with its own working
+directory, environment, binds and screen options. Fullscreen,
+Picture-in-Picture, microphone and the no-sandbox backup are switches on that
+launch, not global guesses.
+
+---
 
 ## Linux terminal on Android
 
@@ -201,6 +210,8 @@ follows the app mode: Dracula in dark and Colab Light in light.
   </tr>
 </table>
 
+---
+
 ## File manager and backups on Android
 
 Browse the container filesystem, preview text, images and binary files (type
@@ -211,49 +222,50 @@ container in any tar format.
 
 <table>
   <tr>
-    <td width="52%" valign="top">
+    <td width="54%" valign="middle">
       <h3>Preview, run, move</h3>
       <p>Tap a file to preview it. Text files open in a monospace view, images
       inline, and binaries as a type and size card. Run, Display and Terminal
       start it with the file's folder as the working directory.</p>
-      <p>Backups never go through memory: the archive is staged, then saved to
-      a folder you pick or handed to the system share sheet.</p>
     </td>
-    <td width="48%" align="center" valign="top">
+    <td width="46%" align="center" valign="middle">
       <a href="screenshots/files.png"><img src="screenshots/files.png" width="100%" alt="Browse a Linux container's files on Android"></a><br/>
       <sub>Browse, filter and act on files in place.</sub>
     </td>
   </tr>
 </table>
 
-## Display options
+Backups never go through memory: the archive is staged, then saved to a folder
+you pick or handed to the system share sheet.
 
-Settings holds every Termux:X11 option, with changes applied live and kept
-after closing the page. The Manual display sheet repeats the screen options
-for that launch. The Display tab keeps each session's log with a Copy button,
-so a failure can be reported.
+---
+
+## Display options
 
 <table>
   <tr>
-    <td width="45%" align="center" valign="top">
+    <td width="44%" align="center" valign="middle">
       <a href="screenshots/settings.png"><img src="screenshots/settings.png" width="100%" alt="Display defaults: resolution, filtering, PiP and keyboard"></a><br/>
       <sub>Display defaults in Settings.</sub>
     </td>
-    <td width="55%" valign="top">
-      <table>
-        <tr><td><b>Desktop</b></td><td>Install XFCE (recommended) or LXQt (lighter); after that Open starts it. Any other desktop can be registered with its start command.</td></tr>
-        <tr><td><b>Display</b></td><td>Display number, defaults to the next free one.</td></tr>
-        <tr><td><b>Rendering and input</b></td><td>Every Termux:X11 option: resolution modes, scale, exact or custom size, filtering, stretch, PiP, fullscreen, orientation, cutout, idle timeout, touch mode, pointer capture, stylus, keyboard, extra keys, user actions and clipboard.</td></tr>
-        <tr><td><b>Audio</b></td><td>Playback and mic, AAudio mode, latency, rates, format, channels, resampler and guest notifications.</td></tr>
-        <tr><td><b>Login</b></td><td>User, work dir, env, binds, shared tmp and home, isolation, low ports, hostname, kernel and emulator.</td></tr>
-      </table>
+    <td width="56%" valign="middle">
+      <h3>Live defaults, per-launch overrides</h3>
+      <p>Settings holds every Termux:X11, audio and login option so every new
+      display starts with your choices, with changes applied live and kept
+      after closing the page. The Manual display sheet exposes the screen
+      options again for that launch, and the Display tab keeps each session's
+      log with a Copy button so a failure can be reported.</p>
     </td>
   </tr>
 </table>
 
-The display, audio and login options live in Settings so every new display
-starts with your choices. The Manual display sheet exposes the screen options
-again for that launch.
+| Category | Options |
+| :--- | :--- |
+| **Desktop** | Install XFCE (recommended) or LXQt (lighter); after that Open starts it. Any other desktop can be registered with its start command. |
+| **Display** | Display number, defaults to the next free one. |
+| **Rendering and input** | Every Termux:X11 option: resolution modes, scale, exact or custom size, filtering, stretch, PiP, fullscreen, orientation, cutout, idle timeout, touch mode, pointer capture, stylus, keyboard, extra keys, user actions and clipboard. |
+| **Audio** | Playback and mic, AAudio mode, latency, rates, format, channels, resampler and guest notifications. |
+| **Login** | User, work dir, env, binds, shared tmp and home, isolation, low ports, hostname, kernel and emulator. |
 
 **Microphone and audio.** Audio out and the microphone both run inside the app
 through PulseAudio, so guest apps play sound with nothing installed. The
@@ -335,3 +347,5 @@ licenses.
 Proot Distro X11 is an independent, unofficial client. It is not affiliated
 with the Termux project, the proot-distro project, or any Linux distribution.
 Linux is a trademark of Linus Torvalds.
+
+<p align="right"><a href="#top">Back to top ↑</a></p>
