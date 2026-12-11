@@ -81,11 +81,10 @@ or desktop. Custom names, architectures and insecure registries are supported.
 
 <table>
   <tr>
-    <td width="56%" valign="middle">
-      <h3>Install a desktop without guessing</h3>
-      <p><b>Install desktop</b> offers <b>XFCE</b> (recommended for every phone)
-      and <b>LXQt</b> (the lighter option). Both install only the session,
-      window manager, panel, dbus, icon, font and mime packages. The second
+    <td width="50%" valign="middle">
+      <p><b>Install desktop</b> offers <b>XFCE</b>
+      and <b>LXQt</b>. Both install only the session,
+      window manager, panel, dbus, icon, font and mime packages. Installing a second
       desktop is cheap because the shared packages are already there. The exact
       commands can be opened and edited before anything runs, and any other
       desktop can be registered with its start command after installing it in
@@ -126,7 +125,6 @@ sound.
       <sub>Manual display: one app or command with its own screen options.</sub>
     </td>
     <td width="56%" valign="middle">
-      <h3>Real gestures, real keyboard</h3>
       <p>One finger drags the mouse, two fingers scroll, pinch zooms. The native
       window's own toolbar opens the keyboard and extra keys. Every Termux:X11
       option is in Settings, applied live and kept after closing the page.</p>
