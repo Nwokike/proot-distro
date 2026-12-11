@@ -19,8 +19,6 @@ CHANGELOG: dict[str, str] = {
     ),
     "1.3.0": "",
     "2.0.0": (
-        "## An apology first\n\n"
-        "A 1.3.0 update was published by mistake and stayed live for three days, so some of you were offered an update that was not ready. That was our fault, and we are sorry. It has been withdrawn. 2.0.0 is the real release.\n\n"
         "• The Android runtime bridge (pyjnius) and Xorg's keyboard compiler (xkbcomp) ship inside the app, so the native display starts on a clean install\n"
         "• The X server process keeps Android's own linker path; only xkbcomp gets the bundled X11 libraries (fixes the system sqlite/OpenSSL link error)\n"
         "• Pause/resume no longer throws the wakelock lifecycle error\n"
@@ -63,6 +61,12 @@ CHANGELOG: dict[str, str] = {
         "• Guest app notifications are still forwarded as Android notifications\n"
         "• The Xvnc, noVNC, WebView and LAN/tunnel sharing payloads are removed; QEMU now ships the shared-library closure itself (QEMU 11.1.4)\n"
         "• Updated proot-distro to 5.11.0"
+    ),
+    "2.0.1": (
+        "• An app that exits closes its display again; a crash still shows the real reason, and the exit reason is kept in Display logs\n"
+        "• The no-sandbox switch is a manual backup for every app, starts off, and the row shows the full command with the flag appended when checked\n"
+        "• The Default environment dialog scrolls, with auto-scroll on\n"
+        "• The app checks for updates on every start, resume and reconnect; the About row changes to Update available without a press"
     ),
     "1.2.0": (
         "• Display engine rebuilt: TigerVNC's X server (Xvnc) runs INSIDE the app\n"

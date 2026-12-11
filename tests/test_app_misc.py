@@ -56,6 +56,26 @@ async def test_startup_update_failure_is_silent(monkeypatch) -> None:
 
     class _C(AppMiscMixin):
         prefs = None
-        _UPDATE_CHECK_INTERVAL = 3600
 
     await _C()._check_for_updates()  # must not raise a page error
+
+
+async def test_update_check_runs_on_every_call(monkeypatch) -> None:
+    """No 6-hour throttle: start, resume and reconnect each check the feed."""
+    from services import update_service
+
+    calls: list[int] = []
+
+    async def _check():
+        calls.append(1)
+        return update_service.UpdateCheck(update_service.UpdateStatus.UP_TO_DATE, None)
+
+    monkeypatch.setattr(update_service, "check_for_update", _check)
+
+    class _C(AppMiscMixin):
+        prefs = None
+
+    controller = _C()
+    await controller._check_for_updates()
+    await controller._check_for_updates()
+    assert len(calls) == 2

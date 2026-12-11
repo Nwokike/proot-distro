@@ -11,7 +11,8 @@ from components.app_icon import app_icon
 from components.banner_ad import insert_periodic
 from components.ui import search_field
 from core import theme, tokens
-from screens.display_sheets.sheet_parts import sandbox_default, with_sandbox
+from core.state import state
+from screens.display_sheets.sheet_parts import with_sandbox
 
 
 def build_apps_section(
@@ -43,6 +44,8 @@ def build_apps_section(
 
         def _changed(e) -> None:
             checks[key] = bool(e.control.value)
+            # Reactive: rebuild the row so the visible command includes the flag.
+            state.sandbox_revision += 1
 
         return ft.Checkbox(
             label="no sandbox",
@@ -53,6 +56,11 @@ def build_apps_section(
 
     def _launch_cmd(container_name: str, cmd: str) -> str:
         return with_sandbox(cmd, bool(checks.get(_sandbox_key(container_name, cmd), False)))
+
+    def _command_line(container_name: str, cmd: str) -> str:
+        return " · ".join(
+            part for part in (_launch_cmd(container_name, cmd), container_name) if part
+        )
 
     def _preset_options(preset: dict) -> dict | None:
         if not (preset.get("work_dir") or preset.get("env")):
@@ -105,7 +113,12 @@ def build_apps_section(
     def _detected_row(item: dict) -> ft.Control:
         container_name = item["container"]
         cmd = item["cmd"]
-        checks.setdefault(_sandbox_key(container_name, cmd), sandbox_default(cmd))
+        checks.setdefault(_sandbox_key(container_name, cmd), False)
+        command_text = ft.Text(
+            _command_line(container_name, cmd),
+            size=tokens.FONT_XS,
+            color=theme.text_dim(),
+        )
 
         def _run(_e) -> None:
             page.run_task(
@@ -114,7 +127,6 @@ def build_apps_section(
                 _launch_cmd(container_name, cmd),
                 None,
                 None,
-                keep_open=True,
             )
 
         def _pin(_e) -> None:
@@ -137,12 +149,8 @@ def build_apps_section(
             ),
             subtitle=ft.Column(
                 controls=[
-                    ft.Text(
-                        " · ".join(part for part in (cmd, container_name) if part),
-                        size=tokens.FONT_XS,
-                        color=theme.text_dim(),
-                    ),
-                    _sandbox_control(container_name, cmd, sandbox_default(cmd)),
+                    command_text,
+                    _sandbox_control(container_name, cmd, False),
                 ],
                 spacing=0,
                 tight=True,
@@ -161,6 +169,11 @@ def build_apps_section(
         container_name = item["container"]
         cmd = item["cmd"]
         checks.setdefault(_sandbox_key(container_name, cmd), False)
+        command_text = ft.Text(
+            _command_line(container_name, cmd),
+            size=tokens.FONT_XS,
+            color=theme.text_dim(),
+        )
 
         def _pin(_e) -> None:
             page.run_task(
@@ -181,7 +194,6 @@ def build_apps_section(
                 _launch_cmd(container_name, cmd),
                 None,
                 _preset_options(preset),
-                keep_open=True,
             )
 
         return ft.ListTile(
@@ -198,11 +210,7 @@ def build_apps_section(
             ),
             subtitle=ft.Column(
                 controls=[
-                    ft.Text(
-                        " · ".join(part for part in (cmd, container_name) if part),
-                        size=tokens.FONT_XS,
-                        color=theme.text_dim(),
-                    ),
+                    command_text,
                     _sandbox_control(container_name, cmd, False),
                 ],
                 spacing=0,

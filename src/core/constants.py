@@ -8,8 +8,8 @@ ship inside the APK), and CI checks it against pyproject + the workflow
 from __future__ import annotations
 
 APP_NAME = "Proot Distro X11"
-APP_VERSION = "2.0.0"
-APP_BUILD_NUMBER = 7
+APP_VERSION = "2.0.1"
+APP_BUILD_NUMBER = 8
 
 REPO_OWNER = "Nwokike"
 REPO_NAME = "proot-distro"
@@ -33,7 +33,6 @@ PREF_THEME_MODE = "theme_mode"
 PREF_DOCKER_TOKEN = "docker_token"  # noqa: S105 - a preference key, not a secret
 PREF_DISPLAY_SETTINGS = "display_settings"
 PREF_TERMINAL_SETTINGS = "terminal_settings"
-PREF_UPDATE_CHECKED_AT = "update_checked_at"
 PREF_ENV_DEFAULTS = "env_defaults"
 PREF_ENV_REMOVED = "env_removed"
 # User-made launch presets for the display sheet: name, command, work dir, env.
@@ -94,5 +93,4 @@ APP_PRESETS = (
     ("VS Code", "code"),
 )
 SEARCH_LIMIT_DEFAULT = 25
-UPDATE_CHECK_INTERVAL_SEC = 6 * 3600.0
 LOW_BATTERY_PCT = 20

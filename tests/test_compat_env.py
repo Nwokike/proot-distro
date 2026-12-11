@@ -109,19 +109,13 @@ def test_prepare_runtime_removes_only_our_legacy_mozilla_repo(tmp_path):
     assert other.is_file()
 
 
-def test_sandbox_helpers_cover_chromium_electron_and_qtwebengine():
-    from screens.display_sheets.sheet_parts import sandbox_default, with_sandbox
+def test_sandbox_switch_is_manual_only():
+    """No auto-detect: the per-app switch starts off and only appends the flag
+    when the user checks it. The environment variables are the primary fix."""
+    from screens.display_sheets.sheet_parts import with_sandbox
 
-    for cmd in (
-        "chromium --foo",
-        "code --new-window",
-        "/usr/bin/google-chrome %U",
-        "falkon",
-        "qutebrowser",
-    ):
-        assert sandbox_default(cmd) is True, cmd
-    assert sandbox_default("xterm") is False
-    assert sandbox_default("org.xfce.mousepad") is False
+    for cmd in ("chromium --foo", "code --new-window", "falkon", "xterm"):
+        assert with_sandbox(cmd, False) == cmd
     assert with_sandbox("chromium", True) == "chromium --no-sandbox"
     assert with_sandbox("chromium --no-sandbox", True) == "chromium --no-sandbox"
     assert with_sandbox("xterm", False) == "xterm"

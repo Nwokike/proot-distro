@@ -75,6 +75,7 @@ class AppState:
     settings_section: str = ""
     env_defaults: dict = None
     env_removed: list = None
+    sandbox_revision: int = 0
     storage_containers_bytes: int = 0
     storage_cache_bytes: int = 0
     notifications_enabled: bool | None = None

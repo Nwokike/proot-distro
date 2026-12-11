@@ -300,18 +300,6 @@ class SpawnMixin:
                     pass
                 return
             if process.returncode == 0:
-                if session.keep_open:
-                    # A GUI launcher may hand off to a daemon or an existing
-                    # instance and exit 0. The display owns the window; keep the
-                    # X server and Activity alive until the user presses Stop.
-                    with self._lock:
-                        session.app_exited = True
-                    self._append_log_line(
-                        session,
-                        "app launcher exited (code 0); the display stays open",
-                    )
-                    self._notify_changed()
-                    return
                 self._append_log_line(session, "app launcher exited (code 0); closing the display")
                 with self._lock:
                     session.status = DeskStatus.STOPPING

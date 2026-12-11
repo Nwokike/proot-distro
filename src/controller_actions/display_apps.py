@@ -116,11 +116,6 @@ class DisplayAppsMixin:
             if session.app_command != command:
                 continue
             if session.status is desk_service.DeskStatus.RUNNING:
-                if session.app_exited:
-                    # The launcher already exited (daemon handoff): a fresh tap
-                    # must start the app again, not focus an empty display.
-                    await self.stop_display(session.key)
-                    break
                 await self.resume_display(session.key)
                 return
             if session.status is desk_service.DeskStatus.STARTING:
@@ -130,7 +125,6 @@ class DisplayAppsMixin:
             container,
             app_command=command,
             options=options if isinstance(options, dict) else None,
-            keep_open=True,
         )
 
     async def on_route_change(self, e) -> None:

@@ -147,8 +147,9 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
     body = ft.Column(
         controls=[_row(i, k, v) for i, (k, v) in enumerate(draft)],
         spacing=tokens.SPACE_MD,
-        tight=True,
         scroll=ft.ScrollMode.AUTO,
+        auto_scroll=True,
+        expand=True,
     )
 
     page.show_dialog(
@@ -175,7 +176,7 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
                         ),
                     ],
                     spacing=tokens.SPACE_SM,
-                    tight=True,
+                    expand=True,
                 ),
                 width=tokens.DIALOG_WIDTH,
                 height=min(620, int((page.height or 800) * 0.78)),

@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import time
 
 import flet as ft
 
@@ -22,7 +21,6 @@ from core.constants import (
     PREF_DOCKER_TOKEN,
     PREF_TERMINAL_SETTINGS,
     PREF_THEME_MODE,
-    PREF_UPDATE_CHECKED_AT,
     STORAGE_ONBOARDING_DONE,
 )
 from core.state import state
@@ -79,6 +77,9 @@ class AppMiscMixin:
         if name in ("resume", "show"):
             self._restore_wakelock()
             await self._update_fgs()
+            page = getattr(self, "page", None)
+            if page is not None:
+                page.run_task(self._check_for_updates)
             await self.launch_shortcut()
 
     async def _persist_display_settings(self) -> None:
@@ -127,7 +128,12 @@ class AppMiscMixin:
     def _on_connectivity(self, e) -> None:
         from core.state import _is_online
 
+        was_online = state.online
         state.online = _is_online(getattr(e, "connectivity", None))
+        if state.online and not was_online:
+            page = getattr(self, "page", None)
+            if page is not None:
+                page.run_task(self._check_for_updates)
 
     # ── actions (state-only mutations) ────────────────────────────────────────
 
@@ -182,32 +188,26 @@ class AppMiscMixin:
         )
 
     async def _check_for_updates(self) -> None:
-        """Silent background check; a newer build flips the header chip.
+        """Check the feed on every start, resume and reconnect.
 
-        Throttled across runs: one small TLS request per 6 h, not per reopen."""
+        A newer build flips the About row immediately; a failure stays silent."""
         from services.update_service import UpdateStatus, check_for_update
 
-        if self.prefs is not None:
-            try:
-                last = await self.prefs.get(PREF_UPDATE_CHECKED_AT)
-                if last is not None and time.time() - float(last) < self._UPDATE_CHECK_INTERVAL:
-                    return
-            except (TypeError, ValueError):
-                pass
         try:
             result = await check_for_update()
         except Exception as exc:
-            logger.debug("Startup update check skipped: %s", exc)
+            logger.debug("Update check skipped: %s", exc)
             return
-        if self.prefs is not None:
-            try:
-                await self.prefs.set(PREF_UPDATE_CHECKED_AT, str(time.time()))
-            except Exception as exc:
-                logger.debug("update throttle write failed: %s", exc)
         if result.status is not UpdateStatus.UPDATE or not result.data:
             return
         state.update_available = True
         state.update_data = result.data
+        page = getattr(self, "page", None)
+        if page is not None:
+            try:
+                page.update()
+            except Exception as exc:
+                logger.debug("update row refresh skipped: %s", exc)
 
     async def open_developer_tools(self, open_: bool = True) -> None:
         """Settings shows the Build & push screen in place (a component can only

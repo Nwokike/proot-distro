@@ -25,7 +25,6 @@ from core import proot_probe, shared_services, theme
 from core.constants import (
     NOTIFICATION_ICON,
     STORAGE_ONBOARDING_DONE,
-    UPDATE_CHECK_INTERVAL_SEC,
 )
 from core.state import state
 from services import ad_service, desk_service, install_jobs, proot_service, session_manager
@@ -419,5 +418,3 @@ class AppController(
         state.onboarding_done = True
         if self.prefs is not None:
             await self.prefs.set(STORAGE_ONBOARDING_DONE, "true")
-
-    _UPDATE_CHECK_INTERVAL = UPDATE_CHECK_INTERVAL_SEC  # seconds between background checks

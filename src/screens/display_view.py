@@ -62,6 +62,9 @@ def DisplayView() -> ft.Control:
     sections: list[ft.Control] = []
     # Subscribes this view to session transitions.
     _ = st.display_sessions_rev
+    # The no-sandbox checkbox rebuilds the rows so the command text shows the
+    # flag that will actually run.
+    _ = st.sandbox_revision
     running = manager.visible() if manager else []
 
     if state.display_error:

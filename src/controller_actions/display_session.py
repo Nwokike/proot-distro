@@ -297,7 +297,6 @@ class DisplaySessionMixin:
         options: dict | None = None,
         bare: bool = False,
         desktop: bool = False,
-        keep_open: bool = False,
         fill_screen: bool | None = None,
     ) -> desk_service.DeskSession | None:
         """Start one native display session (key `container:display`).
@@ -337,7 +336,6 @@ class DisplaySessionMixin:
                 container,
                 display=display,
                 app_command=app_command,
-                keep_open=keep_open,
                 bare=bare,
                 desktop=desktop,
                 fill_screen=fill,
@@ -438,7 +436,6 @@ class DisplaySessionMixin:
             options=dict(getattr(session, "login_options", None) or {}),
             bare=session.mode == "display",
             desktop=session.desktop,
-            keep_open=session.keep_open,
             fill_screen=session.fill_screen,
         )
 

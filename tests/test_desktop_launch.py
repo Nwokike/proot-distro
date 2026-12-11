@@ -79,18 +79,16 @@ class _ExitedProcess:
         return 0
 
 
-def test_keep_open_keeps_the_display_and_logs_the_launcher_exit():
+def test_exit_zero_closes_the_display_and_logs_the_reason():
     manager = DeskManager()
     session = DeskSession(
         container="manjaro",
         key="manjaro:0",
         status=DeskStatus.RUNNING,
-        keep_open=True,
         tag="manjaro-0",
     )
 
     manager._read_logs(session, _ExitedProcess(), "guest")
 
-    assert session.status is DeskStatus.RUNNING
-    assert session.app_exited is True
-    assert any("display stays open" in line for line in session.log_tail)
+    assert session.status is DeskStatus.IDLE
+    assert any("closing the display" in line for line in session.log_tail)

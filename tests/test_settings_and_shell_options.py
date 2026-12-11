@@ -153,6 +153,14 @@ def test_env_summary_counts_the_effective_variables():
     compat_env.configure({}, [])
 
 
+def test_env_dialog_scrolls_with_auto_scroll():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "src/screens/settings/env_dialog.py").read_text(encoding="utf-8")
+    assert "scroll=ft.ScrollMode.AUTO" in source
+    assert "auto_scroll=True" in source
+    assert "expand=True" in source
+
+
 def test_no_text_field_inside_a_wrapping_row():
     """A TextField inside Row(wrap=True) crashes Flutter with
     "type 'WrapParentData' is not a subtype of type 'FlexParentData'"

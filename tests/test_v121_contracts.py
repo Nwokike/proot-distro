@@ -72,17 +72,21 @@ def test_pacman_sandbox_is_disabled_for_the_guest(tmp_path):
     assert conf.read_text(encoding="utf-8").count("DisableSandbox") == 1
 
 
-def test_no_sandbox_has_global_env_and_a_per_app_backup():
-    """The app-wide env is primary; the old per-app switch is a fallback."""
+def test_no_sandbox_has_global_env_and_a_manual_backup():
+    """The app-wide env is primary; the per-app switch is a manual backup that
+    starts off and shows the effective command."""
     from services import compat_env
 
     assert compat_env.PROOT_COMPAT_ENV["ELECTRON_DISABLE_SANDBOX"] == "1"
     parts = (ROOT / "src" / "screens" / "display_sheets" / "sheet_parts.py").read_text(
         encoding="utf-8"
     )
-    assert "sandbox_default" in parts and "with_sandbox" in parts
+    assert "with_sandbox" in parts
+    assert "sandbox_default" not in parts
     section = (ROOT / "src" / "screens" / "display_apps_section.py").read_text(encoding="utf-8")
     assert "no sandbox" in section
+    assert "_command_line" in section
+    assert "sandbox_revision" in section
 
 
 def test_ads_between_display_sections_and_after_the_home_distro_list():
@@ -139,15 +143,15 @@ def test_apps_probe_force_bypasses_the_cache():
     assert "detected_apps_at" in state_src
 
 
-def test_guest_exit_zero_keeps_an_app_display_open():
-    """A GUI launcher may hand off and exit 0 (Thunar, xfce4-terminal). App
-    displays stay open; desktops/CLI runs still close on a clean exit."""
+def test_guest_exit_zero_closes_the_display():
+    """An app or command that finishes with 0 closes its display; only a
+    nonzero crash is a Failed row. No exited app is left on screen."""
     src = (ROOT / "src" / "services" / "desk_service" / "spawn_mixin.py").read_text(
         encoding="utf-8"
     )
     assert 'if kind == "x11":' in src
-    assert "if session.keep_open:" in src
-    assert "the display stays open" in src
+    assert "if process.returncode == 0:" in src
+    assert "keep_open" not in src
     assert "closing the display" in src
 
 
@@ -164,21 +168,21 @@ def test_reporting_a_problem_copies_the_log_then_opens_github():
     assert "Report a problem on GitHub" in help_src
 
 
-def test_version_is_2_0_0_build_7():
+def test_version_is_2_0_1_build_8():
     import tomllib
 
     from core.constants import APP_BUILD_NUMBER, APP_VERSION
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert APP_VERSION == "2.0.0"
-    assert APP_BUILD_NUMBER == 7
-    assert project["project"]["version"] == "2.0.0"
-    assert int(project["tool"]["flet"]["build_number"]) == 7
+    assert APP_VERSION == "2.0.1"
+    assert APP_BUILD_NUMBER == 8
+    assert project["project"]["version"] == "2.0.1"
+    assert int(project["tool"]["flet"]["build_number"]) == 8
     workflow = (ROOT / ".github" / "workflows" / "app.yml").read_text(encoding="utf-8")
     # The workflow_dispatch defaults AND the env fallbacks must both carry the
     # release identity (the tag-build check reads the env fallbacks).
-    assert 'default: "2.0.0"' in workflow and "|| '2.0.0'" in workflow
-    assert 'default: "7"' in workflow and "|| '7'" in workflow
+    assert 'default: "2.0.1"' in workflow and "|| '2.0.1'" in workflow
+    assert 'default: "8"' in workflow and "|| '8'" in workflow
 
 
 def test_play_features_are_declared_not_required():
@@ -297,11 +301,23 @@ def test_release_notes_are_per_version_and_historically_honest():
     assert "The Android runtime bridge (pyjnius)" in CHANGELOG["2.0.0"]
     assert "keeps Android's own linker path" in CHANGELOG["2.0.0"]
     assert "Pause/resume no longer throws" in CHANGELOG["2.0.0"]
+    assert "An apology first" not in CHANGELOG["2.0.0"]
+    assert "Update available" in CHANGELOG["2.0.1"]
     feed_path = ROOT / "version.json"
     if feed_path.exists():
+        from packaging.version import Version
+
+        from core.constants import APP_BUILD_NUMBER, APP_VERSION
+
         feed = json.loads(feed_path.read_text(encoding="utf-8"))
-        assert feed["version"] == "2.0.0" and feed["build_number"] == 7
-        assert feed["release_notes"] == CHANGELOG["2.0.0"]
+        feed_version = str(feed.get("version") or "0")
+        if feed_version == APP_VERSION:
+            assert feed["build_number"] == APP_BUILD_NUMBER
+            assert feed["release_notes"] == CHANGELOG[APP_VERSION]
+        else:
+            # The feed may be held back (it is not pushed with this tree).
+            assert Version(feed_version) < Version(APP_VERSION)
+            assert len(feed["release_notes"]) > 80
 
 
 def test_bundled_fonts_are_bound_into_the_guest(monkeypatch, tmp_path):
