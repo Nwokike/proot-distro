@@ -3,8 +3,6 @@
 <div align="center">
   <img src="banner_play.png" alt="Proot Distro X11: run Linux on Android without root, X11 desktop and GUI apps" width="720" />
 
-  <h1>Proot Distro X11</h1>
-
   <p>
     <b>Linux on Android, no root.</b><br/>
     Run Debian, Alpine, Fedora, Arch, Kali, openSUSE or any Docker image in a
