@@ -120,7 +120,7 @@ sound.
 
 <table>
   <tr>
-    <td width="44%" align="center" valign="middle">
+    <td width="60%" align="center" valign="middle">
       <a href="screenshots/manual_display_app.png"><img src="screenshots/manual_display_app.png" width="100%" alt="Manual display running a desktop app over the Display tab"></a><br/>
       <sub>Manual display: one app or command with its own screen options.</sub>
     </td>
