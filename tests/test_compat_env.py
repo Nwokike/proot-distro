@@ -125,3 +125,69 @@ def test_sandbox_helpers_cover_chromium_electron_and_qtwebengine():
     assert with_sandbox("chromium", True) == "chromium --no-sandbox"
     assert with_sandbox("chromium --no-sandbox", True) == "chromium --no-sandbox"
     assert with_sandbox("xterm", False) == "xterm"
+
+
+def test_builtins_can_be_overridden_and_removed(tmp_path):
+    from services.desk_service.script import build_guest_script
+
+    try:
+        compat_env.configure({"CHROMIUM_FLAGS": "--custom"}, [])
+        env = compat_env.effective_env()
+        assert env["CHROMIUM_FLAGS"] == "--custom"
+        assert "ELECTRON_DISABLE_SANDBOX" in env
+
+        compat_env.configure({"FOO": "bar"}, ["GDK_BACKEND"])
+        exports = compat_env.exports()
+        assert "export FOO=bar" in exports
+        assert "GDK_BACKEND" not in exports
+
+        script = build_guest_script(display=0, app_command="foo")
+        assert "export FOO=bar" in script
+        assert "GDK_BACKEND" not in script
+
+        profile = compat_env.ensure_profile_script(tmp_path)
+        assert profile is not None
+        text = profile.read_text(encoding="utf-8")
+        assert "export FOO=bar" in text
+        assert "GDK_BACKEND" not in text
+    finally:
+        compat_env.configure({}, [])
+
+
+def test_display_owned_values_win_over_user_overrides():
+    from services.desk_service.script import build_guest_script
+
+    try:
+        compat_env.configure(
+            {
+                "DISPLAY": ":99",
+                "PULSE_SERVER": "10.0.0.1:1",
+                "DBUS_SESSION_BUS_ADDRESS": "unix:path=/tmp/user-bus",
+            },
+            [],
+        )
+        env = guest_display_env(3)
+        assert env["DISPLAY"] == ":3"
+        assert env["PULSE_SERVER"].endswith(":4713")
+        assert env["DBUS_SESSION_BUS_ADDRESS"].endswith("bus-3")
+
+        script = build_guest_script(display=3, app_command="foo")
+        assert script.index("export DISPLAY=:99") < script.index("export DISPLAY=:3")
+        assert 'export DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/x11/bus-3"' in script
+    finally:
+        compat_env.configure({}, [])
+
+
+def test_chromium_dropin_follows_the_removed_builtin(tmp_path):
+    folder = tmp_path / "etc/chromium.d"
+    folder.mkdir(parents=True)
+    try:
+        compat_env.configure({}, [])
+        target = compat_env.ensure_chromium_dropin(tmp_path)
+        assert target is not None and target.is_file()
+
+        compat_env.configure({}, ["CHROMIUM_FLAGS"])
+        assert compat_env.ensure_chromium_dropin(tmp_path) is None
+        assert not target.exists()
+    finally:
+        compat_env.configure({}, [])

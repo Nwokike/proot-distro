@@ -39,6 +39,7 @@ from ._core import (
     available,
     bootstrap,
 )
+from ._desktop_apps import guest_path_exists
 from ._guard import ProotUnavailable, _no_process_exit
 from ._ops import (
     PULL_LIMIT_COPY,
@@ -66,7 +67,6 @@ from ._queries import (
     container_rootfs,
     container_users,
     guest_desktop_apps,
-    guest_path_exists,
     inspect_container,
     list_containers,
     search_images,

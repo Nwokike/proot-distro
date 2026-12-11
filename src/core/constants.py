@@ -22,7 +22,7 @@ PRIVACY_POLICY_URL = "https://kiri.ng/privacy"
 TERMS_OF_SERVICE_URL = "https://kiri.ng/terms"
 # The owner's About rows are identical in every Kiri app (DDGS/ktv-player):
 # Play devices rate on the store, desktop rates on GitHub.
-CONTACT_EMAIL = "hello@kiri.ng"
+CONTACT_EMAIL = "onyeka@kiri.ng"
 KIRI_APPS_PLAY_URL = "https://play.google.com/store/apps/dev?id=5797833969564243342"
 KIRI_APPS_URL = "https://kiri.ng/projects"
 
@@ -35,6 +35,7 @@ PREF_DISPLAY_SETTINGS = "display_settings"
 PREF_TERMINAL_SETTINGS = "terminal_settings"
 PREF_UPDATE_CHECKED_AT = "update_checked_at"
 PREF_ENV_DEFAULTS = "env_defaults"
+PREF_ENV_REMOVED = "env_removed"
 # User-made launch presets for the display sheet: name, command, work dir, env.
 PREF_APP_PRESETS = "app_presets"
 # Custom desktop recipes and the per-container selected recipe.

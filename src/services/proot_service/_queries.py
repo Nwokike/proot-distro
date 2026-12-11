@@ -10,6 +10,7 @@ from pathlib import Path
 from core import storage_paths
 
 from ._core import _imp
+from ._desktop_apps import desktop_exec, terminal_command, terminal_launcher
 from ._guard import ProotUnavailable
 
 logger = logging.getLogger(__name__)
@@ -238,10 +239,11 @@ def guest_desktop_apps(container: str) -> list[dict]:
 
     This is how Linux itself lists applications: `/usr/share/applications`
     plus `/usr/local/share/applications`. Only `Type=Application` entries with
-    an `Exec=` are kept, hidden ones (`NoDisplay=true`) are skipped, and field
-    codes such as `%U` or `%F` are stripped. The `Icon=` is resolved to a real
-    file inside the rootfs (PNG/SVG/JPEG/WebP); the UI falls back to its own
-    icon when there is none."""
+    an `Exec=` are kept; hidden ones (`NoDisplay`/`Hidden`) are skipped.
+    Exec quoting is preserved and field-code tokens are dropped;
+    `Terminal=true` apps open in the container's terminal emulator. The
+    `Icon=` is resolved to a real file inside the rootfs (PNG/SVG/JPEG/WebP);
+    the UI falls back to its own icon when there is none."""
     rootfs = container_rootfs(container)
     index: dict[str, Path] = {}
     raster_index: dict[str, Path] = {}
@@ -270,14 +272,22 @@ def guest_desktop_apps(container: str) -> list[dict]:
                 continue
             if fields.get("NoDisplay", "").lower() == "true":
                 continue
+            if fields.get("Hidden", "").lower() == "true":
+                continue
             exec_line = fields.get("Exec", "").strip()
             label = fields.get("Name", "").strip()
             if not exec_line or not label:
                 continue
-            cmd = " ".join(token for token in exec_line.split() if not token.startswith("%"))
+            icon_ref = fields.get("Icon", "").strip()
+            cmd = desktop_exec(exec_line)
             if not cmd:
                 continue
-            icon_ref = fields.get("Icon", "").strip()
+            if fields.get("Terminal", "").lower() == "true":
+                terminal = terminal_launcher(rootfs)
+                if terminal is None:
+                    # No terminal emulator: a CLI app cannot show a window.
+                    continue
+                cmd = terminal_command(cmd, terminal)
             if icon_ref and not index:
                 index, raster_index = _icon_indexes(rootfs)
             icon = _resolve_icon(rootfs, icon_ref, index) if icon_ref else ""
@@ -294,18 +304,6 @@ def guest_desktop_apps(container: str) -> list[dict]:
         {"label": label, "cmd": cmd, "icon": icon, "icon_raster": icon_raster}
         for label, (cmd, icon, icon_raster) in sorted(apps.items())
     ]
-
-
-def guest_path_exists(container: str, guest_path: str) -> bool:
-    """True when an absolute guest path exists inside the container rootfs."""
-    import posixpath
-
-    if not guest_path.startswith("/"):
-        return False
-    normal = posixpath.normpath(guest_path)
-    if normal.startswith(".."):
-        return False
-    return (container_rootfs(container) / normal.lstrip("/")).exists()
 
 
 def search_images(query: str, limit: int = 25) -> list[dict]:

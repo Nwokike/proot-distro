@@ -37,8 +37,9 @@ async def test_session_manager_has_no_concurrency_cap(monkeypatch):
 
 
 async def test_extra_env_overlay_reaches_the_shell(monkeypatch):
-    """A running display's DISPLAY/PULSE_SERVER are injected into a NEW shell —
-    but an explicit env from the options dialog WINS (setdefault semantics)."""
+    """A running display's DISPLAY/PULSE_SERVER are injected into a NEW shell and
+    win over a stale value (the user's own overrides are already applied by the
+    argv hardening, so the display must not be shadowed)."""
     from services import session_manager as sm
 
     monkeypatch.setattr(session_service, "ProotSession", _FakeSession)
@@ -57,7 +58,7 @@ async def test_extra_env_overlay_reaches_the_shell(monkeypatch):
         "debian",
         extra_env={"DISPLAY": "127.0.0.1:0", "XAUTHORITY": display},
     )
-    assert entry.session.env["DISPLAY"] == "user-set"  # explicit wins
+    assert entry.session.env["DISPLAY"] == "127.0.0.1:0"  # the display wins
     assert entry.session.env["XAUTHORITY"] == display  # overlay added
 
     entry2 = await manager.open("debian")

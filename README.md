@@ -74,10 +74,15 @@ Android 8.0 and newer, ARM64 or x86_64.
 ## Linux containers on Android, no root
 
 Install any Docker image: Debian, Alpine, Fedora, Arch Linux, Manjaro, Kali,
-openSUSE Tumbleweed or Leap, Ubuntu, or any public reference. Tapping a
+openSUSE Tumbleweed or Leap, Ubuntu, or any public reference. Home lists those
+tiles in that order, with Ubuntu last. Tapping a
 container opens its desktop. With no desktop, the main action installs one,
 the terminal icon opens a shell, and **Manual display** runs one app, command
 or desktop. Custom names, architectures and insecure registries are supported.
+
+Upgrading from 1.2.1 keeps containers and installed desktops in place. The old
+Xvnc/noVNC viewer is gone, but the desktop packages are untouched and the same
+desktop now starts in the native X11 window.
 
 <table>
   <tr>

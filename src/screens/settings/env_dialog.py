@@ -1,9 +1,12 @@
-"""Guest-default environment dialog — CollabShell's env editor, mirrored.
+"""Guest-default environment dialog — one native list for every variable.
 
-Row shape (components/env_dialog.py there): masked VALUE with reveal, a caption
-line with Remove, a validation error, and Add row / Clear / Cancel / Save.
-Draft rows live on the page so Add/Remove reopen with every typed value intact
-(the frozen-controls rule forbids mutating a mounted dialog's column).
+The app's compatibility defaults are ordinary rows: editable, removable and
+restorable. A changed built-in is stored as an override, a removed one as a
+tombstone, and both apply to every new shell and display. Row shape follows
+CollabShell's env editor: masked VALUE with reveal, a caption line with Remove,
+and Add row / Restore defaults / Cancel / Save. Draft rows live on the page so
+Add/Remove reopen with every typed value intact (the frozen-controls rule
+forbids mutating a mounted dialog's column).
 """
 
 from __future__ import annotations
@@ -15,30 +18,36 @@ import flet as ft
 
 from components.ui import house_field
 from core import theme, tokens
-from core.state import state
 from services import compat_env
 
 _ENV_KEY_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 _DRAFT_ATTR = "_env_draft"
 
+_BUILTIN_KEYS = tuple(compat_env.PROOT_COMPAT_ENV)
+
 
 def env_rows_summary() -> str:
-    """The row's live value: how many defaults are set."""
-    count = len(state.env_defaults or {})
+    """The row's live value: how many variables are in effect."""
+    count = len(compat_env.effective_env())
     if not count:
-        return "No default variables"
+        return "No variables"
     return f"{count} variable{'s' if count != 1 else ''} set"
 
 
+def _builtin_rows() -> list[tuple[str, str]]:
+    """The app's defaults, before this user's overrides and removals."""
+    return [(str(k), str(v)) for k, v in compat_env.PROOT_COMPAT_ENV.items()]
+
+
 def open_env_dialog(page: ft.Page, methods=None) -> None:
-    """Manage the KEY=VALUE defaults injected into every new shell and display."""
+    """Manage the KEY=VALUE environment injected into every shell and display."""
     with contextlib.suppress(Exception):
         page.pop_dialog()
 
     draft = getattr(page, _DRAFT_ATTR, None)
     if draft is None:
-        draft = [(str(k), str(v)) for k, v in (state.env_defaults or {}).items()]
+        draft = [(str(k), str(v)) for k, v in compat_env.effective_env().items()]
         setattr(page, _DRAFT_ATTR, draft)
 
     def _reopen(rows: list[tuple[str, str]] | None = None) -> None:
@@ -68,13 +77,16 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
             rows = list(getattr(page, _DRAFT_ATTR) or [])
             _reopen([pair for i, pair in enumerate(rows) if i != index])
 
+        builtin = key in _BUILTIN_KEYS
         return ft.Column(
             controls=[
                 ft.Row(controls=[key_field, value_field], spacing=tokens.SPACE_SM),
                 ft.Row(
                     controls=[
                         ft.Text(
-                            "Injected into every new shell and display",
+                            "Built-in default"
+                            if builtin
+                            else "Injected into every new shell and display",
                             size=tokens.FONT_XXS,
                             color=theme.text_dim(),
                             italic=True,
@@ -92,8 +104,11 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
         rows = list(getattr(page, _DRAFT_ATTR) or [])
         _reopen([*rows, ("", "")])
 
-    def _clear(_e=None) -> None:
-        _reopen([])
+    def _restore(_e=None) -> None:
+        # Undo every built-in edit and removal, keep the user's own variables.
+        rows = list(getattr(page, _DRAFT_ATTR) or [])
+        user_rows = [(key, value) for key, value in rows if key not in _BUILTIN_KEYS]
+        _reopen([*_builtin_rows(), *user_rows])
 
     def _cancel(_e=None) -> None:
         setattr(page, _DRAFT_ATTR, None)
@@ -116,51 +131,24 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
                 )
                 return
             parsed[name] = value
+        # Unchanged built-ins stay in code so a later app update can improve
+        # them; only real edits are stored.
+        overrides = {
+            key: value
+            for key, value in parsed.items()
+            if key not in compat_env.PROOT_COMPAT_ENV or value != compat_env.PROOT_COMPAT_ENV[key]
+        }
+        removed = [key for key in compat_env.PROOT_COMPAT_ENV if key not in parsed]
         setattr(page, _DRAFT_ATTR, None)
         page.pop_dialog()
         if methods is not None:
-            page.run_task(methods.save_env_defaults, parsed)
+            page.run_task(methods.save_env_defaults, overrides, removed)
 
     body = ft.Column(
         controls=[_row(i, k, v) for i, (k, v) in enumerate(draft)],
         spacing=tokens.SPACE_MD,
         tight=True,
         scroll=ft.ScrollMode.AUTO,
-    )
-    builtin = ft.Container(
-        content=ft.Column(
-            controls=[
-                ft.Text(
-                    "Built-in compatibility defaults (always applied)",
-                    size=tokens.FONT_XS,
-                    weight=ft.FontWeight.W_600,
-                    color=theme.text(),
-                ),
-                ft.Text(
-                    "These are added to every shell and display automatically; "
-                    "the rows above are additional user defaults.",
-                    size=tokens.FONT_XXS,
-                    color=theme.text_dim(),
-                ),
-                *[
-                    ft.Text(
-                        f"{key}={value}",
-                        size=tokens.FONT_XXS,
-                        font_family=tokens.MONO_FONT,
-                        color=theme.text_dim(),
-                        selectable=True,
-                    )
-                    for key, value in compat_env.PROOT_COMPAT_ENV.items()
-                ],
-            ],
-            spacing=tokens.SPACE_XXS,
-            tight=True,
-            scroll=ft.ScrollMode.AUTO,
-        ),
-        height=180,
-        padding=ft.Padding.all(tokens.SPACE_SM),
-        bgcolor=ft.Colors.with_opacity(tokens.OPACITY_LIGHT, theme.text_dim()),
-        border_radius=tokens.RADIUS_SM,
     )
 
     page.show_dialog(
@@ -171,20 +159,20 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
                 content=ft.Column(
                     controls=[
                         ft.Text(
-                            "Injected into every shell and every app or display you "
-                            "launch. The display's own DISPLAY always wins.",
+                            "Added to every shell and every app or display you launch. "
+                            "Built-in rows can be edited or removed; Restore defaults "
+                            "brings them back. A display's own DISPLAY always wins.",
                             size=tokens.FONT_XS,
                             color=theme.text_dim(),
                         ),
                         body
                         if body.controls
                         else ft.Text(
-                            "No default variables yet.",
+                            "No variables. Restore defaults to bring the built-ins back.",
                             size=tokens.FONT_XS,
                             color=theme.text_dim(),
                             italic=True,
                         ),
-                        builtin,
                     ],
                     spacing=tokens.SPACE_SM,
                     tight=True,
@@ -194,7 +182,7 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
             ),
             actions=[
                 ft.TextButton("Add row", on_click=_add),
-                ft.TextButton("Clear", on_click=_clear),
+                ft.TextButton("Restore defaults", on_click=_restore),
                 ft.TextButton("Cancel", on_click=_cancel),
                 ft.FilledButton(
                     "Save",

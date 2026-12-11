@@ -156,7 +156,9 @@ class SessionManager:
             else:
                 env, argv = session_service.session_argv(container)
             for env_key, env_value in (extra_env or {}).items():
-                env.setdefault(env_key, env_value)
+                # The display's DISPLAY/PULSE must win over a stale user value;
+                # user overrides are already applied by the argv hardening.
+                env[env_key] = env_value
 
             def _on_bytes(data: bytes) -> None:
                 entry.feed(data)

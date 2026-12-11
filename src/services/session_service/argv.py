@@ -247,8 +247,11 @@ def _harden_session(
     env.setdefault("COLORTERM", "truecolor")
     # uv hardlinks break through link2symlink; copy avoids it.
     env.setdefault("UV_LINK_MODE", "copy")
-    for key, value in compat_env.PROOT_COMPAT_ENV.items():
+    for key, value in compat_env.default_env().items():
         env.setdefault(key, value)
+    # A user override is deliberate: it wins over the host/proot value.
+    for key, value in compat_env.overrides().items():
+        env[key] = value
 
     return env, head + tail
 

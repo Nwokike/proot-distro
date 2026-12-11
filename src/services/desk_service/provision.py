@@ -7,7 +7,7 @@ import logging
 import re
 import threading
 
-from services import desktop_catalog, desktop_setup, session_service
+from services import desktop_catalog, desktop_setup, package_locks, session_service
 
 logger = logging.getLogger(__name__)
 
@@ -177,6 +177,12 @@ async def install(
         result: dict | None = None
         try:
             with _op_lock(container):
+                try:
+                    # A force-stop can leave pacman/apt holding its database
+                    # lock. Clear only locks whose manager is really gone.
+                    package_locks.clear_stale(container)
+                except Exception as exc:
+                    logger.debug("stale package-lock check skipped for %s: %r", container, exc)
                 logger.info("desktop install start: %s (%s)", container, desktop_env)
                 result = session_service.command_capture(
                     container,

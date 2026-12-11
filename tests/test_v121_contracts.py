@@ -139,14 +139,16 @@ def test_apps_probe_force_bypasses_the_cache():
     assert "detected_apps_at" in state_src
 
 
-def test_guest_exit_zero_ends_the_display_cleanly():
-    """A command that finishes with 0 is not a crash: running a CLI file in a
-    display must not leave a Failed row (device 2026-11-17)."""
+def test_guest_exit_zero_keeps_an_app_display_open():
+    """A GUI launcher may hand off and exit 0 (Thunar, xfce4-terminal). App
+    displays stay open; desktops/CLI runs still close on a clean exit."""
     src = (ROOT / "src" / "services" / "desk_service" / "spawn_mixin.py").read_text(
         encoding="utf-8"
     )
     assert 'if kind == "x11":' in src
-    assert "if process.returncode == 0:" in src
+    assert "if session.keep_open:" in src
+    assert "the display stays open" in src
+    assert "closing the display" in src
 
 
 def test_reporting_a_problem_copies_the_log_then_opens_github():

@@ -1,9 +1,4 @@
-"""Help — one searchable reference surface for the whole app.
-
-Grouped by task: getting started, terminal keys, display gestures, resources,
-diagnostics and About. The header help icon, terminal menu, display menu and
-Settings all open it.
-"""
+"""Help — one searchable reference surface for the whole app."""
 
 from __future__ import annotations
 
@@ -152,11 +147,15 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
                     ),
                 ),
                 (
-                    "launch shell display terminal",
+                    "launch shell display terminal install desktop xfce lxqt apps pin shortcut "
+                    "environment",
                     _row(
                         ft.Icons.TERMINAL_ROUNDED,
                         "3 · Launch",
-                        "Open starts the installed desktop (or offers to install one); the terminal icon opens a shell, and Manual display runs one app, command or desktop of your choice.",
+                        "Open starts the installed desktop, or offers XFCE or LXQt. The "
+                        "terminal icon opens a shell; Manual display runs one app, command "
+                        "or desktop, and Apps can pin one to the home screen. Settings > "
+                        "Default environment shows the built-in variables as editable rows.",
                     ),
                 ),
             ],
@@ -224,12 +223,13 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
                     _key_row("PINCH", "Ctrl+wheel zoom in apps that support it."),
                 ),
                 (
-                    "toolbar keyboard clipboard extra keys reconnect settings",
+                    "toolbar keyboard clipboard extra keys reconnect settings multiple displays "
+                    "detach stop",
                     _row(
                         ft.Icons.TUNE_ROUNDED,
                         "The native window's toolbar",
-                        "Keyboard (soft-keyboard typing), extra keys, fullscreen/PiP and "
-                        "X11 settings (resolution, scaling, touch mode, clipboard).",
+                        "Keyboard, extra keys, fullscreen/PiP and X11 settings. Each display "
+                        "has its own window; closing it detaches, and Stop/Exit tears it down.",
                     ),
                 ),
             ],

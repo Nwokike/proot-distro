@@ -46,15 +46,12 @@ class SessionOpenMixin:
             return {}
 
     def _shell_env_for(self, container: str) -> dict[str, str]:
-        """Environment for a NEW shell: the user's guest defaults (Settings ->
-        Environment) plus a running display's env. The display's DISPLAY/
-        PULSE_SERVER must win over a stale user default."""
-        user = {
-            str(k): str(v)
-            for k, v in (getattr(state, "env_defaults", None) or {}).items()
-            if str(k).strip()
-        }
-        return {**user, **self._display_env_for(container)}
+        """A running display's env for a NEW shell.
+
+        The user's defaults and overrides are already applied by the argv
+        hardening; the display's DISPLAY/PULSE_SERVER must win over any stale
+        value."""
+        return self._display_env_for(container)
 
     async def _open_session_impl(self, container: str) -> None:
         state.session_error = ""

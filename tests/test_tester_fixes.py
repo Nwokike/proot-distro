@@ -81,12 +81,22 @@ def test_home_offers_manjaro_and_leap_with_stable_names():
     assert "manjarolinux/base" in home and "opensuse/leap" in home
 
 
-def test_ubuntu_is_not_promoted_on_home_but_stays_installable():
+def test_ubuntu_is_the_last_home_tile_and_stays_installable():
     home = _source("screens/distro/__init__.py")
-    assert '("Ubuntu", "ubuntu")' not in home
+    assert '("Ubuntu", "ubuntu")' in home
+    # Owner ruling: Ubuntu is the final tile, after Debian.
+    assert home.index('("Debian", "debian")') < home.index('("Ubuntu", "ubuntu")')
     # An arbitrary image reference still goes through the same install path.
     actions = _source("controller_actions/distro_actions.py")
     assert "def install_distro" in actions and "derive_container_name" in actions
+
+
+def test_developer_contact_is_the_owner_address():
+    from core.constants import CONTACT_EMAIL
+
+    assert CONTACT_EMAIL == "onyeka@kiri.ng"
+    settings = _source("screens/settings/sections.py")
+    assert "CONTACT_EMAIL" in settings
 
 
 def test_desktop_chooser_auto_calculates_the_real_size():

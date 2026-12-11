@@ -138,15 +138,19 @@ def test_shell_options_validate_workdir_binds_and_emulator(tmp_path):
     assert option_error("alpine", users, {"emulator": str(fake_emu)}) is None
 
 
-def test_env_summary_counts_saved_defaults():
+def test_env_summary_counts_the_effective_variables():
     from screens.settings.env_dialog import env_rows_summary
+    from services import compat_env
 
+    compat_env.configure({}, [])
     state.env_defaults = None
-    assert env_rows_summary() == "No default variables"
-    state.env_defaults = {"FOO": "1"}
-    assert env_rows_summary() == "1 variable set"
-    state.env_defaults = {"FOO": "1", "BAR": "2"}
-    assert env_rows_summary() == "2 variables set"
+    builtins = len(compat_env.PROOT_COMPAT_ENV)
+    assert env_rows_summary() == f"{builtins} variables set"
+    compat_env.configure({"FOO": "1"}, [])
+    assert env_rows_summary() == f"{builtins + 1} variables set"
+    compat_env.configure({"FOO": "1"}, [next(iter(compat_env.PROOT_COMPAT_ENV))])
+    assert env_rows_summary() == f"{builtins} variables set"
+    compat_env.configure({}, [])
 
 
 def test_no_text_field_inside_a_wrapping_row():

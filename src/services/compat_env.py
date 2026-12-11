@@ -15,6 +15,7 @@ These are runtime switches, not patches:
 from __future__ import annotations
 
 import shlex
+import threading
 from pathlib import Path
 
 PROOT_COMPAT_ENV: dict[str, str] = {
@@ -49,22 +50,69 @@ PROOT_COMPAT_ENV: dict[str, str] = {
 
 PROFILE_PATH = "etc/profile.d/99-proot-compat.sh"
 CHROMIUM_DROPIN = "etc/chromium.d/99-proot"
+_DROPIN_TEXT = 'CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"\n'
+
+_LOCK = threading.Lock()
+_overrides: dict[str, str] = {}
+_removed: set[str] = set()
 
 
-def exports() -> str:
+def configure(user_env: dict | None = None, removed: list | None = None) -> None:
+    """Apply the user's overrides and removed built-in keys.
+
+    Called after prefs load and after a save; the effective set is what every
+    shell, display and profile write uses, so edits and removals are real.
+    """
+    overrides = {
+        str(key): str(value) for key, value in (user_env or {}).items() if str(key).strip()
+    }
+    removed_keys = {str(key) for key in (removed or []) if str(key) in PROOT_COMPAT_ENV}
+    with _LOCK:
+        _overrides.clear()
+        _overrides.update(overrides)
+        _removed.clear()
+        _removed.update(removed_keys)
+
+
+def effective_env() -> dict[str, str]:
+    """The built-ins still enabled, with the user's values on top."""
+    with _LOCK:
+        env = {key: value for key, value in PROOT_COMPAT_ENV.items() if key not in _removed}
+        env.update(_overrides)
+        return env
+
+
+def default_env() -> dict[str, str]:
+    """The built-ins still enabled, before the user's overrides."""
+    with _LOCK:
+        return {key: value for key, value in PROOT_COMPAT_ENV.items() if key not in _removed}
+
+
+def overrides() -> dict[str, str]:
+    with _LOCK:
+        return dict(_overrides)
+
+
+def removed_keys() -> set[str]:
+    with _LOCK:
+        return set(_removed)
+
+
+def exports(env: dict[str, str] | None = None) -> str:
     """Shell exports for the display script and the guest profile."""
-    return "\n".join(
-        f"export {key}={shlex.quote(value)}" for key, value in PROOT_COMPAT_ENV.items()
-    )
+    values = effective_env() if env is None else env
+    return "\n".join(f"export {key}={shlex.quote(value)}" for key, value in values.items())
 
 
-def ensure_profile_script(rootfs: Path) -> Path | None:
+def ensure_profile_script(rootfs: Path, env: dict[str, str] | None = None) -> Path | None:
     """Write the container-wide profile drop-in; idempotent, user-removable."""
     target = Path(rootfs) / PROFILE_PATH
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         text = "# proot-distro app compatibility; remove this file to disable.\n"
-        text += exports() + "\n"
+        body = exports(env)
+        if body:
+            text += body + "\n"
         if not target.is_file() or target.read_text(encoding="utf-8") != text:
             target.write_text(text, encoding="utf-8")
         return target
@@ -72,16 +120,20 @@ def ensure_profile_script(rootfs: Path) -> Path | None:
         return None
 
 
-def ensure_chromium_dropin(rootfs: Path) -> Path | None:
+def ensure_chromium_dropin(rootfs: Path, env: dict[str, str] | None = None) -> Path | None:
     """Debian/Ubuntu's chromium wrapper reads /etc/chromium.d/*."""
     folder = Path(rootfs) / "etc/chromium.d"
     if not folder.is_dir():
         return None
     target = folder / "99-proot"
-    text = 'CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"\n'
+    values = effective_env() if env is None else env
     try:
-        if not target.is_file() or target.read_text(encoding="utf-8") != text:
-            target.write_text(text, encoding="utf-8")
+        if "CHROMIUM_FLAGS" not in values:
+            if target.is_file() and target.read_text(encoding="utf-8") == _DROPIN_TEXT:
+                target.unlink()
+            return None
+        if not target.is_file() or target.read_text(encoding="utf-8") != _DROPIN_TEXT:
+            target.write_text(_DROPIN_TEXT, encoding="utf-8")
         return target
     except OSError:
         return None

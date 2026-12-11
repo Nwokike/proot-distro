@@ -114,6 +114,7 @@ def build_apps_section(
                 _launch_cmd(container_name, cmd),
                 None,
                 None,
+                keep_open=True,
             )
 
         def _pin(_e) -> None:
@@ -180,6 +181,7 @@ def build_apps_section(
                 _launch_cmd(container_name, cmd),
                 None,
                 _preset_options(preset),
+                keep_open=True,
             )
 
         return ft.ListTile(

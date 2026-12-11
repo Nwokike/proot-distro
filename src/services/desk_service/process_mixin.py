@@ -8,12 +8,34 @@ import signal
 import subprocess
 
 from . import x11_runtime
-from .models import DeskSession, DeskStatus
+from .models import MAX_LOG_BYTES, DeskSession, DeskStatus
 
 logger = logging.getLogger(__name__)
 
 
 class ProcessMixin:
+    def _append_log_line(self, session: DeskSession, message: str) -> None:
+        """A synthesized line for the durable log (and the live tail).
+
+        The watcher's exit reason must survive the session: a cold reopen reads
+        only the log file, so an in-memory ``session.error`` is not enough."""
+        text = message.splitlines()[0][:400]
+        session.log_tail.append(f"[app] {text}")
+        with session._log_lock:
+            log_file = session._log_file
+            if log_file is not None:
+                try:
+                    if log_file.tell() < MAX_LOG_BYTES:
+                        log_file.write(f"[app] {text}\n".encode())
+                except (OSError, ValueError):
+                    pass
+        cb = self.on_log_line
+        if cb is not None:
+            try:
+                cb()
+            except Exception:
+                pass
+
     def _fail(self, session: DeskSession, message: str, log_tail) -> None:
         if session.status is DeskStatus.STOPPING:
             return
@@ -25,6 +47,7 @@ class ProcessMixin:
         session.error = f"{message}: {last}" if last else message
         session.error = session.error.splitlines()[0][:200]
         session.status = DeskStatus.ERROR
+        self._append_log_line(session, session.error)
         self._notify_changed()
         logger.warning("display: %s, %s", session.key, session.error)
         # The log handle must not leak into the ERROR state: the reader threads

@@ -20,7 +20,6 @@ from core.constants import (
     PREF_APP_PRESETS,
     PREF_DISPLAY_SETTINGS,
     PREF_DOCKER_TOKEN,
-    PREF_ENV_DEFAULTS,
     PREF_TERMINAL_SETTINGS,
     PREF_THEME_MODE,
     PREF_UPDATE_CHECKED_AT,
@@ -222,30 +221,6 @@ class AppMiscMixin:
         render inline and the environment is a dialog (owner ruling
         2026-11-15)."""
         state.settings_section = section if section in ("", "build") else ""
-
-    async def save_env_defaults(self, env: dict | None = None) -> None:
-        """Persist the guest-default environment the user edited.
-
-        These keys are injected into every NEW shell (and therefore into apps
-        launched from it); they are separate from the app's own runtime
-        contract, which is read-only."""
-        import re
-
-        cleaned: dict[str, str] = {}
-        for key, value in (env if env is not None else state.env_defaults or {}).items():
-            name = str(key).strip()
-            if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name):
-                cleaned[name] = str(value)
-        state.env_defaults = cleaned
-        prefs = getattr(self, "prefs", None)
-        if prefs is None:
-            return
-        try:
-            import json
-
-            await prefs.set(PREF_ENV_DEFAULTS, json.dumps(cleaned))
-        except Exception as exc:
-            logger.debug("env defaults persist failed: %s", exc)
 
     async def save_app_preset(self, preset: dict | None = None) -> None:
         """Add or replace a launch preset (name, command, work dir, env).

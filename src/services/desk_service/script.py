@@ -101,15 +101,27 @@ fi
     pulse_line = (
         f"export PULSE_SERVER={guest_env['PULSE_SERVER']}\n" if "PULSE_SERVER" in guest_env else ""
     )
+    # C.UTF-8 is not present in every image (Manjaro warns on every line, and
+    # GTK falls back to C). Set it only when the guest really has it; otherwise
+    # leave the container's own locale alone.
+    locale_block = """if command -v locale >/dev/null 2>&1; then
+  if locale -a 2>/dev/null | grep -qx 'C.UTF-8'; then
+    export LC_ALL=C.UTF-8
+  elif locale -a 2>/dev/null | grep -qx 'C.utf8'; then
+    export LC_ALL=C.utf8
+  fi
+else
+  export LC_ALL=C.UTF-8
+fi
+"""
     return f"""set -u
-export DISPLAY={guest_env["DISPLAY"]}
 {compat_env.exports()}
+export DISPLAY={guest_env["DISPLAY"]}
 {pulse_line}export XDG_SESSION_TYPE=x11
 export XDG_RUNTIME_DIR=/tmp/runtime-root
 export NO_AT_BRIDGE=1
 export GTK_A11Y=none
-export LC_ALL=C.UTF-8
-mkdir -p "$XDG_RUNTIME_DIR"
+{locale_block}mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 mkdir -p {GUEST_X11_DIR}
 

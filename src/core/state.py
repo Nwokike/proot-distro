@@ -74,6 +74,7 @@ class AppState:
     online: bool = True
     settings_section: str = ""
     env_defaults: dict = None
+    env_removed: list = None
     storage_containers_bytes: int = 0
     storage_cache_bytes: int = 0
     notifications_enabled: bool | None = None

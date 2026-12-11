@@ -271,7 +271,7 @@ def DistroView() -> ft.Control:
     # descriptions — Docker Hub resolves each image's current latest when the
     # user taps Install, and upstream's derive_alias names the container.
     # Modern/rolling first (Alpine, Arch, Fedora, openSUSE, Kali), the
-    # old-guard stable pair last.
+    # old-guard stable pair last; Ubuntu closes the list (owner ruling).
     _POPULAR_DISTROS = (
         ("Alpine", "alpine"),
         ("Fedora", "fedora"),
@@ -280,6 +280,7 @@ def DistroView() -> ft.Control:
         ("Manjaro", "manjarolinux/base", "manjaro"),
         ("Kali", "kalilinux/kali-rolling"),
         ("Debian", "debian"),
+        ("Ubuntu", "ubuntu"),
     )
 
     # Containers first (owner ruling): what you have, then ONE banner, then the

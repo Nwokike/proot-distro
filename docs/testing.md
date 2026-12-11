@@ -28,7 +28,7 @@ Device: ____________________  Android: ______  Build: 2.0.0 (build 7)
 
 ## 3. Ubuntu and browsers
 
-- [ ] Ubuntu is not on Home; typing `ubuntu` in the install/search field still installs it.
+- [ ] Ubuntu is the last Home tile; typing `ubuntu` in the install/search field still installs it.
 - [ ] In a fresh Ubuntu container, Install desktop offers XFCE and LXQt. XFCE installs without packages.mozilla.org, and `/etc/apt/sources.list.d/mozilla.sources` stays absent.
 - [ ] In an old Ubuntu container from a 1.3.0 build, the same install removes the legacy Mozilla sources/keyring/prefs before apt runs.
 - [ ] Ubuntu's browser is Epiphany and is the default x-www-browser/www-browser; it launches from the desktop menu.
@@ -48,14 +48,16 @@ Device: ____________________  Android: ______  Build: 2.0.0 (build 7)
 - [ ] Run a CLI file in a display (Display from the file preview): when it exits 0, the display row clears and the native window closes.
 - [ ] Close the native window by X while the desktop runs: the session stays alive, the notification still says it is running, and Open reopens the same window.
 - [ ] Turn the mic off and on from the notification and the Running row; a failed toggle reports a failure and never leaves the row saying mic-on while audio is dead.
-- [ ] Kill Xvnc/Xlorie from a shell: the row becomes Failed with a reason and Retry/Dismiss.
+- [ ] Open Thunar or another single-instance/daemonizing app from Apps: when its launcher exits, the display stays open and Display logs records the exit. Closing an app after normal use also leaves the display until Stop.
+- [ ] Open a terminal-only entry (Terminal=true) from Apps: it opens inside the container's terminal emulator, not an empty display.
+- [ ] Force-stop mid-Manjaro install, reopen, Retry: the stale pacman lock is cleared (no "unable to lock database") and the install completes. A live package manager started in a shell after reopening is not killed.
 
 ## 6. Settings and UI
 
 - [ ] Appearance & Theme, then one banner, then Display & Terminal on Settings.
 - [ ] Display defaults render inline; every Termux:X11 option changes a live display immediately and persists after closing Settings.
-- [ ] Default environment shows the built-in compatibility variables (ELECTRON_DISABLE_SANDBOX, MOZ_*, CHROMIUM_*, QTWEBENGINE_*, GLYCIN_*, LIBGL_ALWAYS_SOFTWARE, GDK_BACKEND, QT_QPA_PLATFORM) with the user's extra rows above them.
-- [ ] Home has no Ubuntu tile; Manjaro, Leap, Tumbleweed, Fedora, Arch, Kali, Alpine and Debian are present.
+- [ ] Default environment shows the built-in compatibility variables as the same editable rows as user variables. Edit one, remove another, Save, open a new shell and a display: both changes apply. Restore defaults brings the removed/edited built-ins back; user-added rows survive.
+- [ ] Home ends with Ubuntu; Manjaro, Leap, Tumbleweed, Fedora, Arch, Kali, Alpine and Debian come before it.
 - [ ] README screenshots all resolve; no more than 12 unique images.
 
 ## 7. Files, backups and reinstall safety
@@ -72,5 +74,11 @@ Device: ____________________  Android: ______  Build: 2.0.0 (build 7)
 - [ ] Notification tap/Open returns to the running display; Exit tears down shells and displays.
 - [ ] About shows Version 2.0.0, build 7, Flet 1.1.4.
 - [ ] When the feed is live, the update check offers 2.0.0; with no feed it says no update feed yet.
+
+## 9. Upgrade from 1.2.1
+
+- [ ] Install the v1.2.1 APK, create a container and install XFCE, then open its desktop once.
+- [ ] Install 2.0.0 over it (same signing key): the container and its installed desktop are still there, and the desktop starts in the native X11 window with no old Xvnc/noVNC window.
+- [ ] Old display settings load sanely; no pinned shortcut is expected from 1.2.1 because that version had none.
 
 Device: ____________________  Android: ______  Result: PASS / FAIL

@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 
 from core import theme
 from core.constants import (
@@ -15,10 +16,12 @@ from core.constants import (
     PREF_DISPLAY_SETTINGS,
     PREF_DOCKER_TOKEN,
     PREF_ENV_DEFAULTS,
+    PREF_ENV_REMOVED,
     PREF_TERMINAL_SETTINGS,
     PREF_THEME_MODE,
 )
 from core.state import DEFAULT_TERMINAL_SETTINGS, merge_display_settings, state
+from services import compat_env
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +73,17 @@ class PrefsStateMixin:
                     }
             except (TypeError, ValueError):
                 logger.debug("saved env_defaults unparseable, keeping empty")
+
+        saved_removed = await self.prefs.get(PREF_ENV_REMOVED)
+        state.env_removed = []
+        if isinstance(saved_removed, str) and saved_removed:
+            try:
+                loaded_removed = json.loads(saved_removed)
+                if isinstance(loaded_removed, list):
+                    state.env_removed = [str(key) for key in loaded_removed if str(key).strip()]
+            except (TypeError, ValueError):
+                logger.debug("saved env_removed unparseable, keeping empty")
+        compat_env.configure(state.env_defaults, state.env_removed)
 
         saved_presets = await self.prefs.get(PREF_APP_PRESETS)
         state.app_presets = []
@@ -123,3 +137,37 @@ class PrefsStateMixin:
             except (ValueError, TypeError):
                 logger.debug("saved display_settings unparseable, keeping defaults")
         state.theme_revision += 1
+
+    async def save_env_defaults(self, env: dict | None = None, removed: list | None = None) -> None:
+        """Persist the guest-default environment the user edited.
+
+        Built-ins are ordinary rows now: a changed value is an override, a
+        missing built-in key is a tombstone, and both apply to every new shell
+        and display. The app's own defaults stay in code, so a later update can
+        still add new ones without freezing this user's copy."""
+        cleaned: dict[str, str] = {}
+        for key, value in (env if env is not None else state.env_defaults or {}).items():
+            name = str(key).strip()
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+                cleaned[name] = str(value)
+        removed_clean = sorted(
+            {
+                str(key)
+                for key in (removed if removed is not None else state.env_removed or [])
+                if str(key) in compat_env.PROOT_COMPAT_ENV
+            }
+        )
+        # A tombstone wins: the dialog never sends both, but keep the model sane.
+        for key in removed_clean:
+            cleaned.pop(key, None)
+        state.env_defaults = cleaned
+        state.env_removed = removed_clean
+        compat_env.configure(cleaned, removed_clean)
+        prefs = getattr(self, "prefs", None)
+        if prefs is None:
+            return
+        try:
+            await prefs.set(PREF_ENV_DEFAULTS, json.dumps(cleaned))
+            await prefs.set(PREF_ENV_REMOVED, json.dumps(removed_clean))
+        except Exception as exc:
+            logger.debug("env defaults persist failed: %s", exc)
