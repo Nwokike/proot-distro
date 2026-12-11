@@ -35,8 +35,10 @@ def invalidate_display_support(container: str) -> None:
     # The regenerable copies under cache/ must go too, or a recreated container
     # of the same name would show the previous one's desktops and apps.
     from core import probe_cache
+    from services import proot_service
 
     probe_cache.drop("caps", container)
     probe_cache.drop("apps", container)
+    proot_service.clear_icon_index()
     if state.detected_apps and container in state.detected_apps:
         state.detected_apps = {k: v for k, v in state.detected_apps.items() if k != container}

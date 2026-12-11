@@ -102,7 +102,7 @@ def _build_slide_1() -> ft.Column:
             _feature_row(
                 ft.Icons.SECURITY_ROUNDED,
                 "Rootless Linux Containers",
-                "Run Debian, Ubuntu, or Alpine in an isolated userspace on your device.",
+                "Run Debian, Fedora, or Alpine in an isolated userspace on your device.",
             ),
             _feature_row(
                 ft.Icons.TERMINAL_ROUNDED,
@@ -112,7 +112,7 @@ def _build_slide_1() -> ft.Column:
             _feature_row(
                 ft.Icons.DESKTOP_WINDOWS_ROUNDED,
                 "Desktop & Apps (X11)",
-                "Run a full X11 desktop or one app, streamed in the app. X11 only: "
+                "Run a full X11 desktop or one app in a native Android window. X11 only: "
                 "Wayland-only apps cannot render yet.",
             ),
             _feature_row(
@@ -149,7 +149,7 @@ def _build_slide_2() -> ft.Column:
             _onboarding_step_row(
                 "1",
                 "Choose a Distro",
-                "Select Debian, Ubuntu, Alpine or enter any public container image reference.",
+                "Select Debian, Fedora, Alpine or enter any public container image reference.",
             ),
             ft.Container(height=tokens.SPACE_SM),
             _onboarding_step_row(

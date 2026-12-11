@@ -193,7 +193,7 @@ class AppMiscMixin:
                 last = await self.prefs.get(PREF_UPDATE_CHECKED_AT)
                 if last is not None and time.time() - float(last) < self._UPDATE_CHECK_INTERVAL:
                     return
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 pass
         try:
             result = await check_for_update()

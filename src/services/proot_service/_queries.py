@@ -117,21 +117,51 @@ def _icon_score(path: Path) -> int:
 
 
 _ICON_INDEX_CACHE: dict[tuple[str, int], dict[str, Path]] = {}
+# Android BitmapFactory cannot decode SVG, so keep the best raster per name
+# for the shortcut surface while the UI keeps the sharper scalable icon.
+_ICON_RASTER_CACHE: dict[tuple[str, int], dict[str, Path]] = {}
 
 
-def _icon_index(rootfs: Path) -> dict[str, Path]:
-    """icon name -> best icon file, one walk over the container's icon dirs."""
+def _icon_tree_stamp(rootfs: Path) -> int:
+    """A recursive directory stamp: new icons land in nested theme folders."""
     stamp = 0
     for base in ("usr/share/icons", "usr/share/pixmaps"):
-        try:
-            stamp = max(stamp, (rootfs / base).stat().st_mtime_ns)
-        except OSError:
-            pass
-    key = (str(rootfs), stamp)
-    cached = _ICON_INDEX_CACHE.get(key)
-    if cached is not None:
-        return cached
+        folder = rootfs / base
+        if not folder.is_dir():
+            continue
+        for dirpath, _dirnames, _filenames in os.walk(folder):
+            try:
+                stamp = max(stamp, Path(dirpath).stat().st_mtime_ns)
+            except OSError:
+                pass
+    return stamp
+
+
+def clear_icon_index(rootfs: Path | None = None) -> None:
+    """Drop the in-process icon indexes after an app/container cache reset."""
+    if rootfs is None:
+        _ICON_INDEX_CACHE.clear()
+        _ICON_RASTER_CACHE.clear()
+        return
+    prefix = str(rootfs)
+    for cache in (_ICON_INDEX_CACHE, _ICON_RASTER_CACHE):
+        for key in [key for key in cache if key[0] == prefix]:
+            cache.pop(key, None)
+
+
+def _icon_indexes(rootfs: Path) -> tuple[dict[str, Path], dict[str, Path]]:
+    """(best icon, best raster) per name, in one walk over the icon dirs.
+
+    The best icon may be SVG (the UI renders it); the raster map omits SVG so
+    Android's BitmapFactory can always decode the shortcut icon when a raster
+    variant of the same name exists."""
+    cache_key = (str(rootfs), _icon_tree_stamp(rootfs))
+    cached = _ICON_INDEX_CACHE.get(cache_key)
+    cached_raster = _ICON_RASTER_CACHE.get(cache_key)
+    if cached is not None and cached_raster is not None:
+        return cached, cached_raster
     index: dict[str, Path] = {}
+    raster: dict[str, Path] = {}
     for base in ("usr/share/icons", "usr/share/pixmaps"):
         folder = rootfs / base
         if not folder.is_dir():
@@ -141,14 +171,33 @@ def _icon_index(rootfs: Path) -> dict[str, Path]:
                 path = Path(dirpath) / name
                 if path.suffix.lower() not in _ICON_SUFFIXES:
                     continue
-                key = path.stem.lower()
-                current = index.get(key)
+                name_key = path.stem.lower()
+                current = index.get(name_key)
                 if current is None or _icon_score(path) > _icon_score(current):
-                    index[key] = path
-    _ICON_INDEX_CACHE[key] = index
-    if len(_ICON_INDEX_CACHE) > 16:
-        _ICON_INDEX_CACHE.pop(next(iter(_ICON_INDEX_CACHE)))
-    return index
+                    index[name_key] = path
+                if path.suffix.lower() != ".svg":
+                    current_raster = raster.get(name_key)
+                    if current_raster is None or _icon_score(path) > _icon_score(current_raster):
+                        raster[name_key] = path
+    # An empty index must not stick: a later package install can add icons
+    # without changing any directory this stamp saw earlier.
+    if index:
+        _ICON_INDEX_CACHE[cache_key] = index
+        _ICON_RASTER_CACHE[cache_key] = raster
+        for cache in (_ICON_INDEX_CACHE, _ICON_RASTER_CACHE):
+            if len(cache) > 16:
+                cache.pop(next(iter(cache)))
+    return index, raster
+
+
+def _icon_index(rootfs: Path) -> dict[str, Path]:
+    """icon name -> best icon file (scalable allowed)."""
+    return _icon_indexes(rootfs)[0]
+
+
+def _icon_raster_index(rootfs: Path) -> dict[str, Path]:
+    """icon name -> best BitmapFactory-decodable file (PNG/JPG/WebP)."""
+    return _icon_indexes(rootfs)[1]
 
 
 def _resolve_icon(rootfs: Path, reference: str, index: dict[str, Path]) -> str:
@@ -164,7 +213,9 @@ def _resolve_icon(rootfs: Path, reference: str, index: dict[str, Path]) -> str:
     if reference.startswith("/") or "/" in reference:
         candidate = rootfs / reference.lstrip("/")
     if candidate is None or not candidate.is_file():
-        candidate = index.get(Path(reference).stem.lower())
+        # Themed names can contain dots (org.xfce.thunar); Path.stem would
+        # truncate them to org.xfce, so try the full name first.
+        candidate = index.get(reference.lower()) or index.get(Path(reference).stem.lower())
     if candidate is None:
         return ""
     try:
@@ -193,7 +244,8 @@ def guest_desktop_apps(container: str) -> list[dict]:
     icon when there is none."""
     rootfs = container_rootfs(container)
     index: dict[str, Path] = {}
-    apps: dict[str, tuple[str, str]] = {}
+    raster_index: dict[str, Path] = {}
+    apps: dict[str, tuple[str, str, str]] = {}
     for base in ("usr/share/applications", "usr/local/share/applications"):
         folder = rootfs / base
         if not folder.is_dir():
@@ -227,14 +279,20 @@ def guest_desktop_apps(container: str) -> list[dict]:
                 continue
             icon_ref = fields.get("Icon", "").strip()
             if icon_ref and not index:
-                index = _icon_index(rootfs)
+                index, raster_index = _icon_indexes(rootfs)
             icon = _resolve_icon(rootfs, icon_ref, index) if icon_ref else ""
+            icon_raster = _resolve_icon(rootfs, icon_ref, raster_index) if icon_ref else ""
+            if icon_raster.lower().endswith(".svg"):
+                # An absolute Icon= path can be an SVG even though the raster
+                # index only holds decodable files.
+                icon_raster = ""
             # The raw Exec line: whether --no-sandbox is added is decided at
             # launch by the per-row checkbox (owner ruling 2026-11-17), so the
             # user can turn it off for an app that does not accept the flag.
-            apps.setdefault(label, (cmd, icon))
+            apps.setdefault(label, (cmd, icon, icon_raster))
     return [
-        {"label": label, "cmd": cmd, "icon": icon} for label, (cmd, icon) in sorted(apps.items())
+        {"label": label, "cmd": cmd, "icon": icon, "icon_raster": icon_raster}
+        for label, (cmd, icon, icon_raster) in sorted(apps.items())
     ]
 
 

@@ -106,7 +106,7 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
                 continue
             try:
                 choices.append(desktop_catalog.from_user(item))
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 pass
         return choices
 

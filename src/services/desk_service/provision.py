@@ -6,11 +6,8 @@ import asyncio
 import logging
 import re
 import threading
-from pathlib import Path
 
-import httpx
-
-from services import desktop_catalog, desktop_repairs, desktop_setup, session_service
+from services import desktop_catalog, desktop_setup, session_service
 
 logger = logging.getLogger(__name__)
 
@@ -70,11 +67,6 @@ def lock_conflict(output: str) -> str | None:
         )
     return None
 
-
-MOZILLA_KEY_URL = "https://packages.mozilla.org/apt/repo-signing-key.gpg"
-MOZILLA_KEYRING = "etc/apt/keyrings/packages.mozilla.org.asc"
-MOZILLA_SOURCES = "etc/apt/sources.list.d/mozilla.sources"
-MOZILLA_PREFS = "etc/apt/preferences.d/mozilla"
 
 # Fallback for old cached probes that predate the rootfs binary detection.
 _PM_BY_ID = {
@@ -137,56 +129,6 @@ def _os_id(caps: dict) -> str:
     return str((caps.get("os") or {}).get("distro_id") or "")
 
 
-def write_mozilla_repo(rootfs: Path, key: bytes) -> None:
-    """Install Mozilla's apt repo into a rootfs (Ubuntu's firefox is a snap)."""
-    keyring = Path(rootfs) / MOZILLA_KEYRING
-    sources = Path(rootfs) / MOZILLA_SOURCES
-    prefs = Path(rootfs) / MOZILLA_PREFS
-    for path in (keyring, sources, prefs):
-        path.parent.mkdir(parents=True, exist_ok=True)
-    keyring.write_bytes(key)
-    if not sources.is_file():
-        sources.write_text(
-            "Types: deb\n"
-            "URIs: https://packages.mozilla.org/apt\n"
-            "Suites: mozilla\n"
-            "Components: main\n"
-            "Signed-By: /etc/apt/keyrings/packages.mozilla.org.asc\n",
-            encoding="utf-8",
-        )
-    prefs.write_text(desktop_repairs.MOZILLA_PREFS_TEXT, encoding="utf-8")
-
-
-def _ensure_mozilla_repo(caps: dict) -> bool:
-    """Fetch the key once and place the repo files before apt runs."""
-    if package_manager_for(caps) != "apt-get" or _os_id(caps) != "ubuntu":
-        return False
-    rootfs = Path(str(caps.get("rootfs") or ""))
-    if not rootfs.is_dir():
-        return False
-    keyring = rootfs / MOZILLA_KEYRING
-    sources = rootfs / MOZILLA_SOURCES
-    if keyring.is_file() and sources.is_file():
-        desktop_repairs.repair_mozilla_prefs(rootfs)
-        return True
-    try:
-        response = httpx.get(
-            MOZILLA_KEY_URL,
-            headers={"User-Agent": "proot-distro-app"},
-            timeout=20.0,
-            follow_redirects=True,
-        )
-        response.raise_for_status()
-        key = response.content
-        if b"BEGIN PGP PUBLIC KEY BLOCK" not in key:
-            raise ValueError("the Mozilla key response was not a public key")
-        write_mozilla_repo(rootfs, key)
-        return True
-    except Exception as exc:
-        logger.warning("Mozilla apt repo unavailable: %s", exc)
-        return False
-
-
 def install_script(caps: dict, desktop_env: str = "xfce", edited_script: str | None = None) -> str:
     recipe = desktop_catalog.BY_ID.get(desktop_env)
     pm = package_manager_for(caps)
@@ -219,33 +161,41 @@ async def install(
     desktop_env: str = "xfce",
     on_chunk=None,
     on_start=None,
+    on_worker=None,
+    on_done=None,
     edited_script: str | None = None,
 ) -> dict:
     script = install_script(caps, desktop_env, edited_script=edited_script)
-    # The sheet always passes the script it shows, so this must run for edited
-    # scripts too; otherwise Ubuntu installs its snap wrapper instead.
-    if package_manager_for(caps) == "apt-get" and _os_id(caps) == "ubuntu":
-        repo_ready = await asyncio.to_thread(_ensure_mozilla_repo, caps)
-        wants_firefox = "firefox" in script and "firefox-esr" not in script
-        if not repo_ready and wants_firefox:
-            raise ValueError(
-                "Mozilla's apt repository is unavailable; connect to the internet and try again"
-            )
 
     def _run() -> dict:
+        if on_worker is not None:
+            try:
+                on_worker()
+            except Exception as exc:
+                logger.debug("install on_worker callback failed: %r", exc)
         _begin_install(container)
+        result: dict | None = None
         try:
             with _op_lock(container):
                 logger.info("desktop install start: %s (%s)", container, desktop_env)
-                return session_service.command_capture(
+                result = session_service.command_capture(
                     container,
                     ["/bin/sh", "-lc", script],
                     timeout=None,
                     on_chunk=on_chunk,
                     on_start=on_start,
                 )
+                return result
         finally:
             _end_install(container)
+            if on_done is not None:
+                # Worker-side terminal hook: the page coroutine may be gone
+                # when the install finishes (activity destroy/cancel), and the
+                # job must still reach a terminal state.
+                try:
+                    on_done(result)
+                except Exception as exc:
+                    logger.debug("install on_done callback failed: %r", exc)
 
     return await asyncio.to_thread(_run)
 
@@ -295,7 +245,6 @@ async def estimate_desktop_size(container: str, caps: dict, desktop_env: str) ->
     command = size_command(caps, desktop_env)
     if command is None:
         return None
-    await asyncio.to_thread(_ensure_mozilla_repo, caps)
 
     def _run() -> dict | None:
         if _is_installing(container):

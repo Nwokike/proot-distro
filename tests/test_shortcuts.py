@@ -35,6 +35,46 @@ def test_shortcut_icon_is_optional_and_failures_have_reasons():
     assert 'return "error: the shortcut signing key is unavailable"' in source
 
 
+def test_launch_payload_is_consumed_once(monkeypatch):
+    payload = {"container": "debian", "command": "zcode", "options": {}}
+    signed = shortcut_service.signed_payload(payload)
+    assert signed is not None
+
+    class FakeIntent:
+        def __init__(self, data):
+            self.data = data
+
+        def getDataString(self):
+            return self.data
+
+        def setData(self, value):
+            self.data = value
+
+        def getStringExtra(self, _key):
+            return None
+
+        def removeExtra(self, _key):
+            return None
+
+    class FakeActivity:
+        def __init__(self, intent):
+            self.intent = intent
+
+        def getIntent(self):
+            return self.intent
+
+        def setIntent(self, intent):
+            self.intent = intent
+
+    intent = FakeIntent(shortcut_service._payload_uri(signed))
+    activity = FakeActivity(intent)
+    monkeypatch.setattr(shortcut_service, "_activity", lambda: activity)
+
+    assert shortcut_service.launch_payload() == payload
+    assert intent.data is None
+    assert shortcut_service.launch_payload() is None
+
+
 def test_payload_uri_round_trip():
     payload = {"container": "kali-rolling", "command": "zcode", "options": {"work_dir": "/root"}}
     signed = shortcut_service.signed_payload(payload)

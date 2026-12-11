@@ -279,7 +279,6 @@ def DistroView() -> ft.Control:
         ("openSUSE Leap", "opensuse/leap", "leap"),
         ("Manjaro", "manjarolinux/base", "manjaro"),
         ("Kali", "kalilinux/kali-rolling"),
-        ("Ubuntu", "ubuntu"),
         ("Debian", "debian"),
     )
 

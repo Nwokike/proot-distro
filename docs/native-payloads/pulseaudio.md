@@ -4,7 +4,7 @@
 |---|---|
 | Upstream | PulseAudio 17.0-5 (Termux `pulseaudio`, main repo) |
 | Builder | `scripts/build_flet_pulseaudio_wheel.py` |
-| App pin | `flet-pulseaudio==17.0` |
+| App declaration | `flet-pulseaudio` (the builder pins 17.0) |
 | Ships | `libpulseaudio.so`, 8 `module-*.so`, the core/PA closure, 10 codec libs, `data/pulse/` |
 
 ## Why it runs in the app

@@ -10,6 +10,7 @@ from core.constants import (
     AD_SLOT_SETTINGS_1,
     AD_SLOT_SETTINGS_2,
     AD_SLOT_SETTINGS_3,
+    AD_SLOT_SETTINGS_APPEARANCE,
     PRIVACY_POLICY_URL,
     TERMS_OF_SERVICE_URL,
 )
@@ -471,6 +472,7 @@ def SettingsView() -> ft.Control:
         controls=[
             section_header("Appearance & Theme"),
             appearance_card,
+            pooled_banner_ad(AD_SLOT_SETTINGS_APPEARANCE, page),
             section_header("Display & Terminal"),
             experience_card,
             # Banner 1: after the display/terminal surface (owner: banners sit
@@ -480,7 +482,6 @@ def SettingsView() -> ft.Control:
             system_card,
             section_header("Developer tools"),
             developer_card,
-            # Banner 2.
             pooled_banner_ad(AD_SLOT_SETTINGS_2, page),
             section_header("Storage & Cache"),
             storage_card,

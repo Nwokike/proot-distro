@@ -194,7 +194,17 @@ class SpawnMixin:
                 threading.Thread(
                     target=self._watch_guest_notifications, args=(session,), daemon=True
                 ).start()
-        except Exception:
+        except Exception as exc:
+            session.error = str(exc).strip().splitlines()[0][:200] or exc.__class__.__name__
+            # Persist the final reason before the log handle is closed, so the
+            # durable "Display logs" contains the failure that ended startup.
+            with session._log_lock:
+                log_file = session._log_file
+                if log_file is not None:
+                    try:
+                        log_file.write(f"[error] {session.error}\n".encode())
+                    except OSError:
+                        pass
             self._stop_sync(session, final_status=DeskStatus.ERROR)
             try:
                 x11_runtime.stop_activity(session.tag)
@@ -262,7 +272,7 @@ class SpawnMixin:
                             log_file = open(current, "wb", buffering=0)  # noqa: SIM115
                             session._log_file = log_file
                             log_file.write(line)
-                    except OSError, ValueError:
+                    except (OSError, ValueError):
                         pass
         cb = self.on_log_line
         if cb is not None:

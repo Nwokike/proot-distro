@@ -94,7 +94,7 @@ def _valid(option, value: object) -> bool:
     if option.kind == "int":
         try:
             number = int(value)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return False
         return int(option.minimum) <= number <= int(option.maximum)
     if option.kind == "list":
@@ -301,7 +301,7 @@ def migrate_stale() -> None:
         mode = stored.get("displayResolutionMode")
         try:
             scale = int(stored.get("displayScale", 100) or 100)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             scale = 0
         if mode in ("exact", "custom") or (mode == "scaled" and scale == 100):
             # Any fixed mode from the pre-1.3.0 test builds is exactly the

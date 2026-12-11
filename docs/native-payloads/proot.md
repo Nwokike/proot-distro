@@ -4,7 +4,7 @@
 |---|---|
 | Upstream | Termux PRoot 5.1.107.105, libtalloc 2.5.0, libandroid-shmem 0.7 |
 | Builder | `scripts/build_flet_proot_wheel.py` |
-| App pin | `flet-proot==5.1.107.105` |
+| App declaration | `flet-proot` (the builder pins 5.1.107.105) |
 | Ships | `libproot.so`, `libproot-loader.so`, `libtalloc.so`, `libandroid-shmem.so` |
 
 ## Why
@@ -25,7 +25,7 @@ in `services/session_service/argv.py` because upstream gates them on Termux.
 ## Update procedure
 
 1. Bump the three `.deb` pins (version + sha256) and the wheel version.
-2. Update `pyproject.toml` (`flet-proot==<proot version>`).
+2. The app declares `flet-proot` by name under `[tool.flet.android].dependencies`; CI builds the pinned wheel.
 3. Regenerate: `uv run python scripts/build_flet_proot_wheel.py --out wheels`.
 4. Verify: `tests/test_core.py` (payload staging, 16 KiB alignment) and
    `tests/test_get_proot_cmd.py`.

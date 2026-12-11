@@ -199,26 +199,35 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
             self._stop_sync(session)
         self._stop_pulseaudio()
 
-    async def set_mic(self, key: str, enabled: bool) -> None:
-        """Toggle the mic module at runtime; audio output is unaffected."""
+    async def set_mic(self, key: str, enabled: bool) -> bool:
+        """Toggle the mic module at runtime; audio output is unaffected.
+
+        A failed reconfiguration restores both the session flag and the
+        previous daemon shape, so the UI/notification never claims mic-on
+        while the daemon is down."""
         with self._lock:
             session = self._sessions.get(key)
             if session is None or session.status is not DeskStatus.RUNNING:
-                return
+                return False
+            previous = session.mic
             session.mic = enabled
-        await asyncio.to_thread(
-            self._ensure_pulseaudio,
-            mic=session.mic,
-            latency_ms=session.audio_latency_ms,
-            pm=session.audio_pm,
-            rate=session.audio_rate,
-            no_close_hack=session.audio_no_close_hack,
-            mic_rate=session.mic_rate,
-            mic_format=session.mic_format,
-            mic_channels=session.mic_channels,
-            resample_method=session.resample_method,
-        )
+        args = {
+            "latency_ms": session.audio_latency_ms,
+            "pm": session.audio_pm,
+            "rate": session.audio_rate,
+            "no_close_hack": session.audio_no_close_hack,
+            "mic_rate": session.mic_rate,
+            "mic_format": session.mic_format,
+            "mic_channels": session.mic_channels,
+            "resample_method": session.resample_method,
+        }
+        ok = await asyncio.to_thread(self._ensure_pulseaudio, mic=enabled, **args)
+        if not ok:
+            with self._lock:
+                session.mic = previous
+            await asyncio.to_thread(self._ensure_pulseaudio, mic=previous, **args)
         self._notify_changed()
+        return ok
 
     def get(self, key: str) -> DeskSession | None:
         with self._lock:

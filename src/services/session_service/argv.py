@@ -31,7 +31,7 @@ def _pacman_major(rootfs: Path) -> int:
         if not matches:
             return 0
         return int(matches[0].name.split("-", 1)[1].split(".", 1)[0])
-    except OSError, ValueError, IndexError:
+    except (OSError, ValueError, IndexError):
         return 0
 
 

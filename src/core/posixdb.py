@@ -108,7 +108,7 @@ def _module_present(name: str) -> bool:
         return True
     try:
         return importlib.util.find_spec(name) is not None
-    except ValueError, ImportError:
+    except (ValueError, ImportError):
         return False
 
 

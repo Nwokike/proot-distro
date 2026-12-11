@@ -81,6 +81,14 @@ def test_home_offers_manjaro_and_leap_with_stable_names():
     assert "manjarolinux/base" in home and "opensuse/leap" in home
 
 
+def test_ubuntu_is_not_promoted_on_home_but_stays_installable():
+    home = _source("screens/distro/__init__.py")
+    assert '("Ubuntu", "ubuntu")' not in home
+    # An arbitrary image reference still goes through the same install path.
+    actions = _source("controller_actions/distro_actions.py")
+    assert "def install_distro" in actions and "derive_container_name" in actions
+
+
 def test_desktop_chooser_auto_calculates_the_real_size():
     sheet = _source("components/desktop_install.py")
     assert "def _auto_size" in sheet

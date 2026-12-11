@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Upstream | QEMU 11.1.3 (Termux `qemu-user-*` packages) |
+| Upstream | QEMU 11.1.4 (Termux `qemu-user-*` packages) |
 | Builder | `scripts/build_flet_qemu_wheel.py` |
-| App pin | `flet-qemu==11.1.4` |
+| App declaration | `flet-qemu` (the builder pins 11.1.4) |
 | Ships per ABI | arm64 APK: `libqemu-x86_64/i386/arm/riscv64.so`; x86_64 APK: `libqemu-aarch64/i386/arm/riscv64.so` + closure (glib, pcre2, libdw/libelf, lzma, json-c, argp) |
 
 ## Why all four arches

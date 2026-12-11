@@ -54,6 +54,25 @@ def test_running_job_becomes_interrupted_and_is_persisted():
     assert record["status"] == "interrupted"
 
 
+def test_load_interrupted_keeps_a_live_in_memory_job():
+    store = _store()
+    job = store.start(kind="desktop", target="debian", title="XFCE in debian")
+    calls: list[bool] = []
+    job.cancel = lambda: calls.append(True)
+    store.feed(job, b"still installing\n")
+
+    assert store.load_interrupted() == 0
+    after = store.get(job.id)
+    assert after is job
+    assert after.status is install_jobs.JobStatus.RUNNING
+    assert after.cancel is not None
+    after.cancel()
+    assert calls == [True]
+    record = json.loads((store._dir() / f"{job.id}.json").read_text(encoding="utf-8"))
+    assert record["status"] == "running"
+    assert "interrupted" not in record["stage"].lower()
+
+
 def test_cancel_invokes_the_session_stop_once():
     store = _store()
     job = store.start(kind="desktop", target="debian", title="XFCE in debian")
@@ -65,6 +84,33 @@ def test_cancel_invokes_the_session_stop_once():
     assert calls == [True, True]
     assert job.metadata["cancelled"] is True
     assert job.stage == "stopping…"
+
+
+def test_finish_if_active_is_first_finisher_wins():
+    store = _store()
+    job = store.start(kind="desktop", target="debian", title="XFCE in debian")
+
+    assert store.finish_if_active(job, install_jobs.JobStatus.SUCCESS, stage="done") is True
+    assert job.status is install_jobs.JobStatus.SUCCESS
+    assert store.finish_if_active(job, install_jobs.JobStatus.FAILED, stage="late") is False
+    assert job.status is install_jobs.JobStatus.SUCCESS
+    assert job.stage == "done"
+
+
+def test_job_log_is_capped(monkeypatch):
+    store = _store()
+    job = store.start(kind="desktop", target="debian", title="XFCE in debian")
+    monkeypatch.setattr(install_jobs, "LOG_MAX_BYTES", 32)
+
+    store.feed(job, b"a" * 20)
+    store.feed(job, b"b" * 20)  # this chunk may cross the cap
+    size = Path(job.log_path).stat().st_size
+    assert size >= 32
+    store.feed(job, b"c" * 20)  # already past the cap: dropped
+
+    # The cap is checked before a chunk write; one chunk may cross it, the
+    # next one is dropped instead of growing the file forever.
+    assert Path(job.log_path).stat().st_size == size
 
 
 def test_dismiss_removes_record_and_log():

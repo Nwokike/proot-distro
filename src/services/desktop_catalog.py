@@ -254,7 +254,7 @@ def detect_user_recipe(rootfs: Path, recipes: list[dict]) -> DesktopRecipe | Non
         if detect and (rootfs / detect).is_file():
             try:
                 return from_user(item)
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 continue
     return None
 

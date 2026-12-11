@@ -16,6 +16,7 @@ import flet as ft
 from components.ui import house_field
 from core import theme, tokens
 from core.state import state
+from services import compat_env
 
 _ENV_KEY_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
@@ -126,6 +127,41 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
         tight=True,
         scroll=ft.ScrollMode.AUTO,
     )
+    builtin = ft.Container(
+        content=ft.Column(
+            controls=[
+                ft.Text(
+                    "Built-in compatibility defaults (always applied)",
+                    size=tokens.FONT_XS,
+                    weight=ft.FontWeight.W_600,
+                    color=theme.text(),
+                ),
+                ft.Text(
+                    "These are added to every shell and display automatically; "
+                    "the rows above are additional user defaults.",
+                    size=tokens.FONT_XXS,
+                    color=theme.text_dim(),
+                ),
+                *[
+                    ft.Text(
+                        f"{key}={value}",
+                        size=tokens.FONT_XXS,
+                        font_family=tokens.MONO_FONT,
+                        color=theme.text_dim(),
+                        selectable=True,
+                    )
+                    for key, value in compat_env.PROOT_COMPAT_ENV.items()
+                ],
+            ],
+            spacing=tokens.SPACE_XXS,
+            tight=True,
+            scroll=ft.ScrollMode.AUTO,
+        ),
+        height=180,
+        padding=ft.Padding.all(tokens.SPACE_SM),
+        bgcolor=ft.Colors.with_opacity(tokens.OPACITY_LIGHT, theme.text_dim()),
+        border_radius=tokens.RADIUS_SM,
+    )
 
     page.show_dialog(
         ft.AlertDialog(
@@ -148,11 +184,13 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
                             color=theme.text_dim(),
                             italic=True,
                         ),
+                        builtin,
                     ],
                     spacing=tokens.SPACE_SM,
                     tight=True,
                 ),
                 width=tokens.DIALOG_WIDTH,
+                height=min(620, int((page.height or 800) * 0.78)),
             ),
             actions=[
                 ft.TextButton("Add row", on_click=_add),

@@ -69,16 +69,23 @@ class DisplaySessionMixin:
         )
 
     async def install_desktop(
-        self, container: str, desktop_env: str = "xfce", edited_script: str | None = None
+        self,
+        container: str,
+        desktop_env: str = "xfce",
+        edited_script: str | None = None,
+        replace_job_id: str | None = None,
     ) -> None:
         """Install a built-in or user desktop, select it, then re-probe."""
         if not state.online:
-            self.show_snack("offline — package downloads may fail; cached packages still work")
+            self.show_snack("offline: package downloads may fail; cached packages still work")
         busy = getattr(self, "_desktop_installs", None)
         if busy is None:
             busy = set()
             self._desktop_installs = busy
-        if container in busy:
+        store_busy = any(
+            job.kind == "desktop" and job.target == container for job in self.install_jobs.active()
+        )
+        if container in busy or store_busy:
             self.show_snack(f"a desktop is already installing in {container}")
             return
         busy.add(container)
@@ -113,6 +120,10 @@ class DisplaySessionMixin:
                 "edited_script": edited_script,
             },
         )
+        if replace_job_id and replace_job_id != job.id:
+            # Retry: the old record/log is replaceable only now that the new
+            # job exists. An early return above must keep the failure evidence.
+            self.install_jobs.dismiss(replace_job_id)
         from components.install_jobs_ui import show_job_dialog
 
         try:
@@ -128,6 +139,43 @@ class DisplaySessionMixin:
                 # Stop was tapped before the PTY existed: honor it now.
                 session.stop()
 
+        def _on_done(result: dict | None) -> None:
+            # Runs on the install worker thread. The page coroutine can be
+            # cancelled or destroyed while the install continues; this keeps
+            # the job terminal instead of stuck RUNNING forever.
+            if job.metadata.get("cancelled"):
+                self.install_jobs.finish_if_active(
+                    job, install_jobs.JobStatus.CANCELLED, stage="Install stopped."
+                )
+                return
+            if result is None:
+                self.install_jobs.finish_if_active(
+                    job,
+                    install_jobs.JobStatus.FAILED,
+                    stage="Install failed before it could run; the log is preserved.",
+                )
+                return
+            if result.get("ok"):
+                self.install_jobs.finish_if_active(
+                    job,
+                    install_jobs.JobStatus.SUCCESS,
+                    stage=f"{label} is installed.",
+                    returncode=result.get("returncode"),
+                )
+                return
+            conflict = desk_service.lock_conflict(str(result.get("output") or ""))
+            self.install_jobs.finish_if_active(
+                job,
+                install_jobs.JobStatus.FAILED,
+                stage=conflict or f"Install failed (exit {result.get('returncode')})",
+                returncode=result.get("returncode"),
+            )
+
+        def _on_worker() -> None:
+            # The worker thread is alive; from here the install must be allowed
+            # to finish even if the page coroutine that awaits it disappears.
+            job.metadata["worker_started"] = True
+
         await self._update_fgs(force=True)
         try:
             result = await desk_service.install_desktop(
@@ -136,8 +184,31 @@ class DisplaySessionMixin:
                 desktop_env,
                 on_chunk=lambda data: self.install_jobs.feed(job, data),
                 on_start=_on_start,
+                on_worker=_on_worker,
+                on_done=_on_done,
                 edited_script=edited_script,
             )
+        except asyncio.CancelledError:
+            # The page/session went away mid-install. If the worker started, it
+            # owns the terminal state and the install keeps running (background
+            # installs are a feature). Only a cancellation before the worker
+            # could start leaves no finisher.
+            if not job.metadata.get("worker_started"):
+                self.install_jobs.finish_if_active(
+                    job,
+                    install_jobs.JobStatus.FAILED,
+                    stage="Install stopped before it started.",
+                )
+            busy.discard(container)
+            # Do not leave the wakelock/FGS pinned to a cancelled task. If the
+            # worker started, the job is still active and these stay on; if it
+            # never started, they turn off now.
+            self._restore_wakelock()
+            try:
+                self.page.run_task(self._update_fgs, True)
+            except RuntimeError:
+                pass
+            raise
         except Exception as exc:
             self.install_jobs.finish(
                 job,
@@ -188,6 +259,10 @@ class DisplaySessionMixin:
             key: value for key, value in (state.display_support or {}).items() if key != container
         }
         await self.probe_display(container, force=True)
+        # The desktop just added .desktop entries and icons; refresh the app
+        # list now so the Display tab shows the new apps' real icons without
+        # waiting for the 60 s/1 h cache.
+        await self.probe_apps(container, force=True)
         caps_after = self._display_caps(container)
         if caps_after.get("error"):
             message = f"Packages installed, but the container check failed: {caps_after['error']}"
@@ -288,6 +363,13 @@ class DisplaySessionMixin:
             )
             logger.exception("display start failed for %s", container)
             return None
+        if session.status is not desk_service.DeskStatus.RUNNING:
+            # Cancelled or already ended while starting: never claim a running
+            # display (the manager already tore the half-started tree down).
+            state.active_display = None
+            state.display_status = "idle"
+            state.display_status_text = ""
+            return session
         state.active_display = session.key
         state.display_status = "running"
         state.display_status_text = f"Display :{session.display} running"
@@ -316,17 +398,19 @@ class DisplaySessionMixin:
             if not granted:
                 self.show_snack("microphone permission denied. Allow it to use the mic")
                 return
-            await manager.set_mic(key, True)
+            ok = await manager.set_mic(key, True)
             session = manager.get(key)
             alive = manager.pulse_server_alive()
-            if session is not None and session.mic and alive:
+            if ok and session is not None and session.mic and alive:
                 self.show_snack("microphone on")
             else:
                 self.show_snack("microphone could not start. Check the display logs")
             await self._update_fgs(force=True)
             return
-        await manager.set_mic(key, False)
-        self.show_snack("microphone off")
+        ok = await manager.set_mic(key, False)
+        self.show_snack(
+            "microphone off" if ok else "microphone could not stop. Check the display logs"
+        )
         await self._update_fgs(force=True)
 
     async def stop_display(self, key: str) -> None:

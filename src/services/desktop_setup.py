@@ -28,13 +28,6 @@ PM_INSTALL = {
     "xbps": "xbps-install -Sy {packages}",
 }
 
-# Ubuntu's firefox is a 1:1snap1 transitional package; allow the pinned
-# Mozilla deb (no epoch) to replace it instead of installing the snap wrapper.
-PM_INSTALL_UBUNTU = (
-    "DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "
-    "--no-install-recommends {packages}"
-)
-
 PM_BASE = {
     "apt-get": ("dbus-x11",),
     "apk": ("dbus", "dbus-x11"),
@@ -127,6 +120,13 @@ PM_SIMULATE = {
     "dnf": "dnf --assumeno install {packages}",
     "zypper": "zypper --non-interactive install --dry-run {packages}",
     "xbps": "xbps-install -Sny {packages}",
+}
+
+# Packages a distro may not ship yet. Kept out of the single apt transaction
+# (one missing name fails the whole desktop) and installed as a best-effort
+# follow-up. Debian 12 lacks lxqt-menu-data while trixie/Ubuntu have it.
+_OPTIONAL_PACKAGES: dict[str, dict[str, tuple[str, ...]]] = {
+    "apt-get": {"lxqt": ("lxqt-menu-data",)},
 }
 
 _APT_RELIABILITY = """
@@ -239,10 +239,10 @@ done
 
 def _packages(recipe: DesktopRecipe, pm: str, os_id: str) -> list[str]:
     browser = recipe.browser.get(pm)
-    if pm == "apt-get" and os_id == "ubuntu" and browser == "firefox-esr":
-        # Ubuntu's firefox package is a snap (unusable under proot). The
-        # installer writes Mozilla's apt repo into the rootfs first.
-        browser = "firefox"
+    if pm == "apt-get" and os_id == "ubuntu" and browser in ("firefox", "firefox-esr"):
+        # Ubuntu's Firefox/Chromium packages are snap transitions. Epiphany is
+        # a real Ubuntu deb and works under proot with the global WebKit env.
+        browser = "epiphany-browser"
     packages = [
         *PM_BASE.get(pm, ()),
         *PM_EXTRAS.get(pm, ()),
@@ -252,8 +252,13 @@ def _packages(recipe: DesktopRecipe, pm: str, os_id: str) -> list[str]:
     if pm == "zypper" and os_id != "opensuse-tumbleweed":
         # Leap ships dbus-launch in dbus-1-x11; Tumbleweed does not have it.
         packages.append("dbus-1-x11")
+    optional = set(_OPTIONAL_PACKAGES.get(pm, {}).get(recipe.id, ()))
     seen: set[str] = set()
-    return [package for package in packages if not (package in seen or seen.add(package))]
+    return [
+        package
+        for package in packages
+        if package not in optional and not (package in seen or seen.add(package))
+    ]
 
 
 def script_for(
@@ -268,52 +273,28 @@ def script_for(
     packages = _packages(recipe, pm, os_id)
     reliability = _APT_RELIABILITY if pm == "apt-get" else ""
     starter = shlex.quote(recipe.start_command.split()[0])
-    install = PM_INSTALL_UBUNTU if pm == "apt-get" and os_id == "ubuntu" else PM_INSTALL[pm]
     panel_drop = _PANEL_DROP_PACKAGES.get(pm, "") if recipe.id == "xfce" else ""
-    ubuntu_firefox = ""
-    ubuntu_browser_install = ""
-    ubuntu_browser = ""
-    install_packages = packages
-    if pm == "apt-get" and os_id == "ubuntu" and "firefox" in packages:
-        install_packages = [package for package in packages if package != "firefox"]
-        ubuntu_firefox = """if dpkg-query -W -f='${Version}' firefox 2>/dev/null | grep -q '^1:1snap1'; then
-  apt-get purge -y firefox >/dev/null 2>&1 || dpkg --purge --force-depends firefox >/dev/null 2>&1 || true
-  apt-get -f install -y >/dev/null 2>&1 || true
-fi
-apt-cache policy firefox 2>/dev/null | sed -n '1,4p' || true
-"""
-        ubuntu_browser_install = (
-            "DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "
-            "--no-install-recommends firefox || true\n"
+    optional = _OPTIONAL_PACKAGES.get(pm, {}).get(recipe.id, ())
+    optional_install = ""
+    if optional:
+        optional_install = (
+            "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "
+            f"{shlex.join(optional)} >/dev/null 2>&1 || true\n"
         )
-        ubuntu_browser = """browser=""
-for candidate in /usr/lib/firefox/firefox /usr/bin/firefox-esr /usr/bin/firefox; do
-  if [ -x "$candidate" ] && "$candidate" --version 2>&1 | grep -qi "Mozilla Firefox"; then
-    browser="$candidate"
-    break
-  fi
-done
-if [ -z "$browser" ]; then
-  echo "Firefox could not start; installing Epiphany"
-  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends epiphany-browser || true
-  if [ -x /usr/bin/epiphany ]; then
-    browser=/usr/bin/epiphany
-  fi
-fi
-if [ -n "$browser" ]; then
-  update-alternatives --install /usr/bin/x-www-browser x-www-browser "$browser" 40 >/dev/null 2>&1 || true
-  update-alternatives --set x-www-browser "$browser" >/dev/null 2>&1 || true
-  update-alternatives --install /usr/bin/www-browser www-browser "$browser" 40 >/dev/null 2>&1 || true
-  update-alternatives --set www-browser "$browser" >/dev/null 2>&1 || true
-  echo "browser: $browser"
-else
-  echo "no working browser found (Firefox and Epiphany both failed)" >&2
+    ubuntu_browser = ""
+    if pm == "apt-get" and os_id == "ubuntu" and "epiphany-browser" in packages:
+        ubuntu_browser = """if [ -x /usr/bin/epiphany ]; then
+  update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/epiphany 40 >/dev/null 2>&1 || true
+  update-alternatives --set x-www-browser /usr/bin/epiphany >/dev/null 2>&1 || true
+  update-alternatives --install /usr/bin/www-browser www-browser /usr/bin/epiphany 40 >/dev/null 2>&1 || true
+  update-alternatives --set www-browser /usr/bin/epiphany >/dev/null 2>&1 || true
+  echo "browser: /usr/bin/epiphany"
 fi
 """
     return f"""set -e
 {PM_UPDATE[pm]}
-{reliability}{ubuntu_firefox}{install.format(packages=shlex.join(install_packages))}
-{ubuntu_browser_install}{ubuntu_browser}{panel_drop}
+{reliability}{PM_INSTALL[pm].format(packages=shlex.join(packages))}
+{optional_install}{ubuntu_browser}{panel_drop}
 {_setup_script(recipe)}gdk-pixbuf-query-loaders --update-cache >/dev/null 2>&1 || true
 fc-cache -f >/dev/null 2>&1 || true
 update-desktop-database /usr/share/applications >/dev/null 2>&1 || true

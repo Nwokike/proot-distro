@@ -21,6 +21,9 @@ logger = logging.getLogger(__name__)
 MAX_TAIL = 400
 MAX_JOBS = 30
 LOG_TAIL_BYTES = 16 * 1024
+# A verbose apt/dnf install can print tens of MB. Bound each durable job log
+# (the in-memory tail above stays the UI's live view).
+LOG_MAX_BYTES = 4 * 1024 * 1024
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -154,7 +157,8 @@ class InstallJobStore:
             if job.log_path:
                 try:
                     with open(job.log_path, "ab") as handle:
-                        handle.write(data)
+                        if handle.tell() < LOG_MAX_BYTES:
+                            handle.write(data)
                 except OSError as exc:
                     logger.debug("install log write failed: %r", exc)
         if job.tail:
@@ -186,6 +190,31 @@ class InstallJobStore:
             job.stage = stage[:200]
         self._persist(job)
         self._notify()
+
+    def finish_if_active(
+        self,
+        job: InstallJob,
+        status: JobStatus,
+        *,
+        stage: str = "",
+        returncode: int | None = None,
+    ) -> bool:
+        """Terminalize a job only if no other finisher got there first.
+
+        The worker thread calls this so a job can never stay RUNNING when the
+        page coroutine that normally calls finish() is cancelled or orphaned.
+        """
+        with self._lock:
+            if not job.active:
+                return False
+            job.status = status
+            job.ended_at = time.time()
+            job.returncode = returncode
+            if stage:
+                job.stage = stage[:200]
+        self._persist(job)
+        self._notify()
+        return True
 
     def cancel(self, job_id: str) -> bool:
         job = self.get(job_id)
@@ -239,8 +268,15 @@ class InstallJobStore:
         for path in sorted(folder.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
             try:
                 record = json.loads(path.read_text(encoding="utf-8"))
+                job_id = str(record.get("id") or path.stem)
+                with self._lock:
+                    if job_id in self._jobs:
+                        # A live/finished job in this process is authoritative;
+                        # a warm re-init must not replace it with an interrupted
+                        # copy from disk.
+                        continue
                 job = InstallJob(
-                    id=str(record.get("id") or path.stem),
+                    id=job_id,
                     kind=str(record.get("kind") or "install"),
                     target=str(record.get("target") or ""),
                     title=str(record.get("title") or "Install"),

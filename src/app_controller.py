@@ -71,7 +71,6 @@ class AppController(
         self.notifications = ft_notifications.Notifications(android_default_icon=NOTIFICATION_ICON)
         self.notifications.on_action = self._on_notification_action
         self.notifications.on_tap = self._on_notification_tap
-        self.session_manager.notifications = self.notifications
 
     def _bump_display_sessions(self) -> None:
         """DeskManager fired a session transition: bump the observable rev so
@@ -241,10 +240,11 @@ class AppController(
             logger.debug("install jobs restore failed: %s", exc)
 
         try:
-            from core import storage_paths
+            from core import probe_cache, storage_paths
 
             await asyncio.to_thread(storage_paths.sweep_temp)
             await asyncio.to_thread(storage_paths.prune_display_logs)
+            await asyncio.to_thread(probe_cache.prune_legacy)
         except Exception as exc:
             logger.debug("startup housekeeping skipped: %s", exc)
 

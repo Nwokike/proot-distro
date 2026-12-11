@@ -27,8 +27,8 @@ class AudioMixin:
         mic_format: str = "",
         mic_channels: int = 0,
         resample_method: str = "",
-    ) -> None:
-        """One app-wide daemon; audio degrades gracefully if it cannot start.
+    ) -> bool:
+        """One app-wide daemon; returns whether the requested shape is live.
 
         The first display configures it; a LATER display that asks for a
         different audio shape (mic on/off, AAudio latency/performance) makes
@@ -53,7 +53,7 @@ class AudioMixin:
             alive = self._pulse_process is not None and self._pulse_process.poll() is None
             if alive:
                 if getattr(self, "_pulse_config", None) == config:
-                    return
+                    return True
                 logger.info("display: pulseaudio reconfiguring for %s", config)
                 self._stop_pulseaudio()
             try:
@@ -74,16 +74,17 @@ class AudioMixin:
                 logger.warning("display: pulseaudio could not start (audio disabled): %s", exc)
                 self._pulse_process = None
                 self._pulse_config = None
-                return
+                return False
             threading.Thread(
                 target=self._read_pulse_logs, args=(self._pulse_process,), daemon=True
             ).start()
         for _ in range(10):
             if x11_runtime.probe_pulseaudio():
                 logger.info("display: pulseaudio up on 127.0.0.1:%d", x11_runtime.PULSE_TCP_PORT)
-                return
+                return True
             time.sleep(0.3)
         logger.warning("display: pulseaudio did not answer its tcp port (audio unavailable)")
+        return False
 
     def _read_pulse_logs(self, process: subprocess.Popen) -> None:
         if process.stdout is None:

@@ -9,6 +9,7 @@ import flet as ft
 
 from core import theme
 from core.state import state
+from services import desk_service
 
 from ._common import _reason
 
@@ -186,7 +187,7 @@ class SessionListingMixin:
         session = await self.start_display(
             entry.container, bare=True, options={"shared_tmp": shared_tmp}
         )
-        if session is None:
+        if session is None or session.status is not desk_service.DeskStatus.RUNNING:
             return
         # Source THIS session's env file (not manager.guest_display_env, which
         # deterministically prefers an app display and would hand the shell the

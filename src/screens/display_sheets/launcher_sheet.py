@@ -35,6 +35,7 @@ from .sheet_parts import (
     add_display_options,
     new_preset_dialog,
     run_as_block,
+    with_sandbox,
 )
 
 
@@ -44,6 +45,7 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
     manager = getattr(controller, "desk_manager", None)
     next_free = manager.next_free_display() if manager is not None else 0
     display_no = {"value": next_free if next_free >= 0 else 0}
+    no_sandbox = {"value": False}
     fields: dict = {}
     # Built ONCE: a fresh block per repaint would drop whatever the user typed.
     run_as_control = run_as_block(fields)
@@ -52,7 +54,7 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
         """Run the cell's command on its own display, streaming its log into the
         cell's OUTPUT panel, exactly like CollabShell's notebook cell. The
         display takes over once it starts."""
-        cmd = ctrl.source().strip()
+        cmd = with_sandbox(ctrl.source().strip(), no_sandbox["value"])
         if not cmd:
             methods.show_snack("enter a command for the app display")
             ctrl.set_running(False)
@@ -91,7 +93,13 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
         return (controller_.source() if controller_ is not None else "") or ""
 
     def _save_preset_dialog(_e=None) -> None:
-        new_preset_dialog(page, methods, container, _cell_source(), lambda: None)
+        new_preset_dialog(
+            page,
+            methods,
+            container,
+            with_sandbox(_cell_source().strip(), no_sandbox["value"]),
+            lambda: None,
+        )
 
     def _persist_app_settings() -> None:
         page.run_task(methods.save_display_settings)
@@ -145,6 +153,13 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
             _app_cell[0],
             ft.Row(
                 controls=[
+                    ft.Checkbox(
+                        label="no sandbox",
+                        value=False,
+                        label_style=ft.TextStyle(size=tokens.FONT_XS, color=theme.text_dim()),
+                        on_change=lambda e: no_sandbox.__setitem__("value", bool(e.control.value)),
+                    ),
+                    ft.Container(expand=True),
                     ft.TextButton(
                         "Save as preset…",
                         icon=ft.Icons.BOOKMARK_ADD_ROUNDED,
@@ -153,6 +168,7 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
                     ),
                 ],
                 alignment=ft.MainAxisAlignment.START,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
             *add_display_options(display_no),
             ft.Text(

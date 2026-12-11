@@ -96,4 +96,10 @@ class ProcessMixin:
             x11_runtime.consume_closed_marker(session.tag)
         except Exception:
             pass
+        # A clean guest exit or a cancelled start must not leave the native
+        # window behind: every teardown path closes the Activity for this tag.
+        try:
+            x11_runtime.stop_activity(session.tag)
+        except Exception:
+            pass
         logger.info("display: %s stopped", session.key)

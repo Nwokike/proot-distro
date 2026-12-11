@@ -207,13 +207,13 @@ def test_probe_cache_expires_and_drops(tmp_path):
     import json
     import time
 
-    from core import probe_cache, storage_paths
+    from core import probe_cache
 
     probe_cache.store("caps", "alpine", {"desktops": {"xfce": True}})
     assert probe_cache.load("caps", "alpine") == {"desktops": {"xfce": True}}
 
     # Expired entries are ignored.
-    path = next((storage_paths.cache_root() / "proot-distro" / "probe").glob("caps-*.json"))
+    path = probe_cache._path("caps", "alpine")
     payload = json.loads(path.read_text())
     payload["at"] = time.time() - 7200
     path.write_text(json.dumps(payload))

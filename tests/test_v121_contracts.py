@@ -72,18 +72,17 @@ def test_pacman_sandbox_is_disabled_for_the_guest(tmp_path):
     assert conf.read_text(encoding="utf-8").count("DisableSandbox") == 1
 
 
-def test_no_sandbox_is_handled_globally_not_per_preset():
-    """The container-wide compat env replaces per-app sandbox guesswork."""
+def test_no_sandbox_has_global_env_and_a_per_app_backup():
+    """The app-wide env is primary; the old per-app switch is a fallback."""
     from services import compat_env
 
     assert compat_env.PROOT_COMPAT_ENV["ELECTRON_DISABLE_SANDBOX"] == "1"
-    view = (ROOT / "src" / "screens" / "display_view.py").read_text(encoding="utf-8")
-    assert "no sandbox" not in view
-    assert "sandbox_default" not in view
     parts = (ROOT / "src" / "screens" / "display_sheets" / "sheet_parts.py").read_text(
         encoding="utf-8"
     )
-    assert "sandbox_default" not in parts and "with_sandbox" not in parts
+    assert "sandbox_default" in parts and "with_sandbox" in parts
+    section = (ROOT / "src" / "screens" / "display_apps_section.py").read_text(encoding="utf-8")
+    assert "no sandbox" in section
 
 
 def test_ads_between_display_sections_and_after_the_home_distro_list():
@@ -123,12 +122,12 @@ def test_guest_notification_watcher_is_wired():
     assert "guest_notifications" in manager
 
 
-def test_android_window_helpers_are_guarded_off_device():
-    """pyjnius is absent in dev: every call must be a silent no-op."""
-    from core import android_ui
-
-    android_ui.set_system_bars_hidden(True)
-    android_ui.set_system_bars_hidden(False)
+def test_teardown_always_stops_the_native_activity():
+    """A clean guest exit or cancelled start must close the Xlorie window too."""
+    src = (ROOT / "src" / "services" / "desk_service" / "process_mixin.py").read_text(
+        encoding="utf-8"
+    )
+    assert "stop_activity(session.tag)" in src
 
 
 def test_apps_probe_force_bypasses_the_cache():

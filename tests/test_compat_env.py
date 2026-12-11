@@ -18,6 +18,8 @@ def test_electron_and_firefox_switches_are_global():
     assert env["MOZ_ENABLE_WAYLAND"] == "0"
     assert "--no-sandbox" in env["CHROMIUM_FLAGS"]
     assert "--no-sandbox" in env["CHROMIUM_USER_FLAGS"]  # Alpine launcher
+    assert env["QTWEBENGINE_DISABLE_SANDBOX"] == "1"
+    assert "--no-sandbox" in env["QTWEBENGINE_CHROMIUM_FLAGS"]
     assert env["GLYCIN_DISABLE_SANDBOX"] == "i-know-the-risks"  # Alpine XFCE icons
 
 
@@ -79,3 +81,47 @@ def test_profile_script_is_idempotent(tmp_path):
     assert "ELECTRON_DISABLE_SANDBOX=1" in text
     compat_env.ensure_profile_script(tmp_path)
     assert path.read_text(encoding="utf-8") == text
+
+
+def test_prepare_runtime_removes_only_our_legacy_mozilla_repo(tmp_path):
+    from services import desktop_repairs
+
+    rootfs = tmp_path / "rootfs"
+    sources = rootfs / "etc/apt/sources.list.d/mozilla.sources"
+    keyring = rootfs / "etc/apt/keyrings/packages.mozilla.org.asc"
+    prefs = rootfs / "etc/apt/preferences.d/mozilla"
+    for path in (sources, keyring, prefs):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("URIs: https://packages.mozilla.org/apt\n", encoding="utf-8")
+
+    desktop_repairs.prepare_runtime(rootfs)
+
+    assert not sources.exists()
+    assert not keyring.exists()
+    assert not prefs.exists()
+
+    # A user's own Mozilla repo (different sources file content) is untouched
+    # by the cleanup, but this exact file is clearly ours.
+    other = rootfs / "etc/apt/sources.list.d/mozilla.sources"
+    other.parent.mkdir(parents=True, exist_ok=True)
+    other.write_text("deb https://example.com/foo stable main\n", encoding="utf-8")
+    desktop_repairs.prepare_runtime(rootfs)
+    assert other.is_file()
+
+
+def test_sandbox_helpers_cover_chromium_electron_and_qtwebengine():
+    from screens.display_sheets.sheet_parts import sandbox_default, with_sandbox
+
+    for cmd in (
+        "chromium --foo",
+        "code --new-window",
+        "/usr/bin/google-chrome %U",
+        "falkon",
+        "qutebrowser",
+    ):
+        assert sandbox_default(cmd) is True, cmd
+    assert sandbox_default("xterm") is False
+    assert sandbox_default("org.xfce.mousepad") is False
+    assert with_sandbox("chromium", True) == "chromium --no-sandbox"
+    assert with_sandbox("chromium --no-sandbox", True) == "chromium --no-sandbox"
+    assert with_sandbox("xterm", False) == "xterm"

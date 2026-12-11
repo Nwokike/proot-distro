@@ -56,7 +56,7 @@ class PrefsStateMixin:
                 loaded_terminal = json.loads(saved_terminal)
                 if isinstance(loaded_terminal, dict):
                     state.terminal_settings.update(loaded_terminal)
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 logger.debug("saved terminal_settings unparseable, keeping defaults")
 
         saved_env = await self.prefs.get(PREF_ENV_DEFAULTS)
@@ -68,7 +68,7 @@ class PrefsStateMixin:
                     state.env_defaults = {
                         str(k): str(v) for k, v in loaded_env.items() if str(k).strip()
                     }
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 logger.debug("saved env_defaults unparseable, keeping empty")
 
         saved_presets = await self.prefs.get(PREF_APP_PRESETS)
@@ -82,7 +82,7 @@ class PrefsStateMixin:
                         for item in loaded_presets
                         if isinstance(item, dict) and str(item.get("cmd", "")).strip()
                     ]
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 logger.debug("saved app_presets unparseable, keeping empty")
 
         saved_recipes = await self.prefs.get(PREF_DESKTOP_RECIPES)
@@ -96,7 +96,7 @@ class PrefsStateMixin:
                         for item in loaded_recipes
                         if isinstance(item, dict) and item.get("id") and item.get("start_command")
                     ]
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 logger.debug("saved desktop_recipes unparseable, keeping empty")
 
         saved_selection = await self.prefs.get(PREF_DESKTOP_SELECTION)
@@ -108,7 +108,7 @@ class PrefsStateMixin:
                     state.desktop_selection = {
                         str(key): str(value) for key, value in loaded_selection.items() if value
                     }
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 logger.debug("saved desktop_selection unparseable, keeping empty")
 
         if isinstance(saved_settings, str) and saved_settings:
@@ -120,6 +120,6 @@ class PrefsStateMixin:
                     loaded["resize"] = "scale"
                 if isinstance(loaded, dict):
                     state.display_settings = merge_display_settings(loaded)
-            except ValueError, TypeError:
+            except (ValueError, TypeError):
                 logger.debug("saved display_settings unparseable, keeping defaults")
         state.theme_revision += 1

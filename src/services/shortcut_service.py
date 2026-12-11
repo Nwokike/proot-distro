@@ -203,6 +203,33 @@ def pin(
         return f"error: {str(exc)[:200] or exc.__class__.__name__}"
 
 
+def _clear_intent_data(intent, activity=None) -> None:
+    """Drop a consumed prootdistro launch URI from the Activity intent."""
+    try:
+        data = str(intent.getDataString() or "")
+    except Exception:
+        return
+    if not data.startswith(f"{URI_SCHEME}://{URI_HOST}"):
+        return
+    try:
+        intent.setData(None)
+        if activity is not None:
+            activity.setIntent(intent)
+    except Exception as exc:
+        logger.debug("shortcut intent clear failed: %s", exc)
+
+
+def clear_launch_intent() -> None:
+    """Consume the current shortcut URI so a resume cannot replay it."""
+    try:
+        activity = _activity()
+        intent = activity.getIntent()
+        if intent is not None:
+            _clear_intent_data(intent, activity)
+    except Exception as exc:
+        logger.debug("shortcut intent unavailable: %s", exc)
+
+
 def launch_payload() -> dict | None:
     """Read (and consume) the payload from the activity's launch intent."""
     try:
@@ -219,7 +246,10 @@ def launch_payload() -> dict | None:
         if raw:
             intent.removeExtra(EXTRA)
             return _verify(str(raw))
-        return payload_from_uri(str(intent.getDataString() or ""))
+        payload = payload_from_uri(str(intent.getDataString() or ""))
+        if payload is not None:
+            _clear_intent_data(intent, activity)
+        return payload
     except Exception as exc:
         logger.debug("shortcut payload unavailable: %s", exc)
         return None

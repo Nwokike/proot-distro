@@ -237,5 +237,5 @@ def _release_service(services, control) -> None:
     try:
         if control in services:
             services.remove(control)
-    except ValueError, AttributeError:
+    except (ValueError, AttributeError):
         pass

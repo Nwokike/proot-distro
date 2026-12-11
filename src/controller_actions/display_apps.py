@@ -11,6 +11,7 @@ appears without restarting the app (owner ruling 2026-11-17).
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from core.state import state
 
@@ -43,6 +44,19 @@ class DisplayAppsMixin:
         if not any(row.get("name") == container for row in (state.containers or [])):
             self.show_snack(f"This Linux was removed: {container}")
             return
+        # Android's BitmapFactory cannot decode the SVG the resolver prefers
+        # for the UI. Re-scan once for an existing-but-unusable icon (missing
+        # file, .svg, or a stale path) and take the best raster variant.
+        usable = (
+            icon_path and Path(icon_path).is_file() and Path(icon_path).suffix.lower() != ".svg"
+        )
+        if not usable:
+            await self.probe_apps(container, force=True)
+            base_command = command.replace(" --no-sandbox", "").strip()
+            for app in (state.detected_apps or {}).get(container, []):
+                if str(app.get("cmd") or "") in (command, base_command):
+                    icon_path = app.get("icon_raster") or app.get("icon") or icon_path
+                    break
         shortcut_id = "pd:" + hashlib.sha256(f"{container}\0{command}".encode()).hexdigest()[:24]
         result = await asyncio.to_thread(
             shortcut_service.pin,
@@ -88,6 +102,9 @@ class DisplayAppsMixin:
             self._pending_shortcut = payload
             return
         self._pending_shortcut = None
+        # Consume the Activity's shortcut URI even when the route delivered the
+        # payload: otherwise the next resume reads it and relaunches the app.
+        await asyncio.to_thread(shortcut_service.clear_launch_intent)
         container = str(payload.get("container") or "")
         command = str(payload.get("command") or "")
         if not container or not command:
@@ -150,6 +167,9 @@ class DisplayAppsMixin:
         previous = list(detected.get(container) or [])
         if force:
             probe_cache.drop("apps", container)
+            # The in-process name->path index is keyed by directory stamps; a
+            # force refresh must not reuse a stale index from before an install.
+            proot_service.clear_icon_index()
             detected.pop(container, None)
         elif container in detected and now - stamps.get(container, 0) < self.APPS_STALE_AFTER_SEC:
             return

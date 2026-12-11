@@ -51,7 +51,8 @@ Key decisions:
 
 ## Native payloads
 
-Three payload wheels built by `scripts/` and pinned in `pyproject.toml`
+Three payload wheels built by `scripts/` from pinned Termux debs, declared
+by name in `[tool.flet.android].dependencies` and built into `wheels/` by CI
 (plus the flet-x11 extension wheel, built in its own repository):
 
 | Wheel | Contents | Doc |

@@ -11,6 +11,7 @@ from components.app_icon import app_icon
 from components.banner_ad import insert_periodic
 from components.ui import search_field
 from core import theme, tokens
+from screens.display_sheets.sheet_parts import sandbox_default, with_sandbox
 
 
 def build_apps_section(
@@ -25,6 +26,34 @@ def build_apps_section(
     visible_count: int,
     set_visible_count,
 ) -> tuple[ft.Control, Callable]:
+    checks = getattr(page, "_sandbox_checks", None)
+    if checks is None:
+        checks = {}
+        page._sandbox_checks = checks
+
+    def _sandbox_key(container_name: str, cmd: str) -> tuple[str, str]:
+        return (container_name, cmd)
+
+    def _sandbox(container_name: str, cmd: str, default: bool) -> bool:
+        return bool(checks.setdefault(_sandbox_key(container_name, cmd), default))
+
+    def _sandbox_control(container_name: str, cmd: str, default: bool) -> ft.Control:
+        key = _sandbox_key(container_name, cmd)
+        checks.setdefault(key, default)
+
+        def _changed(e) -> None:
+            checks[key] = bool(e.control.value)
+
+        return ft.Checkbox(
+            label="no sandbox",
+            value=bool(checks[key]),
+            label_style=ft.TextStyle(size=tokens.FONT_XXS, color=theme.text_dim()),
+            on_change=_changed,
+        )
+
+    def _launch_cmd(container_name: str, cmd: str) -> str:
+        return with_sandbox(cmd, bool(checks.get(_sandbox_key(container_name, cmd), False)))
+
     def _preset_options(preset: dict) -> dict | None:
         if not (preset.get("work_dir") or preset.get("env")):
             return None
@@ -48,17 +77,18 @@ def build_apps_section(
             "cmd": str(app.get("cmd", "")),
             "container": container_name,
             "icon": app.get("icon"),
+            "icon_raster": app.get("icon_raster"),
             "data": app,
         }
 
     def _preset_item(preset: dict) -> dict:
         cmd = str(preset.get("cmd", ""))
         container_name = str(preset.get("container", ""))
-        icon = next(
+        app = next(
             (
-                app.get("icon")
-                for app in (st.detected_apps or {}).get(container_name, [])
-                if app.get("cmd") == cmd
+                item
+                for item in (st.detected_apps or {}).get(container_name, [])
+                if item.get("cmd") == cmd
             ),
             None,
         )
@@ -67,25 +97,33 @@ def build_apps_section(
             "label": str(preset.get("name", "")),
             "cmd": cmd,
             "container": container_name,
-            "icon": icon,
+            "icon": app.get("icon") if app else None,
+            "icon_raster": app.get("icon_raster") if app else None,
             "data": preset,
         }
 
     def _detected_row(item: dict) -> ft.Control:
         container_name = item["container"]
         cmd = item["cmd"]
+        checks.setdefault(_sandbox_key(container_name, cmd), sandbox_default(cmd))
 
         def _run(_e) -> None:
-            page.run_task(methods.start_display, container_name, cmd, None, None)
+            page.run_task(
+                methods.start_display,
+                container_name,
+                _launch_cmd(container_name, cmd),
+                None,
+                None,
+            )
 
         def _pin(_e) -> None:
             page.run_task(
                 methods.pin_shortcut,
                 container_name,
                 item["label"],
-                cmd,
+                _launch_cmd(container_name, cmd),
                 None,
-                item["icon"],
+                item.get("icon_raster") or item["icon"],
             )
 
         return ft.ListTile(
@@ -96,10 +134,17 @@ def build_apps_section(
                 weight=ft.FontWeight.W_600,
                 color=theme.text(),
             ),
-            subtitle=ft.Text(
-                " · ".join(part for part in (cmd, container_name) if part),
-                size=tokens.FONT_XS,
-                color=theme.text_dim(),
+            subtitle=ft.Column(
+                controls=[
+                    ft.Text(
+                        " · ".join(part for part in (cmd, container_name) if part),
+                        size=tokens.FONT_XS,
+                        color=theme.text_dim(),
+                    ),
+                    _sandbox_control(container_name, cmd, sandbox_default(cmd)),
+                ],
+                spacing=0,
+                tight=True,
             ),
             trailing=ft.IconButton(
                 icon=ft.Icons.ADD_TO_HOME_SCREEN,
@@ -114,15 +159,16 @@ def build_apps_section(
         preset = item["data"]
         container_name = item["container"]
         cmd = item["cmd"]
+        checks.setdefault(_sandbox_key(container_name, cmd), False)
 
         def _pin(_e) -> None:
             page.run_task(
                 methods.pin_shortcut,
                 container_name,
                 item["label"],
-                cmd,
+                _launch_cmd(container_name, cmd),
                 _preset_options(preset),
-                item["icon"],
+                item.get("icon_raster") or item["icon"],
             )
 
         def _run(_e) -> None:
@@ -131,7 +177,7 @@ def build_apps_section(
             page.run_task(
                 methods.start_display,
                 container_name,
-                cmd,
+                _launch_cmd(container_name, cmd),
                 None,
                 _preset_options(preset),
             )
@@ -148,10 +194,17 @@ def build_apps_section(
                 weight=ft.FontWeight.W_600,
                 color=theme.text(),
             ),
-            subtitle=ft.Text(
-                " · ".join(part for part in (cmd, container_name) if part),
-                size=tokens.FONT_XS,
-                color=theme.text_dim(),
+            subtitle=ft.Column(
+                controls=[
+                    ft.Text(
+                        " · ".join(part for part in (cmd, container_name) if part),
+                        size=tokens.FONT_XS,
+                        color=theme.text_dim(),
+                    ),
+                    _sandbox_control(container_name, cmd, False),
+                ],
+                spacing=0,
+                tight=True,
             ),
             trailing=ft.Row(
                 controls=[

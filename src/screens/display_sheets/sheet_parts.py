@@ -15,6 +15,47 @@ from components.ui import house_field, pill_dropdown
 from core import theme, tokens
 
 
+def with_sandbox(cmd: str, enabled: bool) -> str:
+    """Append --no-sandbox once when the per-app backup switch is on."""
+    if enabled and "--no-sandbox" not in cmd:
+        return f"{cmd} --no-sandbox"
+    return cmd
+
+
+# Chromium/Electron families need the flag when the global env is ignored.
+# QtWebEngine's real fix is QTWEBENGINE_DISABLE_SANDBOX (compat_env); the
+# checkbox stays as a visible backup for launchers that ignore it.
+_SANDBOX_FAMILIES = (
+    "chromium",
+    "chromium-browser",
+    "google-chrome",
+    "chrome",
+    "electron",
+    "brave",
+    "code",
+    "vscode",
+    "cursor",
+    "antigravity",
+    "zcode",
+    "opencode",
+    "falkon",
+    "qutebrowser",
+)
+
+
+def _real_binary(cmd: str) -> str:
+    tokens = (cmd or "").strip().split()
+    while tokens and (tokens[0] == "env" or "=" in tokens[0]):
+        tokens.pop(0)
+    return tokens[0].rsplit("/", 1)[-1].lower() if tokens else ""
+
+
+def sandbox_default(cmd: str) -> bool:
+    """The per-app backup starts on only for Chromium/Electron families."""
+    base = _real_binary(cmd)
+    return any(base.startswith(family) for family in _SANDBOX_FAMILIES)
+
+
 def add_display_options(display_no: dict) -> list[ft.Control]:
     """The display number (the ONE place it lives) + the native window note."""
     from services.desk_service import manager as desk_manager

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from services.desk_service import provision
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(autouse=True)
@@ -38,46 +42,16 @@ def test_debian_xfce_script_is_minimal_and_has_no_guest_x_server():
     assert "1280x1024" not in script
 
 
-def test_ubuntu_uses_mozilla_firefox_not_a_snap_or_epiphany():
+def test_ubuntu_uses_epiphany_and_sets_the_default_browser():
     script = provision.install_script(_caps("ubuntu"), "xfce")
-    assert "--allow-downgrades" in script
-    assert "1:1snap1" in script
-    assert "dpkg --purge --force-depends" in script
-    assert "apt-cache policy firefox" in script
-    assert "Mozilla Firefox" in script
     assert "epiphany-browser" in script
-    assert "update-alternatives --set x-www-browser" in script
-    assert "update-alternatives --set www-browser" in script
-
-
-def test_mozilla_repo_files_are_written_into_the_rootfs(tmp_path):
-    provision.write_mozilla_repo(tmp_path, b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n")
-
-    key = tmp_path / "etc" / "apt" / "keyrings" / "packages.mozilla.org.asc"
-    sources = tmp_path / "etc" / "apt" / "sources.list.d" / "mozilla.sources"
-    prefs = tmp_path / "etc" / "apt" / "preferences.d" / "mozilla"
-    assert key.read_bytes().startswith(b"-----BEGIN PGP PUBLIC KEY BLOCK-----")
-    assert "packages.mozilla.org" in sources.read_text(encoding="utf-8")
-    text = prefs.read_text(encoding="utf-8")
-    assert "Pin: origin packages.mozilla.org" in text
-    assert "Pin-Priority: 1001" in text
-    assert "Pin: release o=Ubuntu" in text
-    assert "Pin-Priority: -1" in text
-
-
-def test_ensure_mozilla_repo_repairs_an_old_positive_only_pin(tmp_path):
-    provision.write_mozilla_repo(tmp_path, b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n")
-    prefs = tmp_path / "etc" / "apt" / "preferences.d" / "mozilla"
-    prefs.write_text(
-        "Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n",
-        encoding="utf-8",
-    )
-    caps = _caps("ubuntu", "debian", "apt-get")
-    caps["rootfs"] = str(tmp_path)
-
-    assert provision._ensure_mozilla_repo(caps) is True
-    text = prefs.read_text(encoding="utf-8")
-    assert "Pin: release o=Ubuntu" in text and "Pin-Priority: -1" in text
+    assert "update-alternatives --set x-www-browser /usr/bin/epiphany" in script
+    assert "update-alternatives --set www-browser /usr/bin/epiphany" in script
+    # The Mozilla/Firefox snap-transition path must be gone.
+    assert "1:1snap1" not in script
+    assert "Mozilla Firefox" not in script
+    assert "packages.mozilla.org" not in script
+    assert "--allow-downgrades" not in script
 
 
 def test_desktop_setup_hides_broken_autostart_entries():
@@ -142,6 +116,12 @@ def test_xfce_install_drops_the_two_broken_panel_plugins():
     assert "xfce4-pulseaudio-plugin" in xfce and "xfce4-power-manager" in xfce
     lxqt = provision.install_script(_caps("debian"), "lxqt")
     assert "xfce4-pulseaudio-plugin" not in lxqt
+
+
+def test_xfce_panel_write_is_locked_and_atomic():
+    source = (ROOT / "src" / "services" / "desktop_repairs.py").read_text(encoding="utf-8")
+    assert "_PANEL_LOCK" in source
+    assert "os.replace(" in source
 
 
 def test_strip_xfce_panel_plugins_removes_entries_and_ids(tmp_path):
@@ -233,11 +213,50 @@ def test_void_uses_xbps():
     assert "xfce4-session" in script
 
 
+def test_debian_bookworm_lxqt_menu_data_is_optional():
+    """Debian 12 lacks lxqt-menu-data; one missing name must not fail LXQt."""
+    from services import desktop_catalog, desktop_setup
+
+    packages = desktop_setup._packages(desktop_catalog.LXQT, "apt-get", "debian")
+    assert "lxqt-menu-data" not in packages
+
+    script = provision.install_script(_caps("debian"), "lxqt")
+    assert "lxqt-menu-data" in script
+    assert "|| true" in script
+
+
 def test_edited_script_is_used_verbatim():
     script = provision.install_script(
         _caps("debian"), "xfce", edited_script="apt-get install my-desktop\n"
     )
     assert script == "apt-get install my-desktop\n"
+
+
+def test_install_reports_the_worker_result_to_on_done(monkeypatch):
+    """The worker owns the terminal callback; a dead page coroutine cannot
+    lose the job's result."""
+    import asyncio
+
+    from services import session_service
+
+    result = {"ok": True, "returncode": 0, "output": "desktop ready", "timed_out": False}
+    monkeypatch.setattr(session_service, "command_capture", lambda *_a, **_k: dict(result))
+    calls: list[dict | None] = []
+    order: list[str] = []
+
+    asyncio.run(
+        provision.install(
+            "gate-done",
+            _caps("debian"),
+            "xfce",
+            edited_script="true",
+            on_worker=lambda: order.append("worker"),
+            on_done=lambda value: (order.append("done"), calls.append(value)),
+        )
+    )
+
+    assert order == ["worker", "done"]
+    assert calls == [result]
 
 
 def test_exact_size_parses_a_nonzero_dnf_dry_run(monkeypatch):
@@ -457,55 +476,6 @@ def test_lock_conflict_messages_are_recognized():
         "error: failed to synchronize all databases (unable to lock database)"
     )
     assert provision.lock_conflict("desktop ready") is None
-
-
-def test_ubuntu_repo_is_ensured_for_an_edited_script(monkeypatch):
-    import asyncio
-
-    from services import session_service
-
-    ensured: list[dict] = []
-    monkeypatch.setattr(
-        provision, "_ensure_mozilla_repo", lambda caps: ensured.append(caps) or True
-    )
-    monkeypatch.setattr(
-        session_service,
-        "command_capture",
-        lambda *_args, **_kwargs: {
-            "ok": True,
-            "timed_out": False,
-            "returncode": 0,
-            "output": "ready",
-        },
-    )
-
-    asyncio.run(
-        provision.install(
-            "ubuntu-gate",
-            _caps("ubuntu", "debian", "apt-get"),
-            "xfce",
-            edited_script="apt-get install -y firefox\n",
-        )
-    )
-    assert len(ensured) == 1
-
-
-def test_ubuntu_repo_failure_stops_a_firefox_install(monkeypatch):
-    import asyncio
-
-    import pytest
-
-    monkeypatch.setattr(provision, "_ensure_mozilla_repo", lambda _caps: False)
-
-    with pytest.raises(ValueError, match="Mozilla's apt repository"):
-        asyncio.run(
-            provision.install(
-                "ubuntu-offline",
-                _caps("ubuntu", "debian", "apt-get"),
-                "xfce",
-                edited_script="apt-get install -y firefox\n",
-            )
-        )
 
 
 def test_install_clears_the_gate_when_the_capture_raises(monkeypatch):

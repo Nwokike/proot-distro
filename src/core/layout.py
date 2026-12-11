@@ -17,7 +17,7 @@ DIALOG_GUTTER = 48
 def _int_attr(page, name: str) -> int:
     try:
         return int(getattr(page, name, 0) or 0)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return 0
 
 

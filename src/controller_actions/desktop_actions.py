@@ -40,7 +40,7 @@ class DesktopActionsMixin:
                 if str(item.get("id")) == recipe_id:
                     try:
                         return desktop_catalog.from_user(item)
-                    except TypeError, ValueError:
+                    except (TypeError, ValueError):
                         logger.debug("invalid desktop recipe %s", recipe_id)
         # A saved recipe can name the file that proves it is installed, so a
         # manual terminal install is recognized even without a selection.

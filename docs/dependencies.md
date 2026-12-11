@@ -1,30 +1,38 @@
 # Python dependencies and how to update them
 
-The Flet family is pinned as **one coordinated set**: every extension declares
-an exact `flet==X`, so a range in `pyproject.toml` can resolve a different core
-and fail the build (or worse, the device). Move all of them in one commit.
+The Flet packages move together. `pyproject.toml` uses floors (`>=`) and
+`uv.lock` pins the resolved set; the Flet extensions declare their own `flet`
+requirement, so a range that resolves a different core can fail the build or
+the device. Move all Flet packages in one commit.
 
 ## Runtime set
 
 | Package | Pin | Why |
 |---|---|---|
-| `flet` | exact | UI framework |
-| `flet-ads` | exact, same as flet | banner/interstitial/consent |
-| `flet-notifications` | exact, same as flet | foreground service + notifications |
-| `flet-x11` | exact (`0.1.3`) | Termux:X11/Xlorie native display (prebuilt AAR + Activity; GPL-3.0). Until PyPI publishing is configured, uv resolves it from the extension's release wheel URL (`[tool.uv.sources]`); CI downloads the same wheel for `flet build`'s pip step. |
-| `flet-audio-recorder` | exact, same as flet | RECORD_AUDIO grant |
-| `flet-terminal` | its own version (`0.4.2`) | terminal widget; depends on bare flet |
+| `flet` | `>=1.1.4` | UI framework |
+| `flet-ads` | `>=1.1.4` | banner/interstitial/consent |
+| `flet-notifications` | `>=1.1.4` | foreground service + notifications |
+| `flet-audio-recorder` | `>=1.1.4` | RECORD_AUDIO grant |
+| `flet-terminal` | `>=0.4.2` | terminal widget; depends on bare flet |
+| `flet-x11` | `0.1.3`, release wheel URL + sha256 | Termux:X11/Xlorie native display (prebuilt AAR + Activity; GPL-3.0). `uv.lock` and CI pin the exact wheel and hash; the Android build consumes the same wheel through `PIP_FIND_LINKS`. |
 | `proot-distro` | `>=5.11.0` | container engine (pure Python orchestrator) |
-| `httpx` | `>=0.28.1` | release-feed check |
+| `httpx` | `>=0.29.0` | release-feed check |
 
 Everything else (anyio, httpcore, h11, certifi, idna, msgpack, repath, six,
 oauthlib, tzdata, …) is a transitive of the above. The full resolved graph is
 `uv.lock`; the license/provenance table is generated into
 `THIRD-PARTY-SOURCES.md`.
 
+The native payload wheels (`flet-proot`, `flet-pulseaudio`, `flet-qemu`) are
+declared under `[tool.flet.android].dependencies` by name only. Their versions
+are the pins in the wheel builders (`scripts/build_flet_*_wheel.py`); CI builds
+them into `wheels/` and `flet build` resolves them from `PIP_FIND_LINKS`. A
+release artifact must be reproducible; the ordinary Python dependencies are not
+pinned beyond the resolved `uv.lock`.
+
 ## Update procedure
 
-1. Edit the pin(s) in `pyproject.toml` — **all Flet packages together**.
+1. Edit the Flet package floors in `pyproject.toml` together.
 2. `uv lock` (or `uv lock --upgrade-package <name>`), then `uv sync`.
 3. Bump `README.md`'s Flet badge if the family version changed.
 4. Run the gates:
@@ -45,7 +53,10 @@ oauthlib, tzdata, …) is a transitive of the above. The full resolved graph is
   Termux:X11; its own repository carries the corresponding source and pins.
 - `flet-desktop`, `flet-cli`, `pytest`, `ruff` are dev-only; a guard test
   forbids importing them from `src/`.
-- `jnius` is provided by the Flet/Chaquopy runtime and is **not** a uv
-  dependency.
+- `jnius` is provided by the Flet/serious_python runtime. It is also declared
+  as `pyjnius` under `[tool.flet.android].dependencies` because flet-x11's
+  Activity bridge imports it; it is not a uv dependency.
 - `certifi` is transitive but functionally required (OCI TLS via
   `SSL_CERT_FILE`).
+- Termux rotates its `.deb` pool. Build every payload wheel locally with the
+  current pins before retagging; a stale pin fails CI with HTTP 404.

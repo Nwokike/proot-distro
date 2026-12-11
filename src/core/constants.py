@@ -66,6 +66,7 @@ AD_SLOT_BUILD = "build-1"
 AD_SLOT_SETTINGS_1 = "settings-1"
 AD_SLOT_SETTINGS_2 = "settings-2"
 AD_SLOT_SETTINGS_3 = "settings-3"
+AD_SLOT_SETTINGS_APPEARANCE = "settings-appearance"
 AD_EVERY_ROWS = 5  # banner cadence in long lists (owner rule)
 
 # ── Guest paths ────────────────────────────────────────────────────────────

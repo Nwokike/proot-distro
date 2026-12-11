@@ -28,8 +28,6 @@ from flet_x11.server import (
     server_env,
     socket_path,
     start_server,
-    stop_process,
-    wait_for_socket,
 )
 
 from . import x11_paths
@@ -83,8 +81,6 @@ __all__ = [
     "start_activity",
     "start_server",
     "stop_activity",
-    "stop_process",
-    "wait_for_socket",
     "write_pulse_config",
     "x11_paths",
     "x11_socket",

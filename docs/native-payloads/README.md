@@ -13,8 +13,10 @@ one script under `scripts/` and declared under
 
 ## Contract
 
-- **Wheel version == the pin in `pyproject.toml`.** CI builds each wheel and the
-  app installs that exact version.
+- **The builder pin is the version truth.** `pyproject.toml` declares the
+  payload wheels by name under `[tool.flet.android].dependencies`; the version
+  comes from the builder's `_PINNED_SOURCES`/`_SHA`. CI builds every wheel and
+  the app installs exactly those artifacts from `wheels/`.
 - **Payloads ship as `opt/lib/<abi>/lib*.so`.** Android only allows `execve`
   from the APK native-library dir (W^X); AGP only packages `lib*.so`, so
   versioned sonames are rewritten in place at build time (same or shorter,

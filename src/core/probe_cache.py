@@ -19,10 +19,13 @@ logger = logging.getLogger(__name__)
 # Long enough to make a cold start instant, short enough that installing a
 # desktop or an app shows up without a manual re-check.
 DEFAULT_TTL_SEC = 3600
+# Bump when the cached payload shape/semantics change; old entries become
+# unreachable instead of surviving a release with stale data.
+CACHE_VERSION = 3
 
 
 def _path(kind: str, key: str):
-    folder = storage_paths.cache_root() / "proot-distro" / "probe"
+    folder = storage_paths.cache_root() / "proot-distro" / f"probe-v{CACHE_VERSION}"
     folder.mkdir(parents=True, exist_ok=True)
     safe = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in key)
     return folder / f"{kind}-{safe}.json"
@@ -64,7 +67,7 @@ def drop_all() -> int:
 
     These entries are regenerable by definition, so Settings can offer one
     'Clear app cache' action without touching anything durable."""
-    folder = storage_paths.cache_root() / "proot-distro" / "probe"
+    folder = storage_paths.cache_root() / "proot-distro" / f"probe-v{CACHE_VERSION}"
     removed = 0
     if not folder.is_dir():
         return 0
@@ -76,4 +79,28 @@ def drop_all() -> int:
             continue
     if removed:
         logger.info("probe cache cleared: %d entr(ies)", removed)
+    return removed
+
+
+def prune_legacy() -> int:
+    """Delete probe folders from older cache versions (best effort)."""
+    import shutil
+
+    base = storage_paths.cache_root() / "proot-distro"
+    current = f"probe-v{CACHE_VERSION}"
+    removed = 0
+    try:
+        candidates = list(base.glob("probe*"))
+    except OSError:
+        return 0
+    for path in candidates:
+        if path.name == current or not path.is_dir():
+            continue
+        try:
+            shutil.rmtree(path, ignore_errors=True)
+            removed += 1
+        except OSError as exc:
+            logger.debug("legacy probe cache %s not removed: %r", path, exc)
+    if removed:
+        logger.info("legacy probe cache folders removed: %d", removed)
     return removed

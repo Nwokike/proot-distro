@@ -32,7 +32,7 @@ def merge_display_settings(loaded: dict) -> dict:
     """Defaults + saved values, repairing the 1.3.0 test build's mic default."""
     try:
         version = int(loaded.get("_display_settings_version", 0) or 0)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         version = 0
     if version < 2:
         # The old build persisted mic=False and had no start-time switch; a

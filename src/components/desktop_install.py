@@ -26,7 +26,7 @@ def _recipes() -> list:
             continue
         try:
             recipes.append(desktop_catalog.from_user(item))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             continue
     return recipes
 

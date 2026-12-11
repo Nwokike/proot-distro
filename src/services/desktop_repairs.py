@@ -2,28 +2,16 @@
 
 These run on every session start, before the guest command: they repair files
 that package installs do not get right under proot (machine-id, XFCE panel
-plugins, stale browser alternatives, old Mozilla apt pins).
+plugins, stale browser alternatives).
 """
 
 from __future__ import annotations
 
 import os
 import secrets
+import threading
 import xml.etree.ElementTree as ET
 from pathlib import Path
-
-# Mozilla's repo wins for firefox*, and Ubuntu's snap-transitional package is
-# excluded outright. Both stanzas must live in the same file; Mozilla's own
-# instructions overwrite the first with the second (bug 2083380).
-MOZILLA_PREFS_TEXT = (
-    "Package: firefox*\n"
-    "Pin: origin packages.mozilla.org\n"
-    "Pin-Priority: 1001\n"
-    "\n"
-    "Package: firefox*\n"
-    "Pin: release o=Ubuntu\n"
-    "Pin-Priority: -1\n"
-)
 
 # Autostart entries that fail under proot (no polkitd/logind/upower) and would
 # pop an error dialog on every desktop start. Hidden with a user-level XDG
@@ -66,20 +54,28 @@ AUTOSTART_HIDE = {
 _DROP_PANEL_PLUGINS = {"pulseaudio", "power-manager-plugin"}
 
 
-def repair_mozilla_prefs(rootfs: Path) -> None:
-    """Rewrite the old positive-only pin; Ubuntu needs the negative pin too."""
-    keyring = rootfs / "etc/apt/keyrings/packages.mozilla.org.asc"
+def remove_legacy_mozilla_repo(rootfs: Path) -> None:
+    """Remove the Mozilla apt repo older builds wrote into Ubuntu containers.
+
+    Those containers keep contacting packages.mozilla.org on every apt update
+    even though 2.0.0 installs Epiphany. Remove only files that are clearly
+    ours (the sources file names the Mozilla apt host)."""
     sources = rootfs / "etc/apt/sources.list.d/mozilla.sources"
-    if not (keyring.is_file() and sources.is_file()):
-        return
-    prefs = rootfs / "etc/apt/preferences.d/mozilla"
     try:
-        if prefs.is_file() and prefs.read_text(encoding="utf-8") == MOZILLA_PREFS_TEXT:
-            return
-        prefs.parent.mkdir(parents=True, exist_ok=True)
-        prefs.write_text(MOZILLA_PREFS_TEXT, encoding="utf-8")
+        text = sources.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        pass
+        return
+    if "packages.mozilla.org" not in text:
+        return
+    for relative in (
+        "etc/apt/sources.list.d/mozilla.sources",
+        "etc/apt/keyrings/packages.mozilla.org.asc",
+        "etc/apt/preferences.d/mozilla",
+    ):
+        try:
+            (rootfs / relative).unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _browser_binary(rootfs: Path) -> str | None:
@@ -145,7 +141,16 @@ def _repair_browser_alternative(rootfs: Path) -> None:
             pass
 
 
+_PANEL_LOCK = threading.Lock()
+
+
 def _strip_xfce_panel_plugins(rootfs: Path) -> None:
+    """Serialize concurrent session argv builds before touching panel XML."""
+    with _PANEL_LOCK:
+        _strip_xfce_panel_plugins_locked(rootfs)
+
+
+def _strip_xfce_panel_plugins_locked(rootfs: Path) -> None:
     """Drop panel entries for plugins that cannot load under proot."""
     candidates = [
         rootfs / "etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml",
@@ -157,7 +162,7 @@ def _strip_xfce_panel_plugins(rootfs: Path) -> None:
             continue
         try:
             tree = ET.parse(path)  # noqa: S314 - container-generated panel config
-        except ET.ParseError, OSError:
+        except (ET.ParseError, OSError):
             continue
         root = tree.getroot()
         removed: set[str] = set()
@@ -179,7 +184,9 @@ def _strip_xfce_panel_plugins(rootfs: Path) -> None:
                 if value.tag == "value" and value.get("value") in ids:
                     prop.remove(value)
         try:
-            tree.write(path, encoding="UTF-8", xml_declaration=True)
+            tmp = path.with_name(path.name + ".tmp")
+            tree.write(tmp, encoding="UTF-8", xml_declaration=True)
+            os.replace(tmp, path)
         except OSError:
             pass
 
@@ -212,7 +219,7 @@ def _ensure_machine_id(rootfs: Path) -> None:
 def prepare_runtime(rootfs: Path) -> None:
     """Apply desktop fixes to an existing rootfs on every session start."""
     rootfs = Path(rootfs)
-    repair_mozilla_prefs(rootfs)
+    remove_legacy_mozilla_repo(rootfs)
     _repair_browser_alternative(rootfs)
     _ensure_machine_id(rootfs)
     xfce = (rootfs / "usr/bin/startxfce4").is_file()

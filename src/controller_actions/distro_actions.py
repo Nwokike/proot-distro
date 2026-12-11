@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 
 import flet as ft
 
@@ -170,7 +171,7 @@ class DistroActions:
         try:
             data = json.loads(meta.read_text(encoding="utf-8"))
             return data if isinstance(data, dict) else {}
-        except OSError, ValueError:
+        except (OSError, ValueError):
             return {}
 
     async def _stop_container_sessions(self, name: str) -> None:
@@ -273,24 +274,58 @@ class DistroActions:
         if outcome.ok:
             await self.ad_service.show_interstitial()
 
+    async def _reset_insecure(self, name: str, meta: dict):
+        """Reset an insecure-registry container without losing it on failure.
+
+        Upstream reset re-pulls with TLS verification and cannot carry
+        --allow-insecure, so the app replays its own install. The old rootfs
+        is renamed to a temporary backup first and restored if the install
+        fails; it is deleted only after the replacement succeeds."""
+        image = str(meta["image"])
+        arch = str(meta.get("arch") or "") or None
+        backup = f"{name}-reset-{secrets.token_hex(3)}"
+        renamed = await asyncio.to_thread(self.proot.rename_container, name, backup)
+        if not renamed.ok:
+            return renamed
+        try:
+            outcome = await asyncio.to_thread(
+                self.proot.install,
+                image,
+                name,
+                override_arch=arch,
+                allow_insecure=True,
+            )
+        except Exception as exc:
+            from services.proot_service import Outcome
+
+            await asyncio.to_thread(self.proot.remove_container, name)
+            restored = await asyncio.to_thread(self.proot.rename_container, backup, name)
+            if not restored.ok:
+                self.show_snack(
+                    f"reset failed; the original {name} is preserved as {backup} "
+                    f"({self.proot.friendly_job_error(restored)})"
+                )
+            return Outcome(False, f"reset failed: {exc}")
+        if outcome.ok:
+            await asyncio.to_thread(self.proot.remove_container, backup)
+            # Keep the metadata: a SECOND reset must stay on this path.
+            self._remember_install(name, image, arch or "", True)
+            return outcome
+        # Failure: discard the partial replacement and restore the original.
+        await asyncio.to_thread(self.proot.remove_container, name)
+        restored = await asyncio.to_thread(self.proot.rename_container, backup, name)
+        if not restored.ok:
+            self.show_snack(
+                f"reset failed; the original {name} is preserved as {backup} "
+                f"({self.proot.friendly_job_error(restored)})"
+            )
+        return outcome
+
     async def reset_container(self, name: str) -> None:
         meta = self._install_metadata(name)
         await self._stop_container_sessions(name)
         if meta.get("insecure") and meta.get("image"):
-            # Upstream reset re-pulls with TLS verification and has no
-            # --allow-insecure, so insecure-registry containers could never
-            # reset — replay OUR install instead (reset semantics).
-            await asyncio.to_thread(self.proot.remove_container, name)
-            outcome = await asyncio.to_thread(
-                self.proot.install,
-                str(meta["image"]),
-                name,
-                override_arch=str(meta.get("arch") or "") or None,
-                allow_insecure=True,
-            )
-            if outcome.ok:
-                # Keep the metadata: a SECOND reset must stay on this path.
-                self._remember_install(name, str(meta["image"]), str(meta.get("arch") or ""), True)
+            outcome = await self._reset_insecure(name, meta)
         else:
             outcome = await asyncio.to_thread(self.proot.reset_container, name)
         self.show_snack(f"reset {name}" if outcome.ok else self.proot.friendly_job_error(outcome))
@@ -348,10 +383,12 @@ class DistroActions:
         is durable: probe entries rebuild on the next mount, temp is throwaway
         (`.flet/README.md`), and display logs live in the data root untouched."""
         from core import probe_cache, storage_paths
+        from services import proot_service
 
         try:
             probes = await asyncio.to_thread(probe_cache.drop_all)
             temp_files = await asyncio.to_thread(storage_paths.sweep_temp, 0)
+            await asyncio.to_thread(proot_service.clear_icon_index)
         except Exception as exc:
             self.show_snack(f"app cache clear failed: {exc!r}")
             logger.exception("Could not clear the app cache")
