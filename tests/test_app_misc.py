@@ -31,12 +31,34 @@ class _Controller(AppMiscMixin):
 
 
 def test_wakelock_forwards_to_the_shared_service() -> None:
+    import asyncio
+
     service = _Wakelock()
     page = _Page(service)
     controller = _Controller(page)
     controller._wakelock(True)
     controller._wakelock(False)
-    assert page.tasks == [service.enable, service.disable]
+    for task in page.tasks:
+        asyncio.run(task())
+    assert service.calls == ["enable", "disable"]
+
+
+def test_wakelock_survives_a_closed_session() -> None:
+    import asyncio
+
+    class _Closed(_Wakelock):
+        async def enable(self) -> None:
+            raise RuntimeError("Session closed")
+
+        async def disable(self) -> None:
+            raise RuntimeError("Session closed")
+
+    page = _Page(_Closed())
+    controller = _Controller(page)
+    controller._wakelock(True)
+    controller._wakelock(False)
+    for task in page.tasks:
+        asyncio.run(task())  # must not raise
 
 
 def test_wakelock_is_a_noop_before_the_service_is_mounted() -> None:

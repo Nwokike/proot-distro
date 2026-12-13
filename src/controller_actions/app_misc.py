@@ -46,8 +46,20 @@ class AppMiscMixin:
         wl = getattr(self.page, "wakelock", None)
         if wl is None:
             return
+
+        async def _apply() -> None:
+            # The service call runs after scheduling, so a closed Flet session
+            # raises here, not at run_task() time; cleanup must stay silent.
+            try:
+                if enabled:
+                    await wl.enable()
+                else:
+                    await wl.disable()
+            except RuntimeError:
+                pass
+
         try:
-            self.page.run_task(wl.enable if enabled else wl.disable)
+            self.page.run_task(_apply)
         except RuntimeError:
             pass  # session destroyed — nothing left to toggle
 
