@@ -346,8 +346,20 @@ class DistroActions:
         if outcome.ok:
             # The rootfs changed on disk — drop the cached caps and re-probe.
             from controller_actions.display_actions import invalidate_display_support
+            from services import user_service
 
             invalidate_display_support(name)
+            # Reset installs a fresh image, so the recorded Linux user and its
+            # home are gone. Recreate it instead of leaving the card pointing
+            # at a user that no longer exists.
+            selected = user_service.container_default(name)
+            if selected and selected != "root" and not user_service.user_exists(name, selected):
+                created = await self.create_linux_user(name, selected)
+                if not created.get("ok"):
+                    self.show_snack(
+                        f"reset {name}; the Linux user was not recreated: "
+                        f"{created.get('reason') or 'unknown error'}"
+                    )
             await self.probe_display(name)
         await self.refresh_containers()
         if outcome.ok:

@@ -10,7 +10,7 @@ from core import theme, tokens
 from core.state import state
 from screens.container_actions import container_menu_items
 from screens.formatting import format_size
-from services import desktop_catalog, proot_service
+from services import desktop_catalog, proot_service, user_service
 
 
 def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> ft.Control:
@@ -44,23 +44,30 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
             human_names.append(name)
     user_names = ["root", *human_names]
     configured = str((state.container_users or {}).get(cname) or state.default_username or "")
+    default_name = user_service.default_username()
     current_user = configured if configured in user_names else "root"
-    create_name = (
-        configured if configured and configured != "root" and configured not in all_names else ""
-    )
-    user_options = [*user_names]
-    if create_name:
-        user_options.append(f"Create {create_name}")
-    elif not configured:
-        user_options.append("Create Linux user…")
+    missing_names: list[str] = []
+    for candidate in (configured, default_name):
+        if (
+            candidate
+            and candidate != "root"
+            and candidate not in all_names
+            and candidate not in missing_names
+        ):
+            missing_names.append(candidate)
+    user_options = [
+        *user_names,
+        *(f"Create {name}" for name in missing_names),
+        "New Linux user…",
+    ]
 
     def _pick_user(value: str) -> None:
-        if value == "Create Linux user…":
-            from screens.settings.dialogs import open_linux_user
+        if value == "New Linux user…":
+            from screens.container_dialogs.linux_user import ask_new_linux_user
 
-            open_linux_user(page, methods)
-        elif create_name and value == f"Create {create_name}":
-            page.run_task(methods.create_linux_user, cname, create_name)
+            ask_new_linux_user(page, methods, cname)
+        elif value.startswith("Create "):
+            page.run_task(methods.create_linux_user, cname, value[len("Create ") :])
         else:
             page.run_task(methods.set_container_user, cname, value)
 

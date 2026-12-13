@@ -5,11 +5,11 @@ from __future__ import annotations
 import flet as ft
 
 from core import theme, tokens
-from core.state import state
 
 from .archive import ask_backup, ask_run
 from .confirm import _confirm_restore, ask_remove, ask_rename, ask_reset, browse_files
 from .linux_password import ask_linux_password
+from .linux_user import ask_new_linux_user
 from .path_ops import ask_copy, ask_sync
 from .shell_options import ask_shell_options
 
@@ -20,12 +20,7 @@ def container_menu_items(page: ft.Page, methods, cname: str) -> list[ft.PopupMen
     everyday actions."""
 
     def _create_user(_e=None) -> None:
-        if not state.default_username:
-            from screens.settings.dialogs import open_linux_user
-
-            open_linux_user(page, methods)
-            return
-        page.run_task(methods.create_linux_user, cname)
+        ask_new_linux_user(page, methods, cname)
 
     return [
         ft.PopupMenuItem(
@@ -70,8 +65,13 @@ def container_menu_items(page: ft.Page, methods, cname: str) -> list[ft.PopupMen
         ),
         ft.PopupMenuItem(
             icon=ft.Icons.PERSON_ADD_ROUNDED,
-            content=ft.Text("Create Linux user", size=tokens.FONT_SM),
+            content=ft.Text("New Linux user…", size=tokens.FONT_SM),
             on_click=_create_user,
+        ),
+        ft.PopupMenuItem(
+            icon=ft.Icons.BUILD_ROUNDED,
+            content=ft.Text("Repair user & sudo", size=tokens.FONT_SM),
+            on_click=lambda _e: page.run_task(methods.repair_linux_user, cname),
         ),
         ft.PopupMenuItem(
             icon=ft.Icons.PASSWORD_ROUNDED,

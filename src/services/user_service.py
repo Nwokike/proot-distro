@@ -14,7 +14,7 @@ import re
 import shlex
 
 from core.state import state
-from services import proot_service, session_service
+from services import proot_service, session_service, user_accounts
 
 logger = logging.getLogger(__name__)
 
@@ -120,34 +120,18 @@ async def set_password(container: str, username: str, password: str | None = Non
     once and never stored by the app."""
     name = normalize_username(username)
     if not name or name == "root":
-        return {"ok": False, "reason": "choose a named Linux user first"}
+        return {
+            "ok": False,
+            "reason": "root already has full access; its password is not managed here. "
+            "Choose a Linux user, or create one.",
+        }
     rootfs = proot_service.container_rootfs(container)
     if not (rootfs / "etc/passwd").is_file() or not user_exists(container, name):
         return {"ok": False, "reason": f"{name} does not exist in {container}"}
     password = password or ""
     if "\n" in password:
         return {"ok": False, "reason": "the password cannot contain a newline"}
-    if password:
-        script = (
-            "if ! command -v chpasswd >/dev/null 2>&1; then "
-            "if command -v apt-get >/dev/null 2>&1; then apt-get install -y passwd >/dev/null 2>&1 || true; "
-            "elif command -v dnf >/dev/null 2>&1; then dnf install -y shadow-utils >/dev/null 2>&1 || true; "
-            "elif command -v pacman >/dev/null 2>&1; then pacman -S --noconfirm shadow >/dev/null 2>&1 || true; "
-            "elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive install shadow >/dev/null 2>&1 || true; "
-            "elif command -v apk >/dev/null 2>&1; then apk add shadow >/dev/null 2>&1 || true; "
-            "elif command -v xbps-install >/dev/null 2>&1; then xbps-install -Sy shadow >/dev/null 2>&1 || true; "
-            "fi; fi; "
-            f"printf '%s:%s\\n' {shlex.quote(name)} {shlex.quote(password)} | chpasswd && "
-            f"mkdir -p /etc/sudoers.d && "
-            f"printf '%s ALL=(ALL) ALL\\n' {shlex.quote(name)} "
-            f"> /etc/sudoers.d/90-prootdistro && chmod 0440 /etc/sudoers.d/90-prootdistro"
-        )
-    else:
-        script = (
-            f"mkdir -p /etc/sudoers.d && "
-            f"printf '%s ALL=(ALL) NOPASSWD:ALL\\n' {shlex.quote(name)} "
-            f"> /etc/sudoers.d/90-prootdistro && chmod 0440 /etc/sudoers.d/90-prootdistro"
-        )
+    script = user_accounts.password_script(name, password)
     result = await asyncio.to_thread(
         session_service.command_capture,
         container,
@@ -164,86 +148,8 @@ async def set_password(container: str, username: str, password: str | None = Non
 
 
 def _bootstrap_script(username: str, shell: str) -> str:
-    user = shlex.quote(username)
-    shell_q = shlex.quote(shell)
-    return f"""set -e
-USER_NAME={user}
-SHELL_PATH={shell_q}
-if ! id "$USER_NAME" >/dev/null 2>&1; then
-  CREATED=0
-  if command -v useradd >/dev/null 2>&1; then
-    if useradd -m -U -s "$SHELL_PATH" "$USER_NAME" 2>/dev/null; then
-      CREATED=1
-    elif useradd -m -s "$SHELL_PATH" "$USER_NAME" 2>/dev/null; then
-      CREATED=1
-    fi
-  elif command -v adduser >/dev/null 2>&1; then
-    if adduser -D -h "/home/$USER_NAME" -s "$SHELL_PATH" "$USER_NAME" 2>/dev/null; then
-      CREATED=1
-    elif adduser -h "/home/$USER_NAME" -s "$SHELL_PATH" "$USER_NAME" 2>/dev/null; then
-      CREATED=1
-    fi
-  fi
-  if [ "$CREATED" -eq 0 ] || ! id "$USER_NAME" >/dev/null 2>&1; then
-    # Minimal images (Void) ship no useradd/adduser. Write the standard
-    # passwd/group entries directly, then create the home.
-    USER_ID=1000
-    while grep -q ":$USER_ID:" /etc/passwd /etc/group 2>/dev/null; do
-      USER_ID=$((USER_ID + 1))
-    done
-    GROUP_ID=$USER_ID
-    grep -q "^$USER_NAME:" /etc/group 2>/dev/null \\
-      || echo "$USER_NAME:x:$GROUP_ID:" >> /etc/group
-    grep -q "^$USER_NAME:" /etc/passwd 2>/dev/null \\
-      || echo "$USER_NAME:x:$USER_ID:$GROUP_ID::/home/$USER_NAME:$SHELL_PATH" >> /etc/passwd
-    if [ -f /etc/shadow ] && ! grep -q "^$USER_NAME:" /etc/shadow 2>/dev/null; then
-      echo "$USER_NAME:!:0:99999:7:::" >> /etc/shadow
-    fi
-    mkdir -p "/home/$USER_NAME"
-    if [ -d /etc/skel ]; then
-      cp -a /etc/skel/. "/home/$USER_NAME/" 2>/dev/null || true
-    fi
-    chown -R "$USER_ID:$GROUP_ID" "/home/$USER_NAME" 2>/dev/null || true
-  fi
-fi
-if ! command -v sudo >/dev/null 2>&1; then
-  if command -v apt-get >/dev/null 2>&1; then
-    apt-get update -qq >/dev/null 2>&1 || true
-    apt-get install -y --no-install-recommends sudo >/dev/null 2>&1 || true
-  elif command -v dnf >/dev/null 2>&1; then
-    dnf install -y sudo >/dev/null 2>&1 || true
-  elif command -v pacman >/dev/null 2>&1; then
-    pacman -Sy --noconfirm sudo >/dev/null 2>&1 || true
-  elif command -v zypper >/dev/null 2>&1; then
-    zypper --non-interactive install sudo >/dev/null 2>&1 || true
-  elif command -v apk >/dev/null 2>&1; then
-    apk add sudo >/dev/null 2>&1 || true
-  elif command -v xbps-install >/dev/null 2>&1; then
-    xbps-install -Sy sudo >/dev/null 2>&1 || true
-  fi
-fi
-for group in sudo wheel; do
-  if grep -q "^$group:" /etc/group 2>/dev/null; then
-    usermod -aG "$group" "$USER_NAME" 2>/dev/null \\
-      || addgroup "$USER_NAME" "$group" 2>/dev/null || true
-  fi
-done
-if command -v sudo >/dev/null 2>&1; then
-  mkdir -p /etc/sudoers.d
-  SUDOERS=/etc/sudoers.d/90-prootdistro
-  if [ ! -f "$SUDOERS" ]; then
-    printf '%s ALL=(ALL) NOPASSWD:ALL\\n' "$USER_NAME" > "$SUDOERS"
-  elif ! grep -q "^$USER_NAME " "$SUDOERS"; then
-    printf '%s ALL=(ALL) NOPASSWD:ALL\\n' "$USER_NAME" >> "$SUDOERS"
-  fi
-  chmod 0440 "$SUDOERS"
-  [ -f /etc/sudo.conf ] && chown root:root /etc/sudo.conf 2>/dev/null || true
-  echo "PROOT_SUDO=1"
-else
-  echo "PROOT_SUDO=0"
-fi
-id "$USER_NAME"
-"""
+    """The account bootstrap script (kept here for existing callers/tests)."""
+    return user_accounts.bootstrap_script(username, shell)
 
 
 async def ensure_user(container: str, username: str | None = None) -> dict:

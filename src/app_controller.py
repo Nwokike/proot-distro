@@ -147,6 +147,7 @@ class AppController(
             refresh_containers=self.refresh_containers,
             install_distro=self.install_distro,
             create_linux_user=self.create_linux_user,
+            repair_linux_user=self.repair_linux_user,
             set_container_user=self.set_container_user,
             set_linux_password=self.set_linux_password,
             set_default_username=self.set_default_username,

@@ -57,7 +57,26 @@ def test_container_card_carries_the_user_pill_and_install_has_no_typed_user():
     card = _src("screens/container_card.py")
     assert "pill_dropdown" in card
     assert "set_container_user" in card
-    assert "Create {create_name}" in card
+    assert 'f"Create {name}"' in card
+    assert "New Linux user…" in card
     assert "1000 <= uid < 60000" in card
     home = _src("screens/distro/__init__.py")
     assert "Linux user (optional)" not in home
+
+
+def test_second_user_dialog_and_root_password_explanation():
+    dialog = _src("screens/container_dialogs/linux_user.py")
+    assert "is already created in" in dialog
+    assert "not created in" in dialog
+    assert "user_exists" in dialog and "create_linux_user" in dialog
+    assert "Confirm password" in dialog
+    root = _src("screens/container_dialogs/linux_password.py")
+    assert "Root has no password to set" in root
+    assert "ask_new_linux_user" in root
+    menu = _src("screens/container_dialogs/menu.py")
+    assert "New Linux user…" in menu and "repair_linux_user" in menu
+    controller = _src("controller_actions/user_actions.py")
+    assert "already exists in" in controller and "repair_linux_user" in controller
+    # The install path calls create_linux_user with username="" and must use
+    # the configured default instead of failing validation.
+    assert "or user_service.container_default" in controller

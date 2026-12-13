@@ -73,11 +73,17 @@ async def test_ensure_user_creates_and_reports_sudo(monkeypatch, tmp_path):
     assert result["ok"] is True and result["created"] is True
     assert result["sudo"] is True
     assert users[-1]["name"] == "kiri"
-    assert "NOPASSWD" in commands[0][-1]
-    assert "/bin/sh" in commands[0][-1]
-    # A password-required sudoers file must survive a later Create-user repair.
-    assert '[ ! -f "$SUDOERS" ]' in commands[0][-1]
-    assert 'grep -q "^$USER_NAME "' in commands[0][-1]
+    script = commands[0][-1]
+    assert "NOPASSWD:ALL" in script
+    assert "/bin/sh" in script
+    # One file per user, and openSUSE's global targetpw is overridden so sudo
+    # asks for this user's password, never root's.
+    assert "/etc/sudoers.d/90-prootdistro-$USER_NAME" in script
+    assert "Defaults:$USER_NAME !targetpw" in script
+    assert "Defaults:$USER_NAME !rootpw" in script
+    # Void's minimal image needs PAM config and a real shadow database.
+    assert "pam-base" in script and "proot_ensure_shadow" in script
+    assert 'grep -q "^$USER_NAME "' in script
 
 
 async def test_root_can_receive_a_login_shell(monkeypatch, tmp_path):
@@ -93,3 +99,50 @@ async def test_root_can_receive_a_login_shell(monkeypatch, tmp_path):
     )
 
     assert (await user_service.set_login_shell("debian", "root", "/bin/sh"))["ok"] is True
+
+
+async def test_root_password_is_explained_not_attempted():
+    result = await user_service.set_password("debian", "root", "secret")
+    assert result["ok"] is False
+    assert "root" in result["reason"].lower() and "not managed" in result["reason"].lower()
+
+
+async def test_root_cannot_become_the_default_username():
+    from controller_actions.user_actions import UserActionsMixin
+
+    class FakeController(UserActionsMixin):
+        def __init__(self):
+            self.snacks = []
+
+        def show_snack(self, message):
+            self.snacks.append(message)
+
+    controller = FakeController()
+    assert await controller.set_default_username("root") is False
+    assert "root" in controller.snacks[-1].lower()
+
+
+def test_password_script_uses_openssl_fallback_and_verifies():
+    """Void's chpasswd exits 0 without writing shadow; the fallback must
+    replace the hash directly and the result must be checked."""
+    from services import user_accounts
+
+    script = user_accounts.password_script("kiri", "p@$$ w0rd!")
+    assert 'proot_write_sudoers "ALL"' in script
+    assert "chpasswd" in script
+    assert "openssl passwd -6 -stdin" in script
+    assert "proot_replace_shadow_hash" in script
+    assert "proot_verify_password" in script
+    assert "_proot_before" in script and "_proot_after" in script
+    assert "_proot_changed" in script
+    assert "did not write the password to /etc/shadow" in script
+
+
+def test_bootstrap_prepares_void_pam_and_shadow():
+    from services import user_accounts
+
+    script = user_accounts.bootstrap_script("kiri", "/bin/sh")
+    assert "xbps-install -Sy sudo pam-base shadow openssl" in script
+    assert "proot_ensure_shadow" in script
+    assert 'proot_write_sudoers "NOPASSWD:ALL"' in script
+    assert "Defaults:$USER_NAME !targetpw" in script

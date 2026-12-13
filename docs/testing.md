@@ -86,6 +86,11 @@ Device: ____________________  Android: ______  Build: 2.1.0 (build 9)
 - [ ] Onboarding asks for a Linux username; install Debian. The container card shows the user pill after its name. Terminal opens as that user (`id`, `pwd` = `/home/<user>`), `sudo -v` works, and Firefox/VS Code/Chromium launch.
 - [ ] Switch the card pill to root: terminal and Open desktop use root; switch back to the user: they use the user. The choice persists after reopening the app.
 - [ ] If the global user does not exist in a container, the pill offers Create <name>; choosing it creates the user and then actions use it.
+- [ ] New Linux user (menu and pill) creates a second account with its own home and optional password; both users appear in the pill and each opens a terminal as itself (`id -u`, `pwd`).
+- [ ] Set Linux password with a real password on openSUSE Leap/Tumbleweed, Fedora and Void. `sudo -v` prompts for that user's password (not root's) and accepts it; `sudo dnf update` / `sudo zypper ref` / `sudo xbps-install -S` works after the prompt.
+- [ ] Set Linux password with blank fields: sudo runs without a prompt. A failed password write reports the real reason and never claims success.
+- [ ] With root selected, Set Linux password explains that root's password is not managed and offers New Linux user; it no longer says "choose a Linux user" after choosing root.
+- [ ] Repair user & sudo on an older container fixes sudo without recreating the container; Reset recreates the recorded user and its home.
 - [ ] Desktop install (root) then Open desktop runs as the user; XFCE panel, audio and clipboard work; fonts are visible.
 - [ ] Apps list has no Web Browser / File Manager / Terminal Emulator exo-open stubs; Firefox, Thunar and the real terminal remain.
 - [ ] Void glibc and musl install from Home; terminal opens; XFCE install on Void succeeds under login, with no XBPS ENOENT.

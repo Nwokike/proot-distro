@@ -27,6 +27,7 @@ class ControllerMethods:
     refresh_containers: Callable[[], Awaitable[None]] = _noop_async
     install_distro: Callable[..., Awaitable[None]] = field(default=_noop_async)
     create_linux_user: Callable[..., Awaitable[None]] = field(default=_noop_async)
+    repair_linux_user: Callable[..., Awaitable[None]] = field(default=_noop_async)
     set_container_user: Callable[..., Awaitable[None]] = field(default=_noop_async)
     set_linux_password: Callable[..., Awaitable[None]] = field(default=_noop_async)
     set_default_username: Callable[..., Awaitable[None]] = field(default=_noop_async)

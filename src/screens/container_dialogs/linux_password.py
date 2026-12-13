@@ -6,13 +6,34 @@ import flet as ft
 
 from components.ui import house_field
 from core import theme, tokens
+from screens.container_dialogs.linux_user import ask_new_linux_user
 from services import user_service
 
 
 def ask_linux_password(page: ft.Page, methods, container: str) -> None:
     name = user_service.resolve_user(container)
     if not name or name == "root":
-        methods.show_snack("choose a Linux user on the container card first")
+
+        def _new_user(_e=None) -> None:
+            page.pop_dialog()
+            ask_new_linux_user(page, methods, container)
+
+        page.show_dialog(
+            ft.AlertDialog(
+                modal=True,
+                title=ft.Text("Root has no password to set", size=tokens.FONT_LG),
+                content=ft.Text(
+                    "Root already has full access and its password is not managed "
+                    "by this app. Select a named Linux user on the container card, "
+                    "or create one now, to set a password and use sudo.",
+                    size=tokens.FONT_SM,
+                ),
+                actions=[
+                    ft.TextButton("Close", on_click=lambda _e: page.pop_dialog()),
+                    ft.FilledButton("New Linux user…", on_click=_new_user),
+                ],
+            )
+        )
         return
     password = house_field(
         label="Linux password",

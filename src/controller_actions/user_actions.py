@@ -23,6 +23,9 @@ class UserActionsMixin:
                 "lowercase letters, digits, _ and - (max 32)."
             )
             return False
+        if name == "root":
+            self.show_snack("root already exists; choose a different default username")
+            return False
         state.default_username = name
         prefs = getattr(self, "prefs", None)
         if prefs is not None:
@@ -32,12 +35,32 @@ class UserActionsMixin:
                 logger.debug("default username persist failed: %s", exc)
         return True
 
-    async def create_linux_user(self, container: str, username: str | None = None) -> dict:
-        """Create/repair the default Linux user in this container (root bootstrap)."""
+    async def create_linux_user(
+        self, container: str, username: str | None = None, password: str = ""
+    ) -> dict:
+        """Create a new Linux user (root bootstrap), optionally with a password."""
         from services import user_service
 
-        self.show_snack(f"creating the Linux user in {container}…")
-        result = await user_service.ensure_user(container, username)
+        name = user_service.normalize_username(username) or user_service.container_default(
+            container
+        )
+        if not name:
+            reason = (
+                "Linux usernames must start with a lowercase letter or _ and use only "
+                "lowercase letters, digits, _ and - (max 32)."
+            )
+            self.show_snack(reason)
+            return {"ok": False, "reason": reason}
+        if name == "root":
+            reason = "root already exists; choose a different username"
+            self.show_snack(reason)
+            return {"ok": False, "reason": reason}
+        if user_service.user_exists(container, name):
+            reason = f"{name} already exists in {container}; choose another name"
+            self.show_snack(reason)
+            return {"ok": False, "reason": reason}
+        self.show_snack(f"creating {name} in {container}…")
+        result = await user_service.ensure_user(container, name)
         if not result.get("ok"):
             logger.warning(
                 "Linux user creation failed in %s: %s",
@@ -48,23 +71,59 @@ class UserActionsMixin:
                 f"could not create the Linux user: {result.get('reason') or 'unknown error'}"
             )
             return result
-        name = str(result.get("user") or "")
-        if result.get("sudo") is False:
+        password_result: dict = {"ok": True, "password": False}
+        if password:
+            password_result = await user_service.set_password(container, name, password)
+        mapping = dict(getattr(state, "container_users", None) or {})
+        mapping[container] = name
+        state.container_users = mapping
+        prefs = getattr(self, "prefs", None)
+        if prefs is not None:
+            try:
+                await prefs.set(PREF_CONTAINER_USERS, json.dumps(mapping))
+            except Exception as exc:
+                logger.debug("container user persist failed: %s", exc)
+        if password and not password_result.get("ok"):
+            self.show_snack(
+                f"{name} is ready, but the password was not set: "
+                f"{password_result.get('reason') or 'unknown error'}"
+            )
+        elif password:
+            self.show_snack(f"{name} is ready; sudo now asks for its password")
+        elif result.get("sudo") is False:
             self.show_snack(
                 f"{name} is ready, but sudo is not available in {container}; "
                 "the root shell still works."
             )
-        if name and name != "root":
-            mapping = dict(getattr(state, "container_users", None) or {})
-            mapping[container] = name
-            state.container_users = mapping
-            prefs = getattr(self, "prefs", None)
-            if prefs is not None:
-                try:
-                    await prefs.set(PREF_CONTAINER_USERS, json.dumps(mapping))
-                except Exception as exc:
-                    logger.debug("container user persist failed: %s", exc)
-        self.show_snack(f"{name or 'Linux user'} is ready in {container}")
+        else:
+            self.show_snack(f"{name} is ready with passwordless sudo in {container}")
+        return result
+
+    async def repair_linux_user(self, container: str) -> dict:
+        """Repair the selected user's account, shadow entry and sudo rules.
+
+        This is the upgrade path for containers created by earlier builds:
+        openSUSE's targetpw, Void's missing shadow/PAM files and Fedora's stale
+        rules are corrected. It grants passwordless sudo; Set Linux password
+        restores a password requirement afterwards."""
+        from services import user_service
+
+        name = user_service.container_default(container)
+        if not name or name == "root":
+            name = user_service.default_username()
+        if not name or name == "root":
+            self.show_snack("choose or create a Linux user first")
+            return {"ok": False, "reason": "no Linux user selected"}
+        self.show_snack(f"repairing {name} and sudo in {container}…")
+        result = await user_service.ensure_user(container, name)
+        if not result.get("ok"):
+            self.show_snack(f"repair failed: {result.get('reason') or 'unknown error'}")
+            return result
+        self.show_snack(
+            f"{name} repaired; sudo is passwordless until you set a password"
+            if result.get("sudo")
+            else f"{name} repaired, but sudo is unavailable in {container}"
+        )
         return result
 
     async def set_container_user(self, container: str, username: str) -> None:

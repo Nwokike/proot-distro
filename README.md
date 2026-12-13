@@ -81,11 +81,17 @@ container opens its desktop. With no desktop, the main action installs one,
 the terminal icon opens a shell, and **Manual display** runs one app, command
 or desktop. Custom names, architectures and insecure registries are supported.
 
-2.1.0 adds a real Linux user: choose the username at onboarding; every new
+2.1.0 adds real Linux users: choose the username at onboarding; every new
 container creates it with sudo. Each container card has a user pill after its
 name, so you can switch that container between its users and root, and
-terminal, desktop and app launches follow it. Root remains available, and
-older containers get a one-tap Create Linux user action.
+terminal, desktop and app launches follow it. A container can hold more than
+one user: **New Linux user** asks for a username and an optional password, and
+each user gets its own home and sudo rules. A password makes sudo ask for that
+user's password, including openSUSE, which no longer asks for root's; a blank
+password keeps passwordless sudo. Void receives the shadow/PAM account
+database its minimal image lacks, so setting a password is verified instead of
+silently doing nothing. Root stays available, and older containers get Create
+and Repair user actions.
 
 Upgrading from 1.2.1 keeps containers and installed desktops in place. The old
 Xvnc/noVNC viewer is gone, but the desktop packages are untouched and the same
