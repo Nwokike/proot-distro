@@ -143,7 +143,7 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
                     _row(
                         ft.Icons.DOWNLOAD_ROUNDED,
                         "2 · One-tap install",
-                        "proot-distro downloads the rootfs; live output streams while it works.",
+                        "proot-distro downloads the rootfs; live output streams while it works. New containers create the Linux user you chose, with sudo.",
                     ),
                 ),
                 (

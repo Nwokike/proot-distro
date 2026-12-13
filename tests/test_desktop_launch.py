@@ -70,6 +70,51 @@ def test_hidden_and_terminal_apps_are_handled(tmp_path, monkeypatch):
     assert found["Cli"].startswith("/usr/bin/xfce4-terminal -e ")
 
 
+def test_xfce_preferred_app_stubs_and_bad_entries_are_filtered(tmp_path, monkeypatch):
+    root = tmp_path / "rootfs"
+    apps = root / "usr/share/applications"
+    for name, label, exec_line in (
+        ("web.desktop", "Web Browser", "exo-open --launch WebBrowser %u"),
+        ("files.desktop", "File Manager", "exo-open --launch FileManager %u"),
+        ("term.desktop", "Terminal Emulator", "exo-open --launch TerminalEmulator"),
+    ):
+        _desktop(
+            apps,
+            name,
+            f"[Desktop Entry]\nType=Application\nName={label}\n"
+            f"Exec={exec_line}\nOnlyShowIn=XFCE;\nX-AppStream-Ignore=True\n",
+        )
+    _desktop(
+        apps,
+        "only.desktop",
+        "[Desktop Entry]\nType=Application\nName=Only\nOnlyShowIn=GNOME;\nExec=only\n",
+    )
+    _desktop(
+        apps,
+        "missing.desktop",
+        "[Desktop Entry]\nType=Application\nName=Missing\nTryExec=/usr/bin/missing\nExec=missing\n",
+    )
+    _desktop(
+        apps,
+        "real.desktop",
+        "[Desktop Entry]\nType=Application\nName=Thunar\nExec=thunar %U\n",
+    )
+    (root / "usr/bin").mkdir(parents=True)
+    (root / "usr/bin/thunar").write_text("#!/bin/sh\n")
+    (root / "usr/bin/present").write_text("#!/bin/sh\n")
+    _desktop(
+        apps,
+        "present.desktop",
+        "[Desktop Entry]\nType=Application\nName=Present\nTryExec=/usr/bin/present\nExec=present\n",
+    )
+    monkeypatch.setattr(_queries, "container_rootfs", lambda _container: root)
+    _queries.clear_icon_index()
+
+    found = {app["label"] for app in _queries.guest_desktop_apps("manjaro")}
+
+    assert found == {"Thunar", "Present"}
+
+
 class _ExitedProcess:
     stdout = io.BytesIO(b"[app] started\n")
     returncode = 0

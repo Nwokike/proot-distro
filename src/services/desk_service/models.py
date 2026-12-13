@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import threading
 from collections import deque
 from dataclasses import dataclass, field
@@ -84,5 +85,10 @@ def write_guest_script(container: str, script: str, display: int, *, shared_tmp:
     tmp = x11_paths.guest_tmp_dir(container, shared_tmp=shared_tmp)
     target = tmp / "x11" / f"run-display-{display}.sh"
     target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        # A non-root display user must create the DBus bus/env files here.
+        os.chmod(target.parent, 0o1777)  # noqa: S103 - sticky world-writable guest /tmp
+    except OSError:
+        pass
     target.write_text(script, encoding="utf-8")
     return f"/tmp/x11/run-display-{display}.sh"  # noqa: S108 - guest path

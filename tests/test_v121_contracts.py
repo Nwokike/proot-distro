@@ -168,21 +168,21 @@ def test_reporting_a_problem_copies_the_log_then_opens_github():
     assert "Report a problem on GitHub" in help_src
 
 
-def test_version_is_2_0_1_build_8():
+def test_version_is_2_1_0_build_9():
     import tomllib
 
     from core.constants import APP_BUILD_NUMBER, APP_VERSION
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert APP_VERSION == "2.0.1"
-    assert APP_BUILD_NUMBER == 8
-    assert project["project"]["version"] == "2.0.1"
-    assert int(project["tool"]["flet"]["build_number"]) == 8
+    assert APP_VERSION == "2.1.0"
+    assert APP_BUILD_NUMBER == 9
+    assert project["project"]["version"] == "2.1.0"
+    assert int(project["tool"]["flet"]["build_number"]) == 9
     workflow = (ROOT / ".github" / "workflows" / "app.yml").read_text(encoding="utf-8")
     # The workflow_dispatch defaults AND the env fallbacks must both carry the
     # release identity (the tag-build check reads the env fallbacks).
-    assert 'default: "2.0.1"' in workflow and "|| '2.0.1'" in workflow
-    assert 'default: "8"' in workflow and "|| '8'" in workflow
+    assert 'default: "2.1.0"' in workflow and "|| '2.1.0'" in workflow
+    assert 'default: "9"' in workflow and "|| '9'" in workflow
 
 
 def test_play_features_are_declared_not_required():
@@ -303,6 +303,7 @@ def test_release_notes_are_per_version_and_historically_honest():
     assert "Pause/resume no longer throws" in CHANGELOG["2.0.0"]
     assert "An apology first" not in CHANGELOG["2.0.0"]
     assert "Update available" in CHANGELOG["2.0.1"]
+    assert "Linux user management" in CHANGELOG["2.1.0"]
     feed_path = ROOT / "version.json"
     if feed_path.exists():
         from packaging.version import Version

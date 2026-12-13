@@ -9,7 +9,9 @@ from __future__ import annotations
 import flet as ft
 
 from components.brand_hero import build_brand_hero
+from components.ui import house_field
 from core import theme, tokens
+from core.state import state
 from state.controller_ctx import ControllerMethodsCtx
 
 TOTAL_SLIDES = 3
@@ -182,8 +184,8 @@ def _build_slide_2() -> ft.Column:
     )
 
 
-def _build_slide_3() -> ft.Column:
-    """Slide 3: Privacy, security, and local sandbox verification."""
+def _build_slide_3(linux_user: dict) -> ft.Column:
+    """Slide 3: the Linux user, privacy and local sandbox."""
     return ft.Column(
         controls=[
             ft.Container(height=tokens.SPACE_LG),
@@ -194,7 +196,7 @@ def _build_slide_3() -> ft.Column:
             ),
             ft.Container(height=tokens.SPACE_SM),
             ft.Text(
-                "Private & Local Sandbox",
+                "Your Linux user",
                 size=tokens.FONT_XL,
                 weight=ft.FontWeight.BOLD,
                 color=theme.text(),
@@ -202,12 +204,22 @@ def _build_slide_3() -> ft.Column:
             ),
             ft.Container(height=tokens.SPACE_SM),
             ft.Text(
-                "All container data, installed packages, and terminal sessions stay strictly on your device.",
+                "New containers create this user with sudo, so desktop apps run "
+                "without root. A password is optional and set per container; leave "
+                "it blank for passwordless sudo. You can change this in Settings.",
                 size=tokens.FONT_SM,
                 color=theme.text_dim(),
                 text_align=ft.TextAlign.CENTER,
             ),
-            ft.Container(height=tokens.SPACE_XL),
+            ft.Container(height=tokens.SPACE_MD),
+            house_field(
+                label="Linux username",
+                hint="e.g. kiri",
+                value=linux_user["value"],
+                on_change=lambda e: linux_user.__setitem__("value", e.control.value or ""),
+                width=min(tokens.DIALOG_WIDTH, 360),
+            ),
+            ft.Container(height=tokens.SPACE_LG),
             ft.Container(
                 content=ft.Row(
                     controls=[
@@ -252,10 +264,17 @@ def OnboardingView() -> ft.Control:
     methods = ft.use_context(ControllerMethodsCtx)
     slide_index, set_slide_index = ft.use_state(0)
     is_last = slide_index == TOTAL_SLIDES - 1
+    linux_user = {"value": state.default_username or "user"}
+
+    async def _finish() -> None:
+        saved = await methods.set_default_username(linux_user["value"])
+        if not saved:
+            return
+        await methods.finish_onboarding()
 
     def _next(_e=None) -> None:
         if is_last:
-            page.run_task(methods.finish_onboarding)
+            page.run_task(_finish)
         else:
             set_slide_index(slide_index + 1)
 
@@ -264,7 +283,7 @@ def OnboardingView() -> ft.Control:
             set_slide_index(slide_index - 1)
 
     def _skip(_e=None) -> None:
-        page.run_task(methods.finish_onboarding)
+        page.run_task(_finish)
 
     def _open_help(_e=None) -> None:
         from screens.help import show_help_sheet
@@ -283,7 +302,7 @@ def OnboardingView() -> ft.Control:
             return _build_slide_1()
         if slide_index == 1:
             return _build_slide_2()
-        return _build_slide_3()
+        return _build_slide_3(linux_user)
 
     # Indicator dots matching CollabShell / DDGS
     dots = [

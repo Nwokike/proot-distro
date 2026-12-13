@@ -74,11 +74,12 @@ def test_atexit_teardown_never_schedules_asyncio_work():
     assert "session_manager.close_all()" in section
 
 
-def test_home_offers_manjaro_and_leap_with_stable_names():
+def test_home_offers_manjaro_leap_and_void_with_stable_names():
     home = _source("screens/distro/__init__.py")
     assert '"manjarolinux/base", "manjaro"' in home
     assert '"opensuse/leap", "leap"' in home
-    assert "manjarolinux/base" in home and "opensuse/leap" in home
+    assert '"ghcr.io/void-linux/void-glibc", "void-glibc"' in home
+    assert '"ghcr.io/void-linux/void-musl", "void-musl"' in home
 
 
 def test_ubuntu_is_the_last_home_tile_and_stays_installable():

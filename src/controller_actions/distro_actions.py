@@ -27,7 +27,12 @@ class DistroActions:
         return repo.rsplit("/", 1)[-1]
 
     async def install_distro(
-        self, image: str, name: str, arch: str = "", insecure: bool = False
+        self,
+        image: str,
+        name: str,
+        arch: str = "",
+        insecure: bool = False,
+        username: str = "",
     ) -> None:
         if state.installing:
             return
@@ -108,6 +113,14 @@ class DistroActions:
             if outcome.ok:
                 state.install_stage = f"installed {state.installing}"
                 self._remember_install(state.installing or name, image, arch, insecure)
+                container = state.installing or name
+                state.install_stage = f"installed {container}; creating the Linux user"
+                created = await self.create_linux_user(container, username)
+                if not created.get("ok"):
+                    state.install_stage = (
+                        f"installed {container}; the Linux user was not created: "
+                        f"{created.get('reason') or 'unknown error'}"
+                    )
             else:
                 state.install_stage = (
                     self.proot.PULL_LIMIT_COPY
@@ -268,6 +281,7 @@ class DistroActions:
             from controller_actions.display_actions import invalidate_display_support
 
             invalidate_display_support(name)
+            await self.forget_container_user(name)
             await self._forget_container_data(name)
             await self._drop_unshared_image(name, meta)
         await self.refresh_containers()

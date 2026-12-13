@@ -132,6 +132,14 @@ def _harden_session(
             except OSError:
                 pass
             sysdata_binds.append(f"--bind={ttf_dir}:/root/.fonts")
+            # Non-root users cannot read /root/.fonts; expose the same fonts
+            # system-wide so every session sees the bundled DejaVu.
+            system_fonts = rootfs_path / "usr" / "share" / "fonts" / "proot-distro"
+            try:
+                system_fonts.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
+            sysdata_binds.append(f"--bind={ttf_dir}:/usr/share/fonts/proot-distro")
 
         # apt's _apt sandbox user can't read the cache under proot.
         apt_conf_dir = rootfs_path / "etc" / "apt" / "apt.conf.d"
@@ -285,8 +293,20 @@ def _parse_proot_cmd_line(line: str) -> tuple[Env, Argv]:
     return env, argv
 
 
+def _prepare_login_shell(container: str) -> None:
+    """Repair a passwd shell before upstream login checks it (Void: no bash)."""
+    rootfs = storage_paths.containers_dir() / container / "rootfs"
+    if not rootfs.is_dir():
+        return
+    try:
+        desktop_repairs.ensure_login_shell(rootfs)
+    except Exception as exc:
+        logger.debug("login shell repair skipped for %s: %r", container, exc)
+
+
 def session_argv(container: str) -> tuple[Env, Argv]:
     """The guest session's (env, argv) with Android hardening."""
+    _prepare_login_shell(container)
     env, argv = _parse_proot_cmd_line(proot_service.get_proot_cmd(container))
     return _harden_session(env, argv, container)
 
@@ -320,6 +340,7 @@ def session_argv_with_options(container: str, options: dict | None = None) -> tu
         # The guest command after `--` (display scripts, or an explicit shell
         # fallback when the image has no bash).
         login_opts["login_cmd"] = [str(item) for item in opts["login_cmd"]]
+    _prepare_login_shell(container)
     line = proot_service.get_proot_cmd_with_options(container, **login_opts)
     env, argv = _parse_proot_cmd_line(line)
     return _harden_session(
@@ -358,6 +379,7 @@ def command_argv(
     login_opts: dict[str, object] = {"login_cmd": list(command)}
     if work_dir:
         login_opts["work_dir"] = work_dir
+    _prepare_login_shell(container)
     line = proot_service.get_proot_cmd_with_options(container, **login_opts)
     env, argv = _parse_proot_cmd_line(line)
     return _harden_session(env, argv, container)

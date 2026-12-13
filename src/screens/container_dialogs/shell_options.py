@@ -18,7 +18,7 @@ import flet as ft
 from components.ui import house_field, pill_dropdown
 from core import theme, tokens
 from core.constants import GUEST_HOME
-from services import proot_service
+from services import proot_service, user_service
 from services.session_service.login_options import parse_env_bind
 
 
@@ -73,16 +73,25 @@ def ask_shell_options(page: ft.Page, methods, container: str) -> None:
     if "root" not in names:
         names.insert(0, "root")
 
-    chosen_user = {"value": "root"}
+    chosen_user = {"value": user_service.resolve_user(container)}
     user_pill = pill_dropdown(
         "User",
         ft.Icons.PERSON_ROUNDED,
         names,
-        "root",
+        chosen_user["value"],
         lambda value: chosen_user.update(value=value),
         tooltip="Login user (--user), read from this container's /etc/passwd",
     )
     user_extra = _field("or uid / name:group", "e.g. 1000  or  app:app")
+    chosen_shell = {"value": "Auto"}
+    shell_pill = pill_dropdown(
+        "Shell",
+        ft.Icons.CODE_ROUNDED,
+        ["Auto", *user_service.available_shells(container)],
+        "Auto",
+        lambda value: chosen_shell.update(value=value),
+        tooltip="Login shell; Auto uses the user's /etc/passwd shell",
+    )
 
     work_dir = _field("Work dir (-w)", GUEST_HOME)
     env = _multiline("Env (-e VAR=VALUE)", "one per line")
@@ -127,22 +136,25 @@ def ask_shell_options(page: ft.Page, methods, container: str) -> None:
 
         env_lines, bind_lines, _ = parse_env_bind(env.value, bind.value)
         page.pop_dialog()
+        opts = {
+            "user": user,
+            "work_dir": values["work_dir"] or None,
+            "env": env_lines,
+            "bind": bind_lines,
+            "shared_tmp": bool(shared_tmp.value),
+            "shared_home": bool(shared_home.value),
+            "fix_low_ports": bool(fix_low_ports.value),
+            "isolated": bool(isolated.value),
+            "emulator": values["emulator"] or None,
+            "hostname": (hostname.value or "").strip() or None,
+            "kernel": (kernel.value or "").strip() or None,
+        }
+        if chosen_shell["value"] != "Auto":
+            opts["shell"] = chosen_shell["value"]
         page.run_task(
             methods.open_session_with_options,
             container,
-            {
-                "user": user,
-                "work_dir": values["work_dir"] or None,
-                "env": env_lines,
-                "bind": bind_lines,
-                "shared_tmp": bool(shared_tmp.value),
-                "shared_home": bool(shared_home.value),
-                "fix_low_ports": bool(fix_low_ports.value),
-                "isolated": bool(isolated.value),
-                "emulator": values["emulator"] or None,
-                "hostname": (hostname.value or "").strip() or None,
-                "kernel": (kernel.value or "").strip() or None,
-            },
+            opts,
         )
 
     page.show_dialog(
@@ -159,6 +171,7 @@ def ask_shell_options(page: ft.Page, methods, container: str) -> None:
                         spacing=tokens.SPACE_SM,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     ),
+                    shell_pill,
                     work_dir,
                     env,
                     bind,

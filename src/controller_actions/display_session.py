@@ -7,7 +7,7 @@ import logging
 
 from core.constants import PREF_DISPLAY_SETTINGS
 from core.state import DEFAULT_DISPLAY_SETTINGS, state
-from services import desk_service, desktop_catalog, install_jobs
+from services import desk_service, desktop_catalog, install_jobs, user_service
 from services.desk_service import x11_options, x11_prefs, x11_runtime
 
 from ._common import _reason
@@ -259,9 +259,7 @@ class DisplaySessionMixin:
             key: value for key, value in (state.display_support or {}).items() if key != container
         }
         await self.probe_display(container, force=True)
-        # The desktop just added .desktop entries and icons; refresh the app
-        # list now so the Display tab shows the new apps' real icons without
-        # waiting for the 60 s/1 h cache.
+        # Refresh apps now so new .desktop icons appear without the cache wait.
         await self.probe_apps(container, force=True)
         caps_after = self._display_caps(container)
         if caps_after.get("error"):
@@ -331,6 +329,12 @@ class DisplaySessionMixin:
         state.display_status = "starting"
         state.display_status_text = f"starting the X11 display in {container}…"
         self.show_snack(state.display_status_text)
+        runtime_options = dict(options or {})
+        runtime_options.setdefault("user", user_service.resolve_user(container))
+        shell_problem = await user_service.apply_shell_option(container, runtime_options)
+        if shell_problem:
+            self.show_snack(shell_problem)
+            return None
         try:
             session = await manager.start(
                 container,
@@ -339,7 +343,7 @@ class DisplaySessionMixin:
                 bare=bare,
                 desktop=desktop,
                 fill_screen=fill,
-                options=options,
+                options=runtime_options,
                 mic=mic,
                 guest_notifications=bool(settings.get("forward_guest_notifications", True)),
                 audio_latency_ms=int(settings.get("audio_latency_ms", 0) or 0),

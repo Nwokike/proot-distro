@@ -25,7 +25,11 @@ async def _noop_async(*_args, **_kwargs) -> None:
 class ControllerMethods:
     # Distro manager
     refresh_containers: Callable[[], Awaitable[None]] = _noop_async
-    install_distro: Callable[[str, str, str, bool], Awaitable[None]] = field(default=_noop_async)
+    install_distro: Callable[..., Awaitable[None]] = field(default=_noop_async)
+    create_linux_user: Callable[..., Awaitable[None]] = field(default=_noop_async)
+    set_container_user: Callable[..., Awaitable[None]] = field(default=_noop_async)
+    set_linux_password: Callable[..., Awaitable[None]] = field(default=_noop_async)
+    set_default_username: Callable[..., Awaitable[None]] = field(default=_noop_async)
     remove_container: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     reset_container: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     search_distro: Callable[[str, int], Awaitable[None]] = field(default=_noop_async)

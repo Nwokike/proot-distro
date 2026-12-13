@@ -68,6 +68,15 @@ CHANGELOG: dict[str, str] = {
         "• The Default environment dialog scrolls, with auto-scroll on\n"
         "• The app checks for updates on every start, resume and reconnect; the About row changes to Update available without a press"
     ),
+    "2.1.0": (
+        "• Linux user management: choose a username at onboarding; new containers create it with sudo. Each container card shows a user pill after its name, so terminal, display, desktop and file launches use the selected user and root stays one tap away. Existing containers get a one-tap Create Linux user action\n"
+        "• Honest app list: XFCE's exo-open Web Browser/File Manager/Terminal stubs, missing TryExec entries and desktop-menu-only entries are no longer listed; real Firefox, Thunar and terminal entries stay\n"
+        "• Void Linux (glibc and musl) is on Home, pulled from the official GHCR images; a missing passwd shell falls back to an installed shell so Void can start\n"
+        "• Sudo works in the created user; failed sudo setup reports the real reason instead of pretending\n"
+        "• The display uses the session user's HOME and runtime directory, and non-root users get the bundled fonts system-wide\n"
+        "• The notification has a Keep awake action, and Settings shows Android's battery-optimization state with a direct exemption request\n"
+        "• Long-press the app icon for New terminal and one-tap Open shortcuts for your containers"
+    ),
     "1.2.0": (
         "• Display engine rebuilt: TigerVNC's X server (Xvnc) runs INSIDE the app\n"
         "• Audio out and microphone for guest apps (PulseAudio, per-display bus)\n"

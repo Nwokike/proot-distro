@@ -18,6 +18,71 @@ from screens.license_view import licenses_view
 _TERMINAL_DISPLAY_LINES = 500
 
 
+def open_environment(page: ft.Page, methods) -> None:
+    from .env_dialog import open_env_dialog
+
+    open_env_dialog(page, methods)
+
+
+def battery_status() -> str:
+    from services import power_service
+
+    state_now = power_service.is_exempt()
+    return "exempt" if state_now is True else "optimized" if state_now is False else "unknown"
+
+
+def open_battery(page: ft.Page, methods) -> None:
+    from services import power_service
+
+    result = power_service.request_exemption()
+    if result == "failed":
+        methods.show_snack("could not open Android's battery settings")
+    elif result == "settings":
+        methods.show_snack("choose Proot Distro X11 and allow unrestricted battery use")
+
+
+def open_linux_user(page: ft.Page, methods) -> None:
+    """Edit the Linux username created in every new container."""
+    from components.ui import house_field
+
+    field = house_field(
+        label="Linux username",
+        hint="letters, digits, _ and -",
+        value=state.default_username or "user",
+    )
+
+    def _save(_e=None) -> None:
+        name = (field.value or "").strip()
+        page.pop_dialog()
+        page.run_task(methods.set_default_username, name)
+
+    page.show_dialog(
+        ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Linux user", weight=ft.FontWeight.W_700),
+            content=ft.Column(
+                controls=[
+                    ft.Text(
+                        "This username is used for new containers only. Existing "
+                        "containers keep their user; switch or create one from the "
+                        "user pill on the container card. Passwords are optional and "
+                        "set per container.",
+                        size=tokens.FONT_XS,
+                        color=theme.text_dim(),
+                    ),
+                    field,
+                ],
+                spacing=tokens.SPACE_SM,
+                tight=True,
+            ),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _e: page.pop_dialog()),
+                ft.FilledButton("Save", on_click=_save),
+            ],
+        )
+    )
+
+
 def open_debugging_output(page: ft.Page) -> None:
     """The full diagnostic log (Settings shows the last 20 lines inline): app
     logs in a green on-dark monospace box, with Copy / Clear / Close."""

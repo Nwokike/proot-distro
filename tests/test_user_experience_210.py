@@ -1,0 +1,60 @@
+"""2.1.0 user-facing contracts: direct shortcuts, power, Void."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _src(path: str) -> str:
+    return (ROOT / "src" / path).read_text(encoding="utf-8")
+
+
+def test_pinned_shortcuts_use_the_direct_underlay():
+    service = _src("services/shortcut_service.py")
+    assert '"direct": True' in service
+    assert "setDynamicShortcuts" in service
+    controller = _src("app_controller.py")
+    assert "DirectLaunchView" in controller
+    assert "state.direct_launch" in controller
+    view = _src("screens/direct_launch_view.py")
+    assert "Stop display" in view and "Open app" in view
+
+
+def test_wakelock_action_and_battery_permission_are_wired():
+    fgs = _src("controller_actions/session_fgs.py")
+    assert "NOTIFICATION_ACTION_WAKELOCK" in fgs
+    assert "Keep awake" in fgs and "Allow sleep" in fgs
+    project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" in project
+    workflow = (ROOT / ".github/workflows/app.yml").read_text(encoding="utf-8")
+    assert "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" in workflow
+
+
+def test_void_presets_and_shell_repair_are_present():
+    home = _src("screens/distro/__init__.py")
+    assert "ghcr.io/void-linux/void-glibc" in home
+    assert "ghcr.io/void-linux/void-musl" in home
+    repairs = _src("services/desktop_repairs.py")
+    assert "ensure_login_shell" in repairs
+    argv = _src("services/session_service/argv.py")
+    assert "_prepare_login_shell" in argv
+
+
+def test_shell_selector_repairs_the_passwd_shell():
+    options = _src("screens/container_dialogs/shell_options.py")
+    assert "available_shells" in options
+    assert '"shell"' in options
+    users = _src("services/user_service.py")
+    assert "set_login_shell" in users
+    assert "usermod" in users
+
+
+def test_container_card_carries_the_user_pill_and_install_has_no_typed_user():
+    card = _src("screens/container_card.py")
+    assert "pill_dropdown" in card
+    assert "set_container_user" in card
+    assert "Create {create_name}" in card
+    home = _src("screens/distro/__init__.py")
+    assert "Linux user (optional)" not in home

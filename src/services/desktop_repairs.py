@@ -216,9 +216,67 @@ def _ensure_machine_id(rootfs: Path) -> None:
         pass
 
 
+_SHELL_FALLBACKS = (
+    "/bin/sh",
+    "/bin/ash",
+    "/bin/bash",
+    "/usr/bin/sh",
+    "/usr/bin/ash",
+    "/usr/bin/bash",
+)
+
+
+def ensure_login_shell(rootfs: Path) -> bool:
+    """Repair passwd shells the image does not contain.
+
+    Void names /bin/bash for root but ships dash/sh; proot-distro login checks
+    the passwd shell before starting, so the container becomes unusable. Use
+    the first shell that exists and is executable, idempotently."""
+    rootfs = Path(rootfs)
+    passwd = rootfs / "etc/passwd"
+    try:
+        lines = passwd.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False
+    fallback = next(
+        (
+            shell
+            for shell in _SHELL_FALLBACKS
+            if (rootfs / shell.lstrip("/")).is_file()
+            and os.access(rootfs / shell.lstrip("/"), os.X_OK)
+        ),
+        None,
+    )
+    if fallback is None:
+        return False
+    changed = False
+    repaired: list[str] = []
+    for line in lines:
+        fields = line.split(":")
+        if len(fields) >= 7:
+            shell = fields[6].strip()
+            if shell and not (rootfs / shell.lstrip("/")).is_file():
+                fields[6] = fallback
+                line = ":".join(fields)
+                changed = True
+        repaired.append(line)
+    if not changed:
+        return False
+    try:
+        mode = passwd.stat().st_mode & 0o777
+        temp = passwd.with_name(passwd.name + ".proot-tmp")
+        temp.write_text("\n".join(repaired) + "\n", encoding="utf-8")
+        os.chmod(temp, mode)
+        os.replace(temp, passwd)
+    except OSError:
+        return False
+    return True
+
+
 def prepare_runtime(rootfs: Path) -> None:
     """Apply desktop fixes to an existing rootfs on every session start."""
     rootfs = Path(rootfs)
+    ensure_login_shell(rootfs)
     remove_legacy_mozilla_repo(rootfs)
     _repair_browser_alternative(rootfs)
     _ensure_machine_id(rootfs)

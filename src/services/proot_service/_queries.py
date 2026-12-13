@@ -10,7 +10,14 @@ from pathlib import Path
 from core import storage_paths
 
 from ._core import _imp
-from ._desktop_apps import desktop_exec, terminal_command, terminal_launcher
+from ._desktop_apps import (
+    desktop_exec,
+    is_xfce_launcher,
+    only_show_in_blocked,
+    terminal_command,
+    terminal_launcher,
+    try_exec_exists,
+)
 from ._guard import ProotUnavailable
 
 logger = logging.getLogger(__name__)
@@ -77,32 +84,10 @@ def container_rootfs(container: str) -> Path:
 
 
 def container_users(container: str) -> list[dict]:
-    """Accounts from the container's own /etc/passwd.
+    """Kept for the facade; the implementation lives in _accounts."""
+    from ._accounts import container_users as _container_users
 
-    This is the SAME file upstream's `--user` resolves against, so the shell
-    options can only offer users that actually exist (device 2026-11-15:
-    a free-text `-u kiri` died with "no user 'kiri' defined in /etc/passwd")."""
-    passwd = container_rootfs(container) / "etc" / "passwd"
-    users: list[dict] = []
-    try:
-        text = passwd.read_text(encoding="utf-8", errors="replace")
-    except OSError as exc:
-        logger.debug("passwd unreadable for %s: %r", container, exc)
-        return users
-    for line in text.splitlines():
-        fields = line.split(":")
-        if len(fields) < 7 or not fields[0]:
-            continue
-        users.append(
-            {
-                "name": fields[0],
-                "uid": fields[2],
-                "gid": fields[3],
-                "home": fields[5] or "/",
-                "shell": fields[6] or "/bin/sh",
-            }
-        )
-    return users
+    return _container_users(container)
 
 
 _ICON_SUFFIXES = {".png", ".svg", ".jpg", ".jpeg", ".webp"}
@@ -239,11 +224,12 @@ def guest_desktop_apps(container: str) -> list[dict]:
 
     This is how Linux itself lists applications: `/usr/share/applications`
     plus `/usr/local/share/applications`. Only `Type=Application` entries with
-    an `Exec=` are kept; hidden ones (`NoDisplay`/`Hidden`) are skipped.
-    Exec quoting is preserved and field-code tokens are dropped;
-    `Terminal=true` apps open in the container's terminal emulator. The
-    `Icon=` is resolved to a real file inside the rootfs (PNG/SVG/JPEG/WebP);
-    the UI falls back to its own icon when there is none."""
+    an `Exec=` are kept; hidden ones (`NoDisplay`/`Hidden`), desktop-menu-only
+    entries (`OnlyShowIn`), missing `TryExec` targets and XFCE's exo-open
+    preferred-app stubs are skipped. Exec quoting is preserved and field-code
+    tokens are dropped; `Terminal=true` apps open in the container's terminal
+    emulator. The `Icon=` is resolved to a real file inside the rootfs
+    (PNG/SVG/JPEG/WebP); the UI falls back to its own icon when there is none."""
     rootfs = container_rootfs(container)
     index: dict[str, Path] = {}
     raster_index: dict[str, Path] = {}
@@ -274,7 +260,15 @@ def guest_desktop_apps(container: str) -> list[dict]:
                 continue
             if fields.get("Hidden", "").lower() == "true":
                 continue
+            if fields.get("X-XFCE-Helper", "").lower() == "true":
+                continue
+            if only_show_in_blocked(fields):
+                continue
+            if not try_exec_exists(rootfs, fields.get("TryExec", "")):
+                continue
             exec_line = fields.get("Exec", "").strip()
+            if is_xfce_launcher(exec_line):
+                continue
             label = fields.get("Name", "").strip()
             if not exec_line or not label:
                 continue

@@ -55,6 +55,49 @@ def terminal_command(command: str, terminal: tuple[str, str]) -> str:
     return shlex.join([program, "-e", "sh", "-c", command])
 
 
+def try_exec_exists(rootfs: Path, value: str) -> bool:
+    """TryExec is a path or a bare binary; check it inside this rootfs."""
+    value = (value or "").strip().strip("\"'")
+    if not value:
+        return True
+    value = value.split()[0]
+    if value.startswith("/"):
+        return (rootfs / value.lstrip("/")).is_file()
+    return any(
+        (rootfs / folder / value).is_file()
+        for folder in ("usr/bin", "usr/local/bin", "bin", "usr/sbin", "sbin")
+    )
+
+
+def is_xfce_launcher(exec_line: str) -> bool:
+    """XFCE's menu stubs resolve a preferred app through exo-open/DBus.
+
+    They are not runnable in a single-command proot session; the real Firefox,
+    Thunar or terminal entries stay in the list."""
+    try:
+        tokens = shlex.split(exec_line or "", posix=True)
+    except ValueError:
+        tokens = (exec_line or "").split()
+    if not tokens:
+        return False
+    if tokens[0].rsplit("/", 1)[-1].lower() != "exo-open":
+        return False
+    try:
+        index = tokens.index("--launch")
+        category = tokens[index + 1].lower()
+    except (ValueError, IndexError):
+        return False
+    return category in {"webbrowser", "mailreader", "filemanager", "terminalemulator"}
+
+
+def only_show_in_blocked(fields: dict[str, str]) -> bool:
+    """The Apps list is not an XFCE/GNOME menu session.
+
+    OnlyShowIn entries belong to a desktop menu we do not emulate; the real
+    app binaries keep their own entries without OnlyShowIn."""
+    return bool(fields.get("OnlyShowIn", "").strip())
+
+
 def guest_path_exists(container: str, guest_path: str) -> bool:
     """True when an absolute guest path exists inside the container rootfs."""
     if not guest_path.startswith("/"):

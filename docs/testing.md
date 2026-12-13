@@ -3,7 +3,7 @@
 Manual pass for the Android build. Each line is `action -> expected`. Note the
 device and Android version at the end.
 
-Device: ____________________  Android: ______  Build: 2.0.0 (build 7)
+Device: ____________________  Android: ______  Build: 2.1.0 (build 9)
 
 ## 1. Icons and shortcuts
 
@@ -80,5 +80,18 @@ Device: ____________________  Android: ______  Build: 2.0.0 (build 7)
 - [ ] Install the v1.2.1 APK, create a container and install XFCE, then open its desktop once.
 - [ ] Install 2.0.0 over it (same signing key): the container and its installed desktop are still there, and the desktop starts in the native X11 window with no old Xvnc/noVNC window.
 - [ ] Old display settings load sanely; no pinned shortcut is expected from 1.2.1 because that version had none.
+
+## 10. 2.1.0 users, Void and power
+
+- [ ] Onboarding asks for a Linux username; install Debian. The container card shows the user pill after its name. Terminal opens as that user (`id`, `pwd` = `/home/<user>`), `sudo -v` works, and Firefox/VS Code/Chromium launch.
+- [ ] Switch the card pill to root: terminal and Open desktop use root; switch back to the user: they use the user. The choice persists after reopening the app.
+- [ ] If the global user does not exist in a container, the pill offers Create <name>; choosing it creates the user and then actions use it.
+- [ ] Desktop install (root) then Open desktop runs as the user; XFCE panel, audio and clipboard work; fonts are visible.
+- [ ] Apps list has no Web Browser / File Manager / Terminal Emulator exo-open stubs; Firefox, Thunar and the real terminal remain.
+- [ ] Void glibc and musl install from Home; terminal opens; XFCE install on Void succeeds under login, with no XBPS ENOENT.
+- [ ] Long-press the app icon: New terminal and Open <container> shortcuts work, including cold start.
+- [ ] Pinned app shortcut opens the display directly with a blank underlay, not the full Home; closing the display returns to the underlay; Open app reveals the shell.
+- [ ] Notification Keep awake toggles and survives background; Settings → Battery optimization shows exempt/optimized and opens Android's request.
+- [ ] Re-run the earlier install/minimize, Ubuntu/Epiphany, Falkon and settings rows.
 
 Device: ____________________  Android: ______  Result: PASS / FAIL

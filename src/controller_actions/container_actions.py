@@ -33,6 +33,7 @@ class ContainerActions:
             from controller_actions.display_actions import invalidate_display_support
 
             invalidate_display_support(orig)
+            await self.move_container_user(orig, new)
         await self.refresh_containers()
         if outcome.ok:
             await self.ad_service.show_interstitial()

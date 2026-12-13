@@ -8,8 +8,8 @@ ship inside the APK), and CI checks it against pyproject + the workflow
 from __future__ import annotations
 
 APP_NAME = "Proot Distro X11"
-APP_VERSION = "2.0.1"
-APP_BUILD_NUMBER = 8
+APP_VERSION = "2.1.0"
+APP_BUILD_NUMBER = 9
 
 REPO_OWNER = "Nwokike"
 REPO_NAME = "proot-distro"
@@ -35,6 +35,8 @@ PREF_DISPLAY_SETTINGS = "display_settings"
 PREF_TERMINAL_SETTINGS = "terminal_settings"
 PREF_ENV_DEFAULTS = "env_defaults"
 PREF_ENV_REMOVED = "env_removed"
+PREF_DEFAULT_USERNAME = "default_username"
+PREF_CONTAINER_USERS = "container_users"
 # User-made launch presets for the display sheet: name, command, work dir, env.
 PREF_APP_PRESETS = "app_presets"
 # Custom desktop recipes and the per-container selected recipe.
@@ -48,6 +50,7 @@ NOTIFICATION_ID_GUEST_BASE = 3000  # guest-app notification ids cycle above this
 NOTIFICATION_ACTION_EXIT = "exit"
 NOTIFICATION_ACTION_MIC = "mic"
 NOTIFICATION_ACTION_OPEN = "open"
+NOTIFICATION_ACTION_WAKELOCK = "wakelock"
 NOTIFICATION_CHANNEL_SESSIONS = "sessions"
 NOTIFICATION_CHANNEL_SESSIONS_NAME = "Sessions"
 NOTIFICATION_CHANNEL_GUEST = "guest-apps"

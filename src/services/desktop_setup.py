@@ -291,8 +291,15 @@ def script_for(
   echo "browser: /usr/bin/epiphany"
 fi
 """
+    xbps_preflight = ""
+    if pm == "xbps":
+        # Void's xbps unpacks through a temp file; a missing/read-only /tmp or
+        # database dir produces an ENOENT in the middle of the transaction.
+        xbps_preflight = (
+            "export TMPDIR=/tmp\nmkdir -p /tmp /var/db/xbps /var/cache/xbps\nchmod 1777 /tmp\n"
+        )
     return f"""set -e
-{PM_UPDATE[pm]}
+{xbps_preflight}{PM_UPDATE[pm]}
 {reliability}{PM_INSTALL[pm].format(packages=shlex.join(packages))}
 {optional_install}{ubuntu_browser}{panel_drop}
 {_setup_script(recipe)}gdk-pixbuf-query-loaders --update-cache >/dev/null 2>&1 || true

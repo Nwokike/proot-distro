@@ -6,6 +6,7 @@ import asyncio
 import logging
 
 from core.state import state
+from services import user_service
 
 from ._common import _reason
 
@@ -65,8 +66,10 @@ class SessionOpenMixin:
             )
             container = match
         try:
+            user = user_service.resolve_user(container)
             entry = await self.session_manager.open(
                 container,
+                options={"user": user} if user != "root" else None,
                 extra_env=self._shell_env_for(container),
             )
         except Exception as exc:
@@ -87,6 +90,12 @@ class SessionOpenMixin:
         if getattr(self, "_shutting_down", False):
             return
         state.session_error = ""
+        opts = dict(opts or {})
+        opts.setdefault("user", user_service.resolve_user(container))
+        shell_problem = await user_service.apply_shell_option(container, opts)
+        if shell_problem:
+            self.show_snack(shell_problem)
+            return
         try:
             entry = await self.session_manager.open(
                 container, options=opts, extra_env=self._shell_env_for(container)

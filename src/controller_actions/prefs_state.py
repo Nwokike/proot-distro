@@ -11,6 +11,8 @@ import re
 from core import theme
 from core.constants import (
     PREF_APP_PRESETS,
+    PREF_CONTAINER_USERS,
+    PREF_DEFAULT_USERNAME,
     PREF_DESKTOP_RECIPES,
     PREF_DESKTOP_SELECTION,
     PREF_DISPLAY_SETTINGS,
@@ -84,6 +86,22 @@ class PrefsStateMixin:
             except (TypeError, ValueError):
                 logger.debug("saved env_removed unparseable, keeping empty")
         compat_env.configure(state.env_defaults, state.env_removed)
+
+        saved_user = await self.prefs.get(PREF_DEFAULT_USERNAME)
+        state.default_username = str(saved_user or "").strip()
+        saved_users = await self.prefs.get(PREF_CONTAINER_USERS)
+        state.container_users = {}
+        if isinstance(saved_users, str) and saved_users:
+            try:
+                loaded_users = json.loads(saved_users)
+                if isinstance(loaded_users, dict):
+                    state.container_users = {
+                        str(key): str(value)
+                        for key, value in loaded_users.items()
+                        if str(key).strip() and str(value).strip()
+                    }
+            except (TypeError, ValueError):
+                logger.debug("saved container_users unparseable, keeping empty")
 
         saved_presets = await self.prefs.get(PREF_APP_PRESETS)
         state.app_presets = []

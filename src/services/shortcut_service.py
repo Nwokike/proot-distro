@@ -22,6 +22,7 @@ URI_SCHEME = "prootdistro"
 URI_HOST = "launch"
 SIGNING_KEY_FILE = "shortcut.key"
 _SECRET_LOCK = threading.Lock()
+_LAST_DYNAMIC = ""
 
 
 def _payload_uri(payload: str) -> str:
@@ -167,7 +168,12 @@ def pin(
         Intent = autoclass("android.content.Intent")
         Uri = autoclass("android.net.Uri")
         payload = signed_payload(
-            {"container": container, "command": command, "options": options or {}}
+            {
+                "container": container,
+                "command": command,
+                "options": options or {},
+                "direct": True,
+            }
         )
         if payload is None:
             return "error: the shortcut signing key is unavailable"
@@ -200,6 +206,57 @@ def pin(
         return "dynamic"
     except Exception as exc:
         logger.warning("shortcut pin failed: %s", exc)
+        return f"error: {str(exc)[:200] or exc.__class__.__name__}"
+
+
+def sync_dynamic(actions: list[dict]) -> str:
+    """Publish the launcher long-press actions (New terminal + containers).
+
+    Types are app-generated and signed; the intent data URI is the same one a
+    pinned shortcut uses, so cold/warm delivery needs no new receiver."""
+    global _LAST_DYNAMIC
+    signature = json.dumps(actions, sort_keys=True, separators=(",", ":"))
+    if signature == _LAST_DYNAMIC:
+        return "unchanged"
+    try:
+        from jnius import autoclass
+
+        activity = _activity()
+        Context = autoclass("android.content.Context")
+        manager = activity.getSystemService(Context.SHORTCUT_SERVICE)
+        if manager is None:
+            return "error: Android's shortcut manager is unavailable"
+        Intent = autoclass("android.content.Intent")
+        Uri = autoclass("android.net.Uri")
+        Builder = autoclass("android.content.pm.ShortcutInfo$Builder")
+        limit = int(manager.getMaxShortcutCountPerActivity() or 5)
+        shortcuts = []
+        icon = _icon(activity, None)
+        for action in actions[:limit]:
+            payload = signed_payload(action.get("payload") or {})
+            if payload is None:
+                return "error: the shortcut signing key is unavailable"
+            intent = Intent()
+            intent.setComponent(activity.getComponentName())
+            intent.setAction(Intent.ACTION_VIEW)
+            intent.setData(Uri.parse(_payload_uri(payload)))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            builder = (
+                Builder(activity)
+                .setId(str(action["id"]))
+                .setShortLabel(str(action["label"])[:40])
+                .setLongLabel(str(action["label"])[:80])
+                .setIntent(intent)
+            )
+            if icon is not None:
+                builder = builder.setIcon(icon)
+            shortcuts.append(builder.build())
+        manager.setDynamicShortcuts(shortcuts)
+        _LAST_DYNAMIC = signature
+        return "synced"
+    except Exception as exc:
+        logger.warning("dynamic shortcuts failed: %s", exc)
         return f"error: {str(exc)[:200] or exc.__class__.__name__}"
 
 

@@ -56,7 +56,8 @@ class AppMiscMixin:
         store = getattr(self, "install_jobs", None)
         jobs = bool(store.active()) if store is not None else False
         active = (
-            bool(state.active_display)
+            bool(state.manual_wakelock)
+            or bool(state.active_display)
             or bool(getattr(self.session_manager, "entries", None))
             or bool(self.desk_manager.running())
             or jobs
@@ -70,7 +71,7 @@ class AppMiscMixin:
         if name in ("hide", "pause", "detach"):
             # A running install still needs the CPU/network kept awake.
             store = getattr(self, "install_jobs", None)
-            if store is None or not store.active():
+            if (store is None or not store.active()) and not state.manual_wakelock:
                 self._wakelock(False)
             await self._persist_display_settings()
             return
@@ -373,6 +374,14 @@ class AppMiscMixin:
                 self.show_snack("no display is running")
                 return
             await self.set_display_mic(session.key, not session.mic)
+            return
+        if action == "wakelock":
+            state.manual_wakelock = not state.manual_wakelock
+            self._restore_wakelock()
+            await self._update_fgs(force=True)
+            self.show_snack(
+                "keeping the CPU awake" if state.manual_wakelock else "manual wakelock released"
+            )
 
     def _open_notification_target(self, payload: str | None = None) -> None:
         """Open the display (or shell) the notification points at.

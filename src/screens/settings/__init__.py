@@ -232,11 +232,6 @@ def SettingsView() -> ft.Control:
         ]
     )
 
-    def _open_environment(_e=None) -> None:
-        from .env_dialog import open_env_dialog
-
-        open_env_dialog(page, methods)
-
     def _open_running(_e=None) -> None:
         page.run_task(methods.list_sessions)
 
@@ -443,9 +438,13 @@ def SettingsView() -> ft.Control:
         narrow=is_narrow,
         lines=_debug_lines(),
         env_value=_env_value(),
+        user_value=st.default_username or "user",
+        battery_value=dialogs.battery_status(),
         on_build=_open_build,
         on_probe=_open_probe_dialog,
-        on_environment=_open_environment,
+        on_environment=lambda _e: dialogs.open_environment(page, methods),
+        on_user=lambda _e: dialogs.open_linux_user(page, methods),
+        on_battery=lambda _e: dialogs.open_battery(page, methods),
         on_copy=_copy_debug,
         on_clear=_clear_debug,
         on_full_log=_open_live_terminal,

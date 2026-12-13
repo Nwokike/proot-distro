@@ -105,8 +105,30 @@ class DisplayAppsMixin:
         # Consume the Activity's shortcut URI even when the route delivered the
         # payload: otherwise the next resume reads it and relaunches the app.
         await asyncio.to_thread(shortcut_service.clear_launch_intent)
+        kind = str(payload.get("kind") or "")
         container = str(payload.get("container") or "")
         command = str(payload.get("command") or "")
+        if kind == "new-terminal":
+            names = [str(row.get("name") or "") for row in (state.containers or [])]
+            names = [name for name in names if name]
+            if not names:
+                self.show_snack("install a Linux container first")
+                return
+            await self.open_session(names[0])
+            return
+        if kind:
+            if not any(row.get("name") == container for row in (state.containers or [])):
+                self.show_snack(f"This Linux was removed: {container}")
+                return
+            if kind == "shell":
+                await self.open_session(container)
+                return
+            if kind == "open":
+                if self.desktop_recipe(container) is not None:
+                    await self.open_desktop(container)
+                else:
+                    await self.open_session(container)
+                return
         if not container or not command:
             return
         if not any(row.get("name") == container for row in (state.containers or [])):

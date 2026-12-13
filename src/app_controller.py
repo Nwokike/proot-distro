@@ -21,6 +21,7 @@ from controller_actions import (
 from controller_actions.app_misc import AppMiscMixin
 from controller_actions.job_actions import JobActionsMixin
 from controller_actions.prefs_state import PrefsStateMixin
+from controller_actions.user_actions import UserActionsMixin
 from core import proot_probe, shared_services, theme
 from core.constants import (
     NOTIFICATION_ICON,
@@ -35,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 class AppController(
     AppMiscMixin,
+    UserActionsMixin,
     PrefsStateMixin,
     DistroActions,
     ContainerActions,
@@ -144,6 +146,10 @@ class AppController(
         methods = ControllerMethods(
             refresh_containers=self.refresh_containers,
             install_distro=self.install_distro,
+            create_linux_user=self.create_linux_user,
+            set_container_user=self.set_container_user,
+            set_linux_password=self.set_linux_password,
+            set_default_username=self.set_default_username,
             remove_container=self.remove_container,
             reset_container=self.reset_container,
             search_distro=self.search_distro,
@@ -225,9 +231,29 @@ class AppController(
         self.methods = methods  # sheets opened imperatively (display launcher) need it
         self.page._controller = self
 
+        # A pinned app shortcut may ask for a direct display launch: read and
+        # consume the intent before the first paint so Home never flashes.
+        self._pending_shortcut = None
+        try:
+            from services import shortcut_service
+
+            payload = shortcut_service.launch_payload()
+            if payload:
+                self._pending_shortcut = payload
+                state.direct_launch = bool(payload.get("direct"))
+        except Exception as exc:
+            logger.debug("startup shortcut payload unavailable: %s", exc)
+
+        from screens.direct_launch_view import DirectLaunchView
+
         # Paint before probes, housekeeping, network and prefs: the splash is
         # visible on cold boot and a warm reopen is on the shell immediately.
-        self.page.render(lambda: ControllerMethodsCtx(methods, lambda: AppShell()))
+        self.page.render(
+            lambda: ControllerMethodsCtx(
+                methods,
+                lambda: DirectLaunchView() if state.direct_launch else AppShell(),
+            )
+        )
         self.page.run_task(self._post_init)
 
     async def _post_init(self) -> None:
@@ -341,6 +367,29 @@ class AppController(
             state.cached_images = cached
             state.data_note = ""
             self._warm_probes(containers)
+            try:
+                from services import shortcut_service
+
+                actions = [
+                    {
+                        "id": "pd:new-terminal",
+                        "label": "New terminal",
+                        "payload": {"kind": "new-terminal"},
+                    }
+                ]
+                for row in containers[:4]:
+                    name = str(row.get("name") or "")
+                    if name:
+                        actions.append(
+                            {
+                                "id": f"pd:open:{name}",
+                                "label": f"Open {name}",
+                                "payload": {"kind": "open", "container": name},
+                            }
+                        )
+                await asyncio.to_thread(shortcut_service.sync_dynamic, actions)
+            except Exception as exc:
+                logger.debug("dynamic shortcuts skipped: %s", exc)
         except Exception as exc:
             # Surface, never swallow: the UI shows why the list is empty
             # (e.g. proot_distro missing because the app runs under the wrong

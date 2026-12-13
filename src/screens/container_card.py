@@ -5,11 +5,12 @@ from __future__ import annotations
 import flet as ft
 
 from components import card
+from components.ui import pill_dropdown
 from core import theme, tokens
 from core.state import state
 from screens.container_actions import container_menu_items
 from screens.formatting import format_size
-from services import desktop_catalog
+from services import desktop_catalog, proot_service
 
 
 def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> ft.Control:
@@ -28,13 +29,47 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
     else:
         status_text, status_color = "No desktop installed", theme.text_dim()
 
+    people = proot_service.container_users(cname)
+    user_names = [str(person.get("name") or "") for person in people if person.get("name")]
+    if "root" not in user_names:
+        user_names.insert(0, "root")
+    configured = str((state.container_users or {}).get(cname) or state.default_username or "")
+    current_user = configured if configured in user_names else "root"
+    create_name = (
+        configured if configured and configured != "root" and configured not in user_names else ""
+    )
+    user_options = [*user_names, *([f"Create {create_name}"] if create_name else [])]
+
+    def _pick_user(value: str) -> None:
+        if create_name and value == f"Create {create_name}":
+            page.run_task(methods.create_linux_user, cname, create_name)
+        else:
+            page.run_task(methods.set_container_user, cname, value)
+
+    user_pill = pill_dropdown(
+        "User",
+        ft.Icons.PERSON_ROUNDED,
+        user_options,
+        current_user,
+        _pick_user,
+        tooltip="Default user for this container's terminal, desktop and apps",
+    )
+
     details_col = ft.Column(
         controls=[
-            ft.Text(
-                cname,
-                size=tokens.FONT_MD,
-                weight=ft.FontWeight.BOLD,
-                color=theme.text(),
+            ft.Row(
+                controls=[
+                    ft.Text(
+                        cname,
+                        size=tokens.FONT_MD,
+                        weight=ft.FontWeight.BOLD,
+                        color=theme.text(),
+                    ),
+                    user_pill,
+                ],
+                spacing=tokens.SPACE_SM,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                tight=True,
             ),
             ft.Text(
                 f"{row.get('image', '')} · {format_size(row.get('size_bytes', 0))} · {row.get('arch', '')}",

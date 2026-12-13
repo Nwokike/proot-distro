@@ -118,7 +118,7 @@ fi
 {compat_env.exports()}
 export DISPLAY={guest_env["DISPLAY"]}
 {pulse_line}export XDG_SESSION_TYPE=x11
-export XDG_RUNTIME_DIR=/tmp/runtime-root
+export XDG_RUNTIME_DIR=/tmp/runtime-$(id -u)
 export NO_AT_BRIDGE=1
 export GTK_A11Y=none
 {locale_block}mkdir -p "$XDG_RUNTIME_DIR"

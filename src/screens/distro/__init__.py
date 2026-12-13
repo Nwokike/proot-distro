@@ -55,7 +55,13 @@ def DistroView() -> ft.Control:
 
         def _confirm(_e) -> None:
             page.pop_dialog()
-            page.run_task(methods.install_distro, image, container_tag, arch_sel, insecure)
+            page.run_task(
+                methods.install_distro,
+                image,
+                container_tag,
+                arch_sel,
+                insecure,
+            )
             from components.install_progress_modal import show_install_progress_modal
 
             show_install_progress_modal(page, container_tag or image)
@@ -280,6 +286,8 @@ def DistroView() -> ft.Control:
         ("Manjaro", "manjarolinux/base", "manjaro"),
         ("Kali", "kalilinux/kali-rolling"),
         ("Debian", "debian"),
+        ("Void (glibc)", "ghcr.io/void-linux/void-glibc", "void-glibc"),
+        ("Void (musl)", "ghcr.io/void-linux/void-musl", "void-musl"),
         ("Ubuntu", "ubuntu"),
     )
 

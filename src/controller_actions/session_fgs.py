@@ -10,6 +10,7 @@ from core.constants import (
     NOTIFICATION_ACTION_EXIT,
     NOTIFICATION_ACTION_MIC,
     NOTIFICATION_ACTION_OPEN,
+    NOTIFICATION_ACTION_WAKELOCK,
     NOTIFICATION_CHANNEL_SESSIONS,
     NOTIFICATION_CHANNEL_SESSIONS_NAME,
     NOTIFICATION_ID_FGS,
@@ -95,6 +96,7 @@ class SessionFgsMixin:
             and getattr(self, "_fgs_mic_state", None) == mic_state
             and getattr(self, "_fgs_payload", None) == payload
             and getattr(self, "_fgs_open_action", None) == open_action
+            and getattr(self, "_fgs_wakelock", None) == state.manual_wakelock
         ):
             return
         try:
@@ -115,6 +117,12 @@ class SessionFgsMixin:
                         title="Microphone on" if mic_on else "Microphone off",
                     )
                 )
+            actions.append(
+                NotificationAction(
+                    id=NOTIFICATION_ACTION_WAKELOCK,
+                    title="Allow sleep" if state.manual_wakelock else "Keep awake",
+                )
+            )
             # Termux-style Exit.
             actions.append(NotificationAction(id=NOTIFICATION_ACTION_EXIT, title="Exit"))
             await notifications.start_foreground_service(
@@ -132,6 +140,7 @@ class SessionFgsMixin:
             self._fgs_mic_state = mic_state
             self._fgs_payload = payload
             self._fgs_open_action = open_action
+            self._fgs_wakelock = state.manual_wakelock
             logger.info("FGS started (%s)", label)
         except Exception as exc:
             logger.warning("FGS start failed: %s", exc)
