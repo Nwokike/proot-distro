@@ -80,3 +80,22 @@ def test_second_user_dialog_and_root_password_explanation():
     # The install path calls create_linux_user with username="" and must use
     # the configured default instead of failing validation.
     assert "or user_service.container_default" in controller
+
+
+def test_preset_order_puts_debian_second_and_fedora_before_void():
+    home = _src("screens/distro/__init__.py")
+    positions = {
+        name: home.index(f'("{name}"')
+        for name in (
+            "Alpine",
+            "Debian",
+            "Fedora",
+            "Void (glibc)",
+            "Void (musl)",
+            "Ubuntu",
+        )
+    }
+    assert positions["Alpine"] < positions["Debian"]
+    assert positions["Debian"] < positions["Fedora"]
+    assert positions["Fedora"] < positions["Void (glibc)"]
+    assert positions["Void (musl)"] < positions["Ubuntu"]

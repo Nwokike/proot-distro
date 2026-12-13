@@ -41,6 +41,16 @@ proot_install_sudo_tools() {
   fi
 }
 
+proot_make_sudo_readable() {
+  # Fedora ships sudo as 4111 (execute-only). PRoot's loader opens the guest
+  # executable O_RDONLY; fake root may read it but a created user gets EACCES,
+  # which bash reports as "Permission denied". The standard sudo mode is 4755.
+  for _proot_sudo in /usr/bin/sudo /usr/sbin/sudo /bin/sudo /sbin/sudo; do
+    [ -e "$_proot_sudo" ] || continue
+    chmod 4755 "$_proot_sudo" 2>/dev/null || true
+  done
+}
+
 proot_ensure_shadow() {
   [ -f /etc/shadow ] || { (umask 077; : > /etc/shadow) || return 1; }
   chmod 0600 /etc/shadow 2>/dev/null || true
@@ -182,6 +192,7 @@ def bootstrap_script(username: str, shell: str) -> str:
 USER_NAME={user}
 SHELL_PATH={shell_q}
 proot_install_sudo_tools
+proot_make_sudo_readable
 proot_ensure_shadow || {{ echo "the container has no writable /etc/shadow" >&2; exit 3; }}
 if ! id "$USER_NAME" >/dev/null 2>&1; then
   CREATED=0
@@ -249,6 +260,7 @@ def password_script(username: str, password: str) -> str:
 USER_NAME={user}
 PASSWORD={secret}
 proot_install_sudo_tools
+proot_make_sudo_readable
 proot_ensure_shadow || {{ echo "the container has no writable /etc/shadow" >&2; exit 3; }}
 proot_ensure_passwd_x
 if [ -n "$PASSWORD" ]; then

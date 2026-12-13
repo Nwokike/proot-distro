@@ -73,8 +73,8 @@ Android 8.0 and newer, ARM64 or x86_64.
 
 ## Linux containers on Android, no root
 
-Install any Docker image: Debian, Alpine, Fedora, Arch Linux, Manjaro, Kali,
-openSUSE Tumbleweed or Leap, Void (glibc or musl), Ubuntu, or any public
+Install any Docker image: Alpine, Debian, openSUSE Tumbleweed or Leap, Manjaro,
+Kali, Fedora, Void (glibc or musl), Ubuntu, or any public
 reference. Home lists those
 tiles in that order, with Ubuntu last. Tapping a
 container opens its desktop. With no desktop, the main action installs one,
@@ -88,10 +88,12 @@ terminal, desktop and app launches follow it. A container can hold more than
 one user: **New Linux user** asks for a username and an optional password, and
 each user gets its own home and sudo rules. A password makes sudo ask for that
 user's password, including openSUSE, which no longer asks for root's; a blank
-password keeps passwordless sudo. Void receives the shadow/PAM account
-database its minimal image lacks, so setting a password is verified instead of
-silently doing nothing. Root stays available, and older containers get Create
-and Repair user actions.
+password keeps passwordless sudo. Fedora ships `sudo` execute-only, which
+PRoot's loader cannot read as a normal user, so provisioning restores the
+standard readable setuid mode; without that, only root could run it. Void
+receives the shadow/PAM account database its minimal image lacks, so setting a
+password is verified instead of silently doing nothing. Root stays available,
+and older containers get Create and Repair user actions.
 
 Upgrading from 1.2.1 keeps containers and installed desktops in place. The old
 Xvnc/noVNC viewer is gone, but the desktop packages are untouched and the same

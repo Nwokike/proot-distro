@@ -281,16 +281,16 @@ def DistroView() -> ft.Control:
     # Certified distros: bare names and bare refs. No versions, no sizes, no
     # descriptions — Docker Hub resolves each image's current latest when the
     # user taps Install, and upstream's derive_alias names the container.
-    # Modern/rolling first (Alpine, Arch, Fedora, openSUSE, Kali), the
-    # old-guard stable pair last; Ubuntu closes the list (owner ruling).
+    # Debian leads the stable picks; Fedora sits before the two Void images;
+    # Ubuntu closes the list (owner ruling).
     _POPULAR_DISTROS = (
         ("Alpine", "alpine"),
-        ("Fedora", "fedora"),
+        ("Debian", "debian"),
         ("openSUSE Tumbleweed", "opensuse/tumbleweed", "tumbleweed"),
         ("openSUSE Leap", "opensuse/leap", "leap"),
         ("Manjaro", "manjarolinux/base", "manjaro"),
         ("Kali", "kalilinux/kali-rolling"),
-        ("Debian", "debian"),
+        ("Fedora", "fedora"),
         ("Void (glibc)", "ghcr.io/void-linux/void-glibc", "void-glibc"),
         ("Void (musl)", "ghcr.io/void-linux/void-musl", "void-musl"),
         ("Ubuntu", "ubuntu"),

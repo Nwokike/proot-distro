@@ -133,6 +133,7 @@ def test_password_script_uses_openssl_fallback_and_verifies():
     assert "openssl passwd -6 -stdin" in script
     assert "proot_replace_shadow_hash" in script
     assert "proot_verify_password" in script
+    assert "proot_make_sudo_readable" in script and "chmod 4755" in script
     assert "_proot_before" in script and "_proot_after" in script
     assert "_proot_changed" in script
     assert "mv -f" in script and "cannot replace the old shared sudoers rule" in script
@@ -145,5 +146,6 @@ def test_bootstrap_prepares_void_pam_and_shadow():
     script = user_accounts.bootstrap_script("kiri", "/bin/sh")
     assert "xbps-install -Sy sudo pam-base shadow openssl" in script
     assert "proot_ensure_shadow" in script
+    assert "proot_make_sudo_readable" in script and "chmod 4755" in script
     assert 'proot_write_sudoers "NOPASSWD:ALL"' in script
     assert "Defaults:$USER_NAME !targetpw" in script
