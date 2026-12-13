@@ -219,6 +219,11 @@ def _build_slide_3(linux_user: dict) -> ft.Column:
                 on_change=lambda e: linux_user.__setitem__("value", e.control.value or ""),
                 width=min(tokens.DIALOG_WIDTH, 360),
             ),
+            ft.Text(
+                "lowercase letters, digits, _ and - (max 32)",
+                size=tokens.FONT_XXS,
+                color=theme.text_dim(),
+            ),
             ft.Container(height=tokens.SPACE_LG),
             ft.Container(
                 content=ft.Row(

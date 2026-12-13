@@ -15,6 +15,8 @@ def test_pinned_shortcuts_use_the_direct_underlay():
     service = _src("services/shortcut_service.py")
     assert '"direct": True' in service
     assert "setDynamicShortcuts" in service
+    assert "ArrayList" in service
+    assert "getPackageName()" in service
     controller = _src("app_controller.py")
     assert "DirectLaunchView" in controller
     assert "state.direct_launch" in controller
@@ -56,5 +58,6 @@ def test_container_card_carries_the_user_pill_and_install_has_no_typed_user():
     assert "pill_dropdown" in card
     assert "set_container_user" in card
     assert "Create {create_name}" in card
+    assert "1000 <= uid < 60000" in card
     home = _src("screens/distro/__init__.py")
     assert "Linux user (optional)" not in home

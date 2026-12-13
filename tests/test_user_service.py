@@ -13,6 +13,13 @@ def test_username_normalization():
     assert user_service.normalize_username("") == ""
 
 
+def test_bootstrap_has_a_no_tool_passwd_fallback():
+    script = user_service._bootstrap_script("kiri", "/bin/sh")
+    assert "USER_ID=1000" in script
+    assert "/etc/passwd" in script and "/etc/shadow" in script
+    assert "chown -R" in script
+
+
 def test_resolve_user_prefers_explicit_then_container_then_global(monkeypatch):
     monkeypatch.setattr(
         proot_service, "container_users", lambda _c: [{"name": "kiri"}, {"name": "root"}]

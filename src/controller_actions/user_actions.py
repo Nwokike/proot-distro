@@ -18,7 +18,10 @@ class UserActionsMixin:
 
         name = user_service.normalize_username(username)
         if not name:
-            self.show_snack("Linux usernames use letters, digits, _ and - (max 32)")
+            self.show_snack(
+                "Linux usernames must start with a lowercase letter or _ and use only "
+                "lowercase letters, digits, _ and - (max 32)."
+            )
             return False
         state.default_username = name
         prefs = getattr(self, "prefs", None)
@@ -36,11 +39,21 @@ class UserActionsMixin:
         self.show_snack(f"creating the Linux user in {container}…")
         result = await user_service.ensure_user(container, username)
         if not result.get("ok"):
+            logger.warning(
+                "Linux user creation failed in %s: %s",
+                container,
+                result.get("reason") or "unknown error",
+            )
             self.show_snack(
                 f"could not create the Linux user: {result.get('reason') or 'unknown error'}"
             )
             return result
         name = str(result.get("user") or "")
+        if result.get("sudo") is False:
+            self.show_snack(
+                f"{name} is ready, but sudo is not available in {container}; "
+                "the root shell still works."
+            )
         if name and name != "root":
             mapping = dict(getattr(state, "container_users", None) or {})
             mapping[container] = name

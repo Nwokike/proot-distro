@@ -126,13 +126,15 @@ def _icon(activity, icon_path: str | None):
         except Exception as exc:
             logger.debug("shortcut icon unavailable: %s", exc)
     try:
-        icon = Icon.createWithResource(activity, activity.getApplicationInfo().icon)
+        icon = Icon.createWithResource(
+            activity.getPackageName(), activity.getApplicationInfo().icon
+        )
         logger.debug("shortcut icon: app icon")
         return icon
     except Exception as exc:
         logger.debug("shortcut app icon unavailable: %s", exc)
     try:
-        icon = Icon.createWithResource(activity, autoclass("android.R$drawable").sym_def_app_icon)
+        icon = Icon.createWithResource("android", autoclass("android.R$drawable").sym_def_app_icon)
         logger.debug("shortcut icon: system fallback")
         return icon
     except Exception as exc:
@@ -219,7 +221,7 @@ def sync_dynamic(actions: list[dict]) -> str:
     if signature == _LAST_DYNAMIC:
         return "unchanged"
     try:
-        from jnius import autoclass
+        from jnius import autoclass, cast
 
         activity = _activity()
         Context = autoclass("android.content.Context")
@@ -229,8 +231,9 @@ def sync_dynamic(actions: list[dict]) -> str:
         Intent = autoclass("android.content.Intent")
         Uri = autoclass("android.net.Uri")
         Builder = autoclass("android.content.pm.ShortcutInfo$Builder")
+        ArrayList = autoclass("java.util.ArrayList")
         limit = int(manager.getMaxShortcutCountPerActivity() or 5)
-        shortcuts = []
+        shortcuts = ArrayList()
         icon = _icon(activity, None)
         for action in actions[:limit]:
             payload = signed_payload(action.get("payload") or {})
@@ -251,8 +254,8 @@ def sync_dynamic(actions: list[dict]) -> str:
             )
             if icon is not None:
                 builder = builder.setIcon(icon)
-            shortcuts.append(builder.build())
-        manager.setDynamicShortcuts(shortcuts)
+            shortcuts.add(builder.build())
+        manager.setDynamicShortcuts(cast("java.util.List", shortcuts))
         _LAST_DYNAMIC = signature
         return "synced"
     except Exception as exc:

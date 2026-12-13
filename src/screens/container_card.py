@@ -30,13 +30,23 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
         status_text, status_color = "No desktop installed", theme.text_dim()
 
     people = proot_service.container_users(cname)
-    user_names = [str(person.get("name") or "") for person in people if person.get("name")]
-    if "root" not in user_names:
-        user_names.insert(0, "root")
+    all_names = [str(person.get("name") or "") for person in people if person.get("name")]
+    human_names: list[str] = []
+    for person in people:
+        name = str(person.get("name") or "")
+        if not name or name == "root":
+            continue
+        try:
+            uid = int(str(person.get("uid") or ""))
+        except ValueError:
+            continue
+        if 1000 <= uid < 60000:
+            human_names.append(name)
+    user_names = ["root", *human_names]
     configured = str((state.container_users or {}).get(cname) or state.default_username or "")
     current_user = configured if configured in user_names else "root"
     create_name = (
-        configured if configured and configured != "root" and configured not in user_names else ""
+        configured if configured and configured != "root" and configured not in all_names else ""
     )
     user_options = [*user_names]
     if create_name:

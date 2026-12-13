@@ -129,6 +129,14 @@ async def set_password(container: str, username: str, password: str | None = Non
         return {"ok": False, "reason": "the password cannot contain a newline"}
     if password:
         script = (
+            "if ! command -v chpasswd >/dev/null 2>&1; then "
+            "if command -v apt-get >/dev/null 2>&1; then apt-get install -y passwd >/dev/null 2>&1 || true; "
+            "elif command -v dnf >/dev/null 2>&1; then dnf install -y shadow-utils >/dev/null 2>&1 || true; "
+            "elif command -v pacman >/dev/null 2>&1; then pacman -S --noconfirm shadow >/dev/null 2>&1 || true; "
+            "elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive install shadow >/dev/null 2>&1 || true; "
+            "elif command -v apk >/dev/null 2>&1; then apk add shadow >/dev/null 2>&1 || true; "
+            "elif command -v xbps-install >/dev/null 2>&1; then xbps-install -Sy shadow >/dev/null 2>&1 || true; "
+            "fi; fi; "
             f"printf '%s:%s\\n' {shlex.quote(name)} {shlex.quote(password)} | chpasswd && "
             f"mkdir -p /etc/sudoers.d && "
             f"printf '%s ALL=(ALL) ALL\\n' {shlex.quote(name)} "
@@ -162,15 +170,40 @@ def _bootstrap_script(username: str, shell: str) -> str:
 USER_NAME={user}
 SHELL_PATH={shell_q}
 if ! id "$USER_NAME" >/dev/null 2>&1; then
+  CREATED=0
   if command -v useradd >/dev/null 2>&1; then
-    useradd -m -U -s "$SHELL_PATH" "$USER_NAME" 2>/dev/null \\
-      || useradd -m -s "$SHELL_PATH" "$USER_NAME"
+    if useradd -m -U -s "$SHELL_PATH" "$USER_NAME" 2>/dev/null; then
+      CREATED=1
+    elif useradd -m -s "$SHELL_PATH" "$USER_NAME" 2>/dev/null; then
+      CREATED=1
+    fi
   elif command -v adduser >/dev/null 2>&1; then
-    adduser -D -h "/home/$USER_NAME" -s "$SHELL_PATH" "$USER_NAME" 2>/dev/null \\
-      || adduser -h "/home/$USER_NAME" -s "$SHELL_PATH" "$USER_NAME"
-  else
-    echo "no useradd or adduser in this container" >&2
-    exit 2
+    if adduser -D -h "/home/$USER_NAME" -s "$SHELL_PATH" "$USER_NAME" 2>/dev/null; then
+      CREATED=1
+    elif adduser -h "/home/$USER_NAME" -s "$SHELL_PATH" "$USER_NAME" 2>/dev/null; then
+      CREATED=1
+    fi
+  fi
+  if [ "$CREATED" -eq 0 ] || ! id "$USER_NAME" >/dev/null 2>&1; then
+    # Minimal images (Void) ship no useradd/adduser. Write the standard
+    # passwd/group entries directly, then create the home.
+    USER_ID=1000
+    while grep -q ":$USER_ID:" /etc/passwd /etc/group 2>/dev/null; do
+      USER_ID=$((USER_ID + 1))
+    done
+    GROUP_ID=$USER_ID
+    grep -q "^$USER_NAME:" /etc/group 2>/dev/null \\
+      || echo "$USER_NAME:x:$GROUP_ID:" >> /etc/group
+    grep -q "^$USER_NAME:" /etc/passwd 2>/dev/null \\
+      || echo "$USER_NAME:x:$USER_ID:$GROUP_ID::/home/$USER_NAME:$SHELL_PATH" >> /etc/passwd
+    if [ -f /etc/shadow ] && ! grep -q "^$USER_NAME:" /etc/shadow 2>/dev/null; then
+      echo "$USER_NAME:!:0:99999:7:::" >> /etc/shadow
+    fi
+    mkdir -p "/home/$USER_NAME"
+    if [ -d /etc/skel ]; then
+      cp -a /etc/skel/. "/home/$USER_NAME/" 2>/dev/null || true
+    fi
+    chown -R "$USER_ID:$GROUP_ID" "/home/$USER_NAME" 2>/dev/null || true
   fi
 fi
 if ! command -v sudo >/dev/null 2>&1; then
@@ -236,6 +269,7 @@ async def ensure_user(container: str, username: str | None = None) -> dict:
     output = str(result.get("output") or "")
     if not result.get("ok") or not user_exists(container, name):
         reason = output.strip().splitlines()[-1][:200] if output.strip() else "user creation failed"
+        logger.warning("Linux user creation failed in %s: %s", container, reason)
         return {"ok": False, "user": name, "reason": reason}
     return {
         "ok": True,
