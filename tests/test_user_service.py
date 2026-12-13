@@ -135,6 +135,7 @@ def test_password_script_uses_openssl_fallback_and_verifies():
     assert "proot_verify_password" in script
     assert "_proot_before" in script and "_proot_after" in script
     assert "_proot_changed" in script
+    assert "mv -f" in script and "cannot replace the old shared sudoers rule" in script
     assert "did not write the password to /etc/shadow" in script
 
 

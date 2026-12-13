@@ -128,16 +128,19 @@ proot_write_sudoers() {
   chown root:root "$_proot_file" 2>/dev/null || true
   # Older builds kept one shared file. Remove only this user's line so other
   # users granted there keep their rule, and a password-mode change cannot
-  # leave NOPASSWD behind for this user.
+  # leave NOPASSWD behind for this user. Replace atomically: if the app dies
+  # mid-migration the old file is still intact.
   if [ -f /etc/sudoers.d/90-prootdistro ] && grep -q "^$USER_NAME " /etc/sudoers.d/90-prootdistro; then
     _proot_old_tmp=/etc/sudoers.d/.90-prootdistro.$$
     if awk -v u="$USER_NAME" '$1 != u' /etc/sudoers.d/90-prootdistro > "$_proot_old_tmp" 2>/dev/null; then
-      rm -f /etc/sudoers.d/90-prootdistro
       if [ -s "$_proot_old_tmp" ]; then
-        cat "$_proot_old_tmp" > /etc/sudoers.d/90-prootdistro
-        chmod 0440 /etc/sudoers.d/90-prootdistro 2>/dev/null || true
+        chmod 0440 "$_proot_old_tmp" 2>/dev/null || true
+        mv -f "$_proot_old_tmp" /etc/sudoers.d/90-prootdistro \
+          || { rm -f "$_proot_old_tmp"; echo "cannot replace the old shared sudoers rule" >&2; return 1; }
+      else
+        rm -f "$_proot_old_tmp"
+        rm -f /etc/sudoers.d/90-prootdistro
       fi
-      rm -f "$_proot_old_tmp"
     else
       rm -f "$_proot_old_tmp"
     fi
