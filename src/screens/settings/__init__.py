@@ -438,7 +438,7 @@ def SettingsView() -> ft.Control:
         narrow=is_narrow,
         lines=_debug_lines(),
         env_value=_env_value(),
-        user_value=st.default_username or "user",
+        user_value=st.default_username or "not set",
         battery_value=dialogs.battery_status(),
         on_build=_open_build,
         on_probe=_open_probe_dialog,

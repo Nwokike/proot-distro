@@ -38,10 +38,18 @@ def build_container_card(row: dict, page: ft.Page, methods, is_narrow: bool) -> 
     create_name = (
         configured if configured and configured != "root" and configured not in user_names else ""
     )
-    user_options = [*user_names, *([f"Create {create_name}"] if create_name else [])]
+    user_options = [*user_names]
+    if create_name:
+        user_options.append(f"Create {create_name}")
+    elif not configured:
+        user_options.append("Create Linux user…")
 
     def _pick_user(value: str) -> None:
-        if create_name and value == f"Create {create_name}":
+        if value == "Create Linux user…":
+            from screens.settings.dialogs import open_linux_user
+
+            open_linux_user(page, methods)
+        elif create_name and value == f"Create {create_name}":
             page.run_task(methods.create_linux_user, cname, create_name)
         else:
             page.run_task(methods.set_container_user, cname, value)

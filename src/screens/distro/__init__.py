@@ -40,6 +40,11 @@ def DistroView() -> ft.Control:
 
     is_narrow = layout.is_mobile_layout(page)
 
+    def _set_linux_user(_e=None) -> None:
+        from screens.settings.dialogs import open_linux_user
+
+        open_linux_user(page, methods)
+
     def _consent_install(target_ref: str | None = None, target_name: str | None = None) -> None:
         image = (target_ref or query).strip()
         if not image or st.installing:
@@ -322,6 +327,45 @@ def DistroView() -> ft.Control:
                 "No containers yet",
                 "Install any Docker image to begin.",
                 icon=ft.Icons.INVENTORY_2_OUTLINED,
+            )
+        )
+    if st.containers and not st.default_username:
+        controls.append(
+            ft.Container(
+                content=ft.Row(
+                    controls=[
+                        ft.Icon(
+                            ft.Icons.PERSON_ADD_ROUNDED,
+                            size=tokens.ICON_MD,
+                            color=theme.primary(),
+                        ),
+                        ft.Column(
+                            controls=[
+                                ft.Text(
+                                    "Run desktop apps as a normal user",
+                                    size=tokens.FONT_SM,
+                                    weight=ft.FontWeight.W_600,
+                                    color=theme.text(),
+                                ),
+                                ft.Text(
+                                    "Set a Linux username once; new containers create it "
+                                    "with sudo. Existing containers can create it from their card.",
+                                    size=tokens.FONT_XXS,
+                                    color=theme.text_dim(),
+                                ),
+                            ],
+                            spacing=tokens.SPACE_XXS,
+                            tight=True,
+                            expand=True,
+                        ),
+                        ft.TextButton("Set up", on_click=_set_linux_user),
+                    ],
+                    spacing=tokens.SPACE_SM,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                padding=tokens.SPACE_SM,
+                border_radius=tokens.RADIUS_MD,
+                bgcolor=ft.Colors.with_opacity(tokens.OPACITY_LIGHT, theme.primary()),
             )
         )
     if st.data_note:

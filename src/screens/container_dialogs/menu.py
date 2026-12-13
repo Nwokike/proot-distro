@@ -5,6 +5,7 @@ from __future__ import annotations
 import flet as ft
 
 from core import theme, tokens
+from core.state import state
 
 from .archive import ask_backup, ask_run
 from .confirm import _confirm_restore, ask_remove, ask_rename, ask_reset, browse_files
@@ -17,6 +18,15 @@ def container_menu_items(page: ft.Page, methods, cname: str) -> list[ft.PopupMen
     """Grouped container menu: info/actions first, then a separator, and the
     destructive pair last (warn-colored) so accidents don't sit next to
     everyday actions."""
+
+    def _create_user(_e=None) -> None:
+        if not state.default_username:
+            from screens.settings.dialogs import open_linux_user
+
+            open_linux_user(page, methods)
+            return
+        page.run_task(methods.create_linux_user, cname)
+
     return [
         ft.PopupMenuItem(
             icon=ft.Icons.TERMINAL_ROUNDED,
@@ -61,7 +71,7 @@ def container_menu_items(page: ft.Page, methods, cname: str) -> list[ft.PopupMen
         ft.PopupMenuItem(
             icon=ft.Icons.PERSON_ADD_ROUNDED,
             content=ft.Text("Create Linux user", size=tokens.FONT_SM),
-            on_click=lambda _e: page.run_task(methods.create_linux_user, cname),
+            on_click=_create_user,
         ),
         ft.PopupMenuItem(
             icon=ft.Icons.PASSWORD_ROUNDED,
