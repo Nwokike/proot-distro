@@ -89,7 +89,8 @@ Device: ____________________  Android: ______  Build: 2.1.0 (build 9)
 - [ ] Desktop install (root) then Open desktop runs as the user; XFCE panel, audio and clipboard work; fonts are visible.
 - [ ] Apps list has no Web Browser / File Manager / Terminal Emulator exo-open stubs; Firefox, Thunar and the real terminal remain.
 - [ ] Void glibc and musl install from Home; terminal opens; XFCE install on Void succeeds under login, with no XBPS ENOENT.
-- [ ] Long-press the app icon: New terminal and Open <container> shortcuts work, including cold start.
+- [ ] Long-press the app icon: Terminal <container> and (when a desktop is installed) Desktop <container> shortcuts work, have different icons, and survive cold start.
+- [ ] Upload a 300 MB file from Files (both the empty-state button and the FAB→modal path): a real MB/% progress dialog appears, the finished file has the same size, and the app does not hang or get killed.
 - [ ] Pinned app shortcut opens the display directly with a blank underlay, not the full Home; closing the display returns to the underlay; Open app reveals the shell.
 - [ ] Notification Keep awake toggles and survives background; Settings → Battery optimization shows exempt/optimized and opens Android's request.
 - [ ] Re-run the earlier install/minimize, Ubuntu/Epiphany, Falkon and settings rows.

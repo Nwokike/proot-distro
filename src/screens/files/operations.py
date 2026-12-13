@@ -310,49 +310,6 @@ def open_delete_dialog(
     )
 
 
-async def handle_upload(
-    page: ft.Page,
-    container: str,
-    current_path: str,
-    load_dir: Callable[[], None],
-) -> None:
-    picker = getattr(page, "file_picker", None)
-    if picker is None:
-        from components.snack import show_snack
-
-        show_snack(page, "File picker is unavailable on this build")
-        return
-    picked = await picker.pick_files(
-        dialog_title="Upload File into Container",
-        allow_multiple=True,
-        with_data=True,
-    )
-    if not picked:
-        return
-    for file in picked:
-        try:
-            if file.bytes is not None:
-                await asyncio.to_thread(
-                    container_files_service.write_file_bytes,
-                    container,
-                    current_path,
-                    file.name,
-                    file.bytes,
-                )
-            elif file.path is not None:
-                await asyncio.to_thread(
-                    container_files_service.copy_local_file_in,
-                    container,
-                    current_path,
-                    file.path,
-                )
-        except Exception as exc:
-            from components.snack import show_snack
-
-            show_snack(page, f"Upload error: {exc}")
-    load_dir()
-
-
 async def _remove_later(path: Path, delay: float = 30.0) -> None:
     """Delete a staged export after the hand-off; a no-op if it is gone."""
     import asyncio

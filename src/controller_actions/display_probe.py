@@ -67,6 +67,9 @@ class DisplayProbeMixin:
         # REASSIGN: nested dict-item mutation does not notify the observable,
         # so the distro card's labels never flipped.
         state.display_support = {**(state.display_support or {}), container: caps}
+        # A fresh probe may reveal (or lose) a desktop; republish the launcher
+        # long-press actions so Desktop <container> appears with it.
+        await self.sync_shortcuts()
 
     async def _ensure_mic_permission(self) -> bool:
         """Obtain the RECORD_AUDIO runtime grant through Flet's official

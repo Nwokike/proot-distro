@@ -13,6 +13,22 @@ def test_username_normalization():
     assert user_service.normalize_username("") == ""
 
 
+def test_printed_login_command_keeps_shell_dollars():
+    """proot-distro escapes $ for the printer; the app execs argv directly."""
+    from proot_distro.session_quoting import dq
+
+    from services.session_service.argv import _parse_proot_cmd_line
+
+    script = 'USER_ID=1000\nUSER_ID=$((USER_ID + 1))\necho "$USER_ID"\n'
+    # The exact shape of operations/session_prepare._format_command: every
+    # argument is dq()-quoted and the line is folded with " \\\n  ".
+    line = " \\\n  ".join(["env", "-i", *(dq(argument) for argument in ("/bin/sh", "-lc", script))])
+    _env, argv = _parse_proot_cmd_line(line)
+
+    assert argv == ["/bin/sh", "-lc", script]
+    assert "\\$" not in argv[-1]
+
+
 def test_bootstrap_has_a_no_tool_passwd_fallback():
     script = user_service._bootstrap_script("kiri", "/bin/sh")
     assert "USER_ID=1000" in script

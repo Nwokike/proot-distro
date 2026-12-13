@@ -367,35 +367,57 @@ class AppController(
             state.cached_images = cached
             state.data_note = ""
             self._warm_probes(containers)
-            try:
-                from services import shortcut_service
-
-                actions = [
-                    {
-                        "id": "pd:new-terminal",
-                        "label": "New terminal",
-                        "payload": {"kind": "new-terminal"},
-                    }
-                ]
-                for row in containers[:4]:
-                    name = str(row.get("name") or "")
-                    if name:
-                        actions.append(
-                            {
-                                "id": f"pd:open:{name}",
-                                "label": f"Open {name}",
-                                "payload": {"kind": "open", "container": name},
-                            }
-                        )
-                await asyncio.to_thread(shortcut_service.sync_dynamic, actions)
-            except Exception as exc:
-                logger.debug("dynamic shortcuts skipped: %s", exc)
+            await self.sync_shortcuts()
         except Exception as exc:
             # Surface, never swallow: the UI shows why the list is empty
             # (e.g. proot_distro missing because the app runs under the wrong
             # interpreter — system flet instead of the project venv).
             state.data_note = f"proot-distro unavailable: {exc}"
             logger.warning("refresh_containers failed: %s", exc)
+
+    def _shortcut_actions(self) -> list[dict]:
+        """Launcher long-press actions, one terminal per container plus a
+        desktop when one is actually installed.
+
+        Labels name both the action and the container: the old "New terminal"
+        and "Open <name>" pair read as duplicates, and "Open" hid whether it
+        would open a desktop or a shell."""
+        from core import probe_cache
+
+        actions: list[dict] = []
+        for row in (state.containers or [])[:5]:
+            name = str(row.get("name") or "")
+            if not name:
+                continue
+            actions.append(
+                {
+                    "id": f"pd:terminal:{name}",
+                    "label": f"Terminal {name}",
+                    "icon": "ic_shortcut_terminal",
+                    "payload": {"kind": "shell", "container": name},
+                }
+            )
+            caps = (state.display_support or {}).get(name) or probe_cache.load("caps", name) or {}
+            if caps.get("has_desktop"):
+                actions.append(
+                    {
+                        "id": f"pd:desktop:{name}",
+                        "label": f"Desktop {name}",
+                        "icon": "ic_shortcut_desktop",
+                        "payload": {"kind": "open", "container": name, "desktop": True},
+                    }
+                )
+        return actions
+
+    async def sync_shortcuts(self) -> None:
+        """Publish the long-press menu; also refreshed after a display probe
+        learns that a container actually has a desktop."""
+        try:
+            from services import shortcut_service
+
+            await asyncio.to_thread(shortcut_service.sync_dynamic, self._shortcut_actions())
+        except Exception as exc:
+            logger.debug("dynamic shortcuts skipped: %s", exc)
 
     def _warm_probes(self, containers: list[dict]) -> None:
         """Probe containers that have no fresh cache entry, once per app start.

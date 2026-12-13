@@ -98,3 +98,18 @@ def test_unsigned_or_tampered_payloads_are_rejected():
 def test_other_routes_are_ignored():
     assert shortcut_service.payload_from_uri("https://example.com") is None
     assert shortcut_service.payload_from_uri("prootdistro://other?payload={}") is None
+
+
+def test_long_press_actions_name_the_action_and_container():
+    """No duplicate New terminal/Open pair: each container gets a Terminal and
+    (when installed) a Desktop action, with their own drawables."""
+    source = (ROOT / "src" / "app_controller.py").read_text(encoding="utf-8")
+    service = (ROOT / "src" / "services" / "shortcut_service.py").read_text(encoding="utf-8")
+    assert 'f"Terminal {name}"' in source
+    assert 'f"Desktop {name}"' in source
+    assert "ic_shortcut_terminal" in source and "ic_shortcut_desktop" in source
+    assert '"kind": "shell"' in source and '"kind": "open"' in source
+    assert '"desktop": True' in source
+    assert '"pd:new-terminal"' not in source and '"pd:open:' not in source
+    # Per-action drawable lookup, resolved by name from the packaged resources.
+    assert "getIdentifier" in service and 'action.get("icon")' in service

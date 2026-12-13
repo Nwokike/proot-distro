@@ -124,7 +124,11 @@ class DisplayAppsMixin:
                 await self.open_session(container)
                 return
             if kind == "open":
-                if self.desktop_recipe(container) is not None:
+                # A Desktop <container> action says "desktop", so a missing
+                # recipe offers the installer instead of silently opening a
+                # terminal under a desktop label. Legacy Open actions keep the
+                # old desktop-or-terminal fallback.
+                if payload.get("desktop") or self.desktop_recipe(container) is not None:
                     await self.open_desktop(container)
                 else:
                     await self.open_session(container)

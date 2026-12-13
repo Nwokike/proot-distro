@@ -75,7 +75,8 @@ CHANGELOG: dict[str, str] = {
         "• Sudo works in the created user; failed sudo setup reports the real reason instead of pretending\n"
         "• The display uses the session user's HOME and runtime directory, and non-root users get the bundled fonts system-wide\n"
         "• The notification has a Keep awake action, and Settings shows Android's battery-optimization state with a direct exemption request\n"
-        "• Long-press the app icon for New terminal and one-tap Open shortcuts for your containers"
+        "• Long-press the app icon for Terminal <container> and Desktop <container> shortcuts, each with its own icon; pinned app shortcuts still open the display directly\n"
+        "• Files upload streams from the picked file with real progress, so large uploads no longer hang or run out of memory"
     ),
     "1.2.0": (
         "• Display engine rebuilt: TigerVNC's X server (Xvnc) runs INSIDE the app\n"

@@ -111,11 +111,21 @@ def _activity():
     return get_activity()
 
 
-def _icon(activity, icon_path: str | None):
-    """A real .desktop bitmap, else the app icon (framework Icon, API 23+)."""
+def _icon(activity, icon_path: str | None, res_name: str | None = None):
+    """A bundled drawable, a real .desktop bitmap, else the app icon."""
     from jnius import autoclass
 
     Icon = autoclass("android.graphics.drawable.Icon")
+    if res_name:
+        try:
+            res_id = activity.getResources().getIdentifier(
+                str(res_name), "drawable", activity.getPackageName()
+            )
+            if res_id:
+                logger.debug("shortcut icon: drawable %s", res_name)
+                return Icon.createWithResource(activity.getPackageName(), int(res_id))
+        except Exception as exc:
+            logger.debug("shortcut drawable unavailable: %s", exc)
     if icon_path:
         try:
             BitmapFactory = autoclass("android.graphics.BitmapFactory")
@@ -212,7 +222,7 @@ def pin(
 
 
 def sync_dynamic(actions: list[dict]) -> str:
-    """Publish the launcher long-press actions (New terminal + containers).
+    """Publish the launcher long-press actions (Terminal/Desktop per container).
 
     Types are app-generated and signed; the intent data URI is the same one a
     pinned shortcut uses, so cold/warm delivery needs no new receiver."""
@@ -234,11 +244,14 @@ def sync_dynamic(actions: list[dict]) -> str:
         ArrayList = autoclass("java.util.ArrayList")
         limit = int(manager.getMaxShortcutCountPerActivity() or 5)
         shortcuts = ArrayList()
-        icon = _icon(activity, None)
+        icons: dict[str, object] = {}
         for action in actions[:limit]:
             payload = signed_payload(action.get("payload") or {})
             if payload is None:
                 return "error: the shortcut signing key is unavailable"
+            res_name = str(action.get("icon") or "")
+            if res_name not in icons:
+                icons[res_name] = _icon(activity, None, res_name or None)
             intent = Intent()
             intent.setComponent(activity.getComponentName())
             intent.setAction(Intent.ACTION_VIEW)
@@ -252,6 +265,7 @@ def sync_dynamic(actions: list[dict]) -> str:
                 .setLongLabel(str(action["label"])[:80])
                 .setIntent(intent)
             )
+            icon = icons[res_name]
             if icon is not None:
                 builder = builder.setIcon(icon)
             shortcuts.add(builder.build())

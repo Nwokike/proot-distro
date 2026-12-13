@@ -25,3 +25,13 @@ def test_controller_uses_the_bundled_icon_name():
     src = (ROOT / "src" / "app_controller.py").read_text(encoding="utf-8")
     assert "android_default_icon=NOTIFICATION_ICON" in src
     assert NOTIFICATION_ICON == "ic_stat_prootdistro"
+
+
+def test_shortcut_drawables_are_valid_vectors():
+    """Long-press actions resolve these by name with getIdentifier()."""
+    for name in ("ic_shortcut_terminal", "ic_shortcut_desktop"):
+        path = ROOT / "android_res" / "drawable" / f"{name}.xml"
+        assert path.is_file(), f"missing {path}"
+        source = path.read_text(encoding="utf-8")
+        assert "<vector" in source
+        assert 'android:viewportWidth="48"' in source

@@ -8,12 +8,14 @@ Confined to `<storage_root>/containers/<container>/rootfs/`.
 from __future__ import annotations
 
 import base64
+import errno
 import logging
 import mimetypes
 import os
 import posixpath
 import shutil
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 from core import storage_paths, tokens
@@ -24,6 +26,7 @@ _MAX_TEXT_BYTES = tokens.FILE_PREVIEW_MAX_BYTES  # 10 MB text preview bound (mem
 # A preview sniffs this much before deciding "binary": enough for NUL bytes and
 # UTF-8 validity without reading a large file twice.
 _SNIFF_BYTES = 8192
+_COPY_CHUNK = 1024 * 1024
 
 
 def is_binary(data: bytes) -> bool:
@@ -194,18 +197,76 @@ def _safe_child_name(name: str) -> str:
     return name
 
 
+def _open_for_write(target: Path):
+    """Open a destination leaf without following a symlink at that leaf.
+
+    ``resolve_guest_path`` confines the directory, but the last component is
+    appended afterwards: a container can hold ``docs/loot -> /etc/hosts`` and
+    an ordinary open would write through it, outside the rootfs. ``O_NOFOLLOW``
+    refuses only the leaf symlink; symlinked parents were already resolved and
+    checked by ``resolve_guest_path``."""
+    if getattr(os, "O_NOFOLLOW", 0):
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
+        try:
+            fd = os.open(target, flags, 0o644)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP or target.is_symlink():
+                raise ValueError(f"refusing to write through a symlink: {target.name}") from exc
+            raise
+        return os.fdopen(fd, "wb")
+    # Platforms without O_NOFOLLOW still get the explicit check.
+    if target.is_symlink():
+        raise ValueError(f"refusing to write through a symlink: {target.name}")
+    return target.open("wb")
+
+
 def write_file_bytes(container: str, guest_dir: str, filename: str, data: bytes) -> str:
     """Write binary data to a file inside the container."""
     _, host_dir = resolve_guest_path(container, guest_dir)
     target = host_dir / _safe_child_name(filename)
-    target.write_bytes(data)
+    with _open_for_write(target) as handle:
+        handle.write(data)
     return str(target)
 
 
-def copy_local_file_in(container: str, guest_dir: str, local_src_path: str) -> str:
-    """Copy a host file into the container."""
+def copy_local_file_in(
+    container: str,
+    guest_dir: str,
+    local_src_path: str,
+    on_progress: Callable[[int, int], None] | None = None,
+    filename: str | None = None,
+) -> str:
+    """Copy a host file into the container in bounded chunks.
+
+    The picked file can be gigabytes; reading it into one ``bytes`` object is
+    what made large uploads hang. ``on_progress(done, total)`` is called from
+    the copying thread, and a failed copy removes the partial target instead of
+    leaving a truncated file behind. ``filename`` keeps the display name the
+    picker reported when the OS staged the file under a cache name."""
     _, host_dir = resolve_guest_path(container, guest_dir)
     src = Path(local_src_path)
-    target = host_dir / _safe_child_name(src.name)
-    shutil.copy2(src, target)
+    target = host_dir / _safe_child_name(filename or src.name)
+    total = max(src.stat().st_size, 0)
+    done = 0
+    opened = False
+    try:
+        with src.open("rb") as reader, _open_for_write(target) as writer:
+            opened = True
+            while chunk := reader.read(_COPY_CHUNK):
+                writer.write(chunk)
+                done += len(chunk)
+                if on_progress is not None:
+                    on_progress(done, total)
+        try:
+            shutil.copystat(src, target)
+        except OSError as exc:
+            # A filesystem that rejects timestamps must not lose a completed
+            # upload; the bytes are already in place.
+            logger.debug("upload metadata copy skipped: %s", exc)
+    except BaseException:
+        # Only remove a target this call opened; a refused symlink must stay
+        # untouched rather than being deleted as if it were a partial file.
+        if opened:
+            target.unlink(missing_ok=True)
+        raise
     return str(target)

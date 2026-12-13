@@ -264,10 +264,19 @@ def _harden_session(
     return env, head + tail
 
 
+def _unescape_printed(value: str) -> str:
+    """Undo dq() escaping from proot-distro's --get-proot-cmd output.
+
+    shlex.split leaves ``\\$`` and ``\\``` intact inside double quotes, but the
+    printed command escapes them for a shell. The app execs argv directly, so
+    the guest script must receive ``$``/backtick, not a backslash."""
+    return value.replace("\\$", "$").replace("\\`", "`")
+
+
 def _parse_proot_cmd_line(line: str) -> tuple[Env, Argv]:
     """Parse upstream's printed env line into (env, argv)."""
     line = line.replace(chr(92) + "\r\n", " ").replace(chr(92) + "\n", " ")
-    tokens = shlex.split(line)
+    tokens = [_unescape_printed(token) for token in shlex.split(line)]
     if not tokens or tokens[0] != "env":
         raise RuntimeError(
             f"unexpected --get-proot-cmd output (expected 'env -i …'): {line[:200]!r}"

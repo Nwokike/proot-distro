@@ -24,11 +24,11 @@ from screens.files.components import (
 from screens.files.operations import (
     handle_download,
     handle_paste_image,
-    handle_upload,
     open_delete_dialog,
     open_new_folder_dialog,
     preview_file,
 )
+from screens.files.upload import handle_upload
 from services import container_files_service
 
 logger = logging.getLogger("ManageFilesModal")
