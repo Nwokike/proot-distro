@@ -34,7 +34,7 @@ from elf_tools import ALIGN_16K, elf_info, unmet_needed
 
 DIST_NAME = "flet_qemu"
 QEMU_VERSION = "11.1.4"
-BUILD_TAG = "2"
+BUILD_TAG = "3"
 TIMEOUT = 120.0
 UA = "kiri-flet-qemu-wheel-builder/1.0 (+https://github.com/Nwokike/proot-distro)"
 
@@ -55,15 +55,15 @@ _EMULATORS = {
     },
 }
 
-# Versions + pins (read from the Termux Packages index, 2026-11-14).
+# Versions + pins (read from the Termux Packages index, 2026-12-19).
 _VERSIONS = {
     "qemu-user-x86-64": "1:11.1.4",
     "qemu-user-i386": "1:11.1.4",
     "qemu-user-arm": "1:11.1.4",
     "qemu-user-riscv64": "1:11.1.4",
     "qemu-user-aarch64": "1:11.1.4",
-    "glib": "2.90.2",
-    "pcre2": "10.49",
+    "glib": "2.90.3",
+    "pcre2": "10.50",
     "libdw": "0.197",
     "libelf": "0.197",
     "liblzma": "5.8.5",
@@ -79,7 +79,7 @@ _VERSIONS = {
     "libffi": "3.8.3",
     "libiconv": "1.19.1",
     "libandroid-support": "29-1",
-    "openssl": "1:3.6.5",
+    "openssl": "1:4.1.1",
     "libc++": "30",
     "p11-kit": "0.26.6",
     "libidn2": "2.3.8-1",
@@ -123,8 +123,8 @@ _SHA = {
         "qemu-user-arm": "504b22b1e3c4524c1c60d057ad60ac917d301a4008f63d7378980880cdb20173",
         "qemu-user-riscv64": "45395eaa9e5f5937ec1852b75915d590f309c201f815cbc87bcea03764903359",
         "qemu-user-aarch64": "aa04e74cf24d150c0524f2e6c33330d6225453305fbe71ebacdb6dd03e4aa76e",
-        "glib": "22237d7b0df4e65a81c0bb68767ebec4fbf5769dbb2849217ecfd8bf25ed11f4",
-        "pcre2": "c27995e5f52b8ecc9b8b3e662eb08e49f82a18bfd3f34343936acc7b23964724",
+        "glib": "f2afe9fe090f00269b8cc7dda50f786f3ba61a4214e94eb920d0c42205a10377",
+        "pcre2": "969ac071b689f7b18aff3443270be8ad87d10c55378de7d0acae86399fb292ee",
         "libdw": "6c25c05cbba67671238434306ca5e55444d29c9b425600a710618a189d4f9ebb",
         "libelf": "c47ee2eee8450274f22218307b31471b76113b2825d3c69a5fdc47180cd68c13",
         "liblzma": "941f2d822b81dd649ff921d14c024f7823ae55d9ddb085292634a9eb430b0de7",
@@ -140,7 +140,7 @@ _SHA = {
         "libffi": "b02d4d1ce52c70c621f2c550d4b79b465b5ab4b89a0f29719657ccef946de73b",
         "libiconv": "a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1",
         "libandroid-support": "f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517",
-        "openssl": "a2fb7856875e63ef6b90442752e05974813372c3ca86d2513a78ea43c67a0f8b",
+        "openssl": "7fc9cc8ce4e8212cabb70d782dbfdebffab1a42a5f9aee15b706be19e51a5368",
         "libc++": "53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca",
         "p11-kit": "e6a305edbfcf6a907bd1f09bedbcbbb06ca7784116300bd297a769c971595424",
         "libidn2": "a450a1ba25759ebf78738484a3efee316c51a1fe7bafb0b01a68e2c058a91020",
@@ -153,8 +153,8 @@ _SHA = {
         "qemu-user-arm": "e2dccae7b510b6281ee81b676747b9ae297de104ebb0e47031d2c14408e4bd84",
         "qemu-user-riscv64": "2d5037c7f19059068a1f454a3ef3e978cc4083fefd2e63a9f966b791654446ba",
         "qemu-user-aarch64": "243b477c782b386bc13da02138484c0784cc106a58606074b8d1d4a5f0cdab5f",
-        "glib": "9e9b3523dcec6d532f6c9bb012a9fe1ddd5cf93cd4db5d50a5fa814c4cd281aa",
-        "pcre2": "4a6f66ac12565342897ce9b5cd11ba8ce6fce1fd1a91ae679c3468d7fc2ee541",
+        "glib": "836d4e49a4bfad78bae5eb2f802304e2dae7c9a0b5f9dc454cf3b5ad401138a8",
+        "pcre2": "8e56597a60a92cd0074d3b55f548bc82032f915bf6b0f96d608a9a90844f0396",
         "libdw": "09b39adff368fe66353df537b993a66ac0384c6e4eafb03a7577545cac64723f",
         "libelf": "22446e45c0d033c3c020b02151bff4f72e21cfa49bf9b827b4242836ff0b25f1",
         "liblzma": "20dc2c751cea414312fb1e06c9835e0c31f7ad7a57643745d78fe133878c49f7",
@@ -170,7 +170,7 @@ _SHA = {
         "libffi": "b75e943f172715eaea431536a82993fcb5faecbcd35594155191ba99f371e473",
         "libiconv": "3eb0c454676ad24d26c79601721b2eb3f9485c611ad0179fb86b17229344f46d",
         "libandroid-support": "665900760c05959ec076082a0941f05bd452f301e5a70bdfa7383fd3404d44d5",
-        "openssl": "540f144592d23d35672976e175ede1b5d8cf464f153f646df5d4e6dcd8491a15",
+        "openssl": "df37942cf8c626a925392607e920c1ba4e2afd6ff7a38c9b601bbce30c4e240c",
         "libc++": "c9bcd9a8067a19c9c0e4893a72d314a2e37d6b67ce8dd05c67b9bbacad044b4f",
         "p11-kit": "6fa55cdc0fb71c3f805a2362427d2063d319309baa4e4c3e8b243c8d8894d607",
         "libidn2": "4f4f91f5bc8b7b215f153fb96808f75b55a86c6e8ec66ff3286b859cb6048500",
@@ -185,7 +185,7 @@ _BARE_LIBS = {
     "libgmodule-2.0.so": ("glib", "libgmodule-2.0.so.0"),
     "libgobject-2.0.so": ("glib", "libgobject-2.0.so.0"),
     "libgthread-2.0.so": ("glib", "libgthread-2.0.so.0"),
-    "libpcre2-8.so": ("pcre2", "libpcre2-8.so.0"),
+    "libpcre2-8.so": ("pcre2", "libpcre2-8.so"),
     "libdw.so": ("libdw", "libdw.so.1"),
     "libelf.so": ("libelf", "libelf.so.1"),
     "liblzma.so": ("liblzma", "liblzma.so.5"),
@@ -206,7 +206,7 @@ _BARE_LIBS = {
     "libiconv.so": ("libiconv", "libiconv.so.2"),
     "libandroid-support.so": ("libandroid-support", "libandroid-support.so"),
     "libc++_shared.so": ("libc++", "libc++_shared.so"),
-    "libcrypto.so": ("openssl", "libcrypto.so.3"),
+    "libcrypto.so": ("openssl", "libcrypto.so.4"),
     "libp11-kit.so": ("p11-kit", "libp11-kit.so.0"),
     "libidn2.so": ("libidn2", "libidn2.so.0"),
     "libunistring.so": ("libunistring", "libunistring.so.5"),
@@ -230,7 +230,7 @@ _EXTERNAL_NEEDED = {
     "libandroid-support.so": "libandroid-support.so",
     "libandroid-shmem.so": "libandroid-shmem.so",
     "libc++_shared.so": "libc++_shared.so",
-    "libcrypto.so.3": "libcrypto.so",
+    "libcrypto.so.4": "libcrypto.so",
 }
 
 _NEEDED_REWRITES: tuple[tuple[bytes, bytes], ...] = tuple(
