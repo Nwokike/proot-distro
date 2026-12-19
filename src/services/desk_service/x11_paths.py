@@ -1,11 +1,4 @@
-"""Native paths for the embedded X11 display: libXlorie, PulseAudio, data.
-
-This replaces the old Xvnc path module. The X server is ``libXlorie.so`` from
-the ``flet-x11`` extension; PulseAudio still comes from the
-``flet-pulseaudio`` payload wheel. Both are reached through the APK's
-native-library directory, which Android extracts because the app uses legacy
-native-library packaging.
-"""
+"""Native paths for the embedded X11 display: libXlorie, PulseAudio, data."""
 
 from __future__ import annotations
 
@@ -53,9 +46,7 @@ def module_path(name: str) -> Path:
 
 
 def _payload_env(native: Path) -> dict[str, str]:
-    """The exec env for the payloads: our libs on the linker path, app dirs as
-    the writable homes (the payloads were built for the Termux prefix, whose
-    paths do not exist here — everything they touch must be redirected)."""
+    """Payload env: app libs on the linker path and app dirs as the writable homes."""
     env = dict(os.environ)
     runtime = storage_paths.support_root() / "runtime"
     runtime.mkdir(parents=True, exist_ok=True)
@@ -128,13 +119,7 @@ def ensure_ttf_dir() -> Path | None:
 
 
 def guest_tmp_dir(container: str, *, shared_tmp: bool) -> Path:
-    """The host directory the guest sees as ``/tmp``.
-
-    ``session_service.argv`` binds the app-wide ``shared-tmp`` to the guest
-    ``/tmp`` when ``--shared-tmp`` is on; otherwise the guest's ``/tmp`` is the
-    rootfs ``tmp``. The X socket and the guest script must live in whichever
-    directory the guest actually sees, or the session cannot connect.
-    """
+    """The host directory the guest sees as /tmp (shared-tmp dir or rootfs /tmp)."""
     if shared_tmp:
         path = storage_paths.data_root() / "shared-tmp"
     else:

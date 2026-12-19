@@ -1,11 +1,4 @@
-"""Building blocks of the display sheet (kept out of launcher_sheet.py).
-
-`launcher_sheet.py` owns the sheet's state and repaint; these are pure
-builders: a display setting pill, the shared display options, the shared
-"Run as / advanced" block and the preset form. The native X11 window owns
-rendering/input preferences, so the sheet only needs the display number and
-the login options.
-"""
+"""Building blocks of the display sheet."""
 
 from __future__ import annotations
 

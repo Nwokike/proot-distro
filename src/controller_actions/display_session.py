@@ -17,10 +17,7 @@ logger = logging.getLogger(__name__)
 
 class DisplaySessionMixin:
     async def open_display(self, container: str) -> None:
-        """Card/tab entry point: ALWAYS opens the launch sheet. A running
-        display is listed under Running on the tab (the user can resume it
-        there); this entry point never silently resumes one — multi-display
-        and kill reliability depend on the sheet being the only start path."""
+        """Open the display launch sheet for a container."""
         state.display_error = ""
         await self.probe_display(container)
         caps = self._display_caps(container)
@@ -29,7 +26,7 @@ class DisplaySessionMixin:
         show_display_sheet(self.page, self.methods, container, caps)
 
     async def open_desktop(self, container: str, recipe_id: str | None = None) -> None:
-        """Home primary action: open the installed desktop, or offer to install one."""
+        """Open the installed desktop, or prompt to install one."""
         await self.probe_display(container)
         if recipe_id:
             user = next(
@@ -46,8 +43,7 @@ class DisplaySessionMixin:
             await self.open_desktop_install(container)
             return
         starter = recipe.start_command or "startxfce4"
-        # Resume only the desktop itself. A bare X display or another app's
-        # individual display must not stand in for the desktop.
+        # Resume only a matching desktop session, not a bare or app-only display.
         existing = [
             session
             for session in self.desk_manager.running()
@@ -121,8 +117,6 @@ class DisplaySessionMixin:
             },
         )
         if replace_job_id and replace_job_id != job.id:
-            # Retry: the old record/log is replaceable only now that the new
-            # job exists. An early return above must keep the failure evidence.
             self.install_jobs.dismiss(replace_job_id)
         from components.install_jobs_ui import show_job_dialog
 
@@ -136,13 +130,11 @@ class DisplaySessionMixin:
         def _on_start(session) -> None:
             job.cancel = session.stop
             if job.metadata.get("cancelled"):
-                # Stop was tapped before the PTY existed: honor it now.
+                # Stop may be requested before the PTY exists.
                 session.stop()
 
         def _on_done(result: dict | None) -> None:
-            # Runs on the install worker thread. The page coroutine can be
-            # cancelled or destroyed while the install continues; this keeps
-            # the job terminal instead of stuck RUNNING forever.
+            # Runs on the install worker thread and must finalize the job even if the UI coroutine is gone.
             if job.metadata.get("cancelled"):
                 self.install_jobs.finish_if_active(
                     job, install_jobs.JobStatus.CANCELLED, stage="Install stopped."
@@ -172,8 +164,6 @@ class DisplaySessionMixin:
             )
 
         def _on_worker() -> None:
-            # The worker thread is alive; from here the install must be allowed
-            # to finish even if the page coroutine that awaits it disappears.
             job.metadata["worker_started"] = True
 
         await self._update_fgs(force=True)
@@ -189,10 +179,7 @@ class DisplaySessionMixin:
                 edited_script=edited_script,
             )
         except asyncio.CancelledError:
-            # The page/session went away mid-install. If the worker started, it
-            # owns the terminal state and the install keeps running (background
-            # installs are a feature). Only a cancellation before the worker
-            # could start leaves no finisher.
+            # If the worker started, it owns job completion; otherwise mark failure.
             if not job.metadata.get("worker_started"):
                 self.install_jobs.finish_if_active(
                     job,
@@ -200,9 +187,6 @@ class DisplaySessionMixin:
                     stage="Install stopped before it started.",
                 )
             busy.discard(container)
-            # Do not leave the wakelock/FGS pinned to a cancelled task. If the
-            # worker started, the job is still active and these stay on; if it
-            # never started, they turn off now.
             self._restore_wakelock()
             try:
                 self.page.run_task(self._update_fgs, True)
@@ -259,7 +243,6 @@ class DisplaySessionMixin:
             key: value for key, value in (state.display_support or {}).items() if key != container
         }
         await self.probe_display(container, force=True)
-        # Refresh apps now so new .desktop icons appear without the cache wait.
         await self.probe_apps(container, force=True)
         caps_after = self._display_caps(container)
         if caps_after.get("error"):
@@ -297,16 +280,7 @@ class DisplaySessionMixin:
         desktop: bool = False,
         fill_screen: bool | None = None,
     ) -> desk_service.DeskSession | None:
-        """Start one native display session (key `container:display`).
-
-        `app_command` is the command that runs on the display (a desktop
-        starter such as startxfce4 is just another command). `options` carries
-        the advanced login options (user, work_dir, env, bind, shared_tmp,
-        shared_home, isolated, fix_low_ports) — everything proot-distro's login
-        supports. The X server is Xlorie; the display is the native Activity.
-        `bare=True` starts the X server only (the terminal hand-off); no guest
-        command and no native window until the user opens it from the tab.
-        """
+        """Start one native display session (key `container:display`)."""
         if getattr(self, "_shutting_down", False):
             return None
         manager = self.desk_manager
@@ -318,7 +292,8 @@ class DisplaySessionMixin:
         ):
             self.show_snack("a display is already starting. Wait a moment")
             return None
-        await self.ad_service.show_interstitial()
+        if not getattr(self, "_close_after_display", False):
+            await self.ad_service.show_interstitial()
         settings = self._display_settings()
         fill = bool(settings.get("fill_screen", True)) if fill_screen is None else fill_screen
         mic = bool(settings.get("mic", True))
@@ -388,12 +363,14 @@ class DisplaySessionMixin:
             except Exception as exc:
                 logger.debug("display_settings persist failed: %s", exc)
         await self._update_fgs()
+        await self._close_app_if_requested()
         return session
 
     async def set_display_mic(self, key: str, enabled: bool) -> None:
-        """Toggle the mic at runtime for a running display. Turning ON requests
-        RECORD_AUDIO first; the daemon only loads the mic module after the
-        grant, and a denial leaves the mic off instead of claiming it is on."""
+        """Toggle microphone for a running display.
+
+        Enabling requests RECORD_AUDIO first; if denied, the mic stays off.
+        """
         manager = getattr(self, "desk_manager", None)
         if manager is None:
             return
@@ -427,8 +404,7 @@ class DisplaySessionMixin:
         await self._update_fgs()
 
     async def retry_display(self, key: str) -> None:
-        """Retry a failed display with the SAME shape it had (command, login
-        options, display number) — a bare start_display call would lose them."""
+        """Retry a failed display using its previous settings."""
         session = self.desk_manager.get(key)
         if session is None:
             self.show_snack("that display is gone")
@@ -444,22 +420,21 @@ class DisplaySessionMixin:
         )
 
     async def resume_display(self, key: str) -> None:
-        """Re-enter a running display (Running-row Open / card tap): open the
-        native X11 Activity for its tag."""
+        """Open the native X11 Activity for a running display."""
         session = self.desk_manager.get(key)
         if session is None or session.status is not desk_service.DeskStatus.RUNNING:
             self.show_snack("that display is not running")
             return
         try:
             x11_prefs.ensure_defaults()
-            # A previous window close only detached; clear its marker so the
-            # recreated Activity is not mistaken for a fresh close.
+            # Clear a stale close marker before recreating the Activity.
             x11_runtime.consume_closed_marker(session.tag)
             x11_runtime.start_activity(session.tag)
         except Exception as exc:
             self.show_snack(f"could not open the native display: {_reason(exc)}")
             return
         state.active_display = key
+        await self._close_app_if_requested()
 
     async def estimate_desktop_size(self, container: str, desktop_env: str) -> dict | None:
         caps = self._display_caps(container)
@@ -486,8 +461,7 @@ class DisplaySessionMixin:
         self.show_snack(f"{option.label} {'on' if new_value else 'off'}")
 
     async def open_x11_settings(self, _key: str | None = None) -> None:
-        """Open Termux:X11's own preferences (resolution/scaling, touch mode,
-        extra keys, clipboard, keyboard, PiP). Exported by the AAR."""
+        """Open native Termux:X11 preferences."""
         try:
             x11_runtime.open_preferences()
         except Exception as exc:

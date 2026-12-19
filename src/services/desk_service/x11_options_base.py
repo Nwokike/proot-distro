@@ -1,15 +1,4 @@
-"""Every Termux:X11 preference, with its upstream key, type and default.
-
-This table is the app's single source of truth for the native display options.
-It mirrors ``aar/lorie/src/main/res/xml/preferences.xml`` and the ``Prefs.java``
-that the AAR generates from it: same keys, same defaults, same allowed values,
-same platform/device conditions. Nothing here is a new option — the settings
-screen renders this table, and values are written through Termux:X11's own
-``CHANGE_PREFERENCE`` receiver so they apply to a live display.
-
-The owner's rule (2026-12-08): show every option, choose the best default, do
-not hardcode a subset.
-"""
+"""Every Termux:X11 preference with its upstream key, type and default (mirrors the AAR's preferences.xml)."""
 
 from __future__ import annotations
 
@@ -24,7 +13,7 @@ OTHER = "Other"
 
 GROUP_ORDER = (OUTPUT, POINTER, KEYBOARD, EXTRA_KEYS, USER_ACTIONS, OTHER)
 
-# App-chosen first-run values, shown and editable like every other option.
+# App-chosen first-run values, editable like every other option.
 APP_DEFAULTS: dict[str, object] = {"fullscreen": True, "PIP": True}
 
 

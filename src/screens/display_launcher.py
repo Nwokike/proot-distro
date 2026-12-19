@@ -1,9 +1,4 @@
-"""Display launcher sheets — public facade.
-
-The implementation lives in screens/display_sheets/ (common widgets, the
-advanced options, and the sheets themselves). This module only re-exports the
-entry points so existing imports keep working.
-"""
+"""Display launcher sheets facade."""
 
 from __future__ import annotations
 

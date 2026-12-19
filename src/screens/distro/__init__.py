@@ -35,7 +35,6 @@ def DistroView() -> ft.Control:
     search_limit, set_search_limit = ft.use_state("25")
     mode, set_mode = ft.use_state("install")  # "install" | "search"
 
-    # Derived from upstream's arch module, never hardcoded.
     _ARCH_CHOICES = proot_service.arch_choices()
 
     is_narrow = layout.is_mobile_layout(page)
@@ -105,8 +104,7 @@ def DistroView() -> ft.Control:
         if not q:
             return
         try:
-            # No ceiling — the limit is passed straight through to upstream,
-            # which forwards it to the Docker Hub API.
+            # No ceiling: the limit is passed straight to the Docker Hub API.
             limit = max(1, int(search_limit or SEARCH_LIMIT_DEFAULT))
         except ValueError:
             limit = SEARCH_LIMIT_DEFAULT
@@ -116,13 +114,7 @@ def DistroView() -> ft.Control:
             page.run_task(methods.search_distro, q, limit)
 
     def _distro_tile(label: str, ref: str, name: str = "") -> ft.Container:
-        # The container name is upstream derive_alias(ref): the last path
-        # component, tag stripped ("kalilinux/kali-rolling" → "kali-rolling",
-        # "opensuse/tumbleweed" → "tumbleweed", bare names unchanged). Compare
-        # THAT, not the raw ref — namespaced refs never equal the name, so
-        # Kali/openSUSE used to show Install while already installed. Images
-        # whose alias is generic (manjarolinux/base -> "base") pass an explicit
-        # name so the tile and the installed container agree.
+        # The container name is upstream derive_alias(ref): last path component, tag stripped; generic aliases get an explicit name.
         alias = name or ref.strip().split("@")[0].split(":")[0].rsplit("/", 1)[-1]
         installed_names = {r.get("name", "") for r in (st.containers or [])}
         already = alias in installed_names
@@ -171,10 +163,7 @@ def DistroView() -> ft.Control:
             padding=tokens.SPACE_SM,
         )
 
-    # One full-width SearchBar with an Install | Search swap (Sherlock's
-    # email/username segmented pattern). Trailing controls swap with the mode:
-    # install → insecure switch (inside the box, like the limit in search);
-    # search → tiny limit dropdown. Both keep paste.
+    # One SearchBar with an Install | Search swap; trailing controls swap with the mode.
     limit_dropdown = pill_dropdown(
         "Limit",
         ft.Icons.FILTER_ALT_ROUNDED,
@@ -183,7 +172,6 @@ def DistroView() -> ft.Control:
         set_search_limit,
         tooltip="Max results (limit), up to Docker Hub page size",
     )
-    # Tiny insecure toggle inside the bar (shield icon; lit when on).
     insecure_switch = ft.IconButton(
         icon=ft.Icons.SHIELD_ROUNDED if insecure else ft.Icons.SHIELD_OUTLINED,
         icon_size=tokens.ICON_SM,
@@ -195,7 +183,7 @@ def DistroView() -> ft.Control:
     )
 
     def _mode_pill(value: str, label: str, icon: ft.IconData) -> ft.Container:
-        """One pill of Sherlock's email/username swap (home_screen.py:860-933)."""
+        """One pill of the Install/Search swap."""
         active = mode == value
         return ft.Container(
             content=ft.Row(
@@ -224,7 +212,6 @@ def DistroView() -> ft.Control:
             on_click=lambda _e, v=value: set_mode(v),
         )
 
-    # Sherlock's exact swap: a bordered track with two equal pills, CENTERED.
     mode_swap = ft.Container(
         alignment=ft.Alignment.CENTER,
         content=ft.Container(
@@ -243,7 +230,7 @@ def DistroView() -> ft.Control:
         ),
     )
     main_bar = ft.Container(
-        alignment=ft.Alignment.CENTER,  # centered like Sherlock's search bar
+        alignment=ft.Alignment.CENTER,
         content=search_field(
             hint=(
                 "docker image ref (e.g. debian)"
@@ -251,8 +238,7 @@ def DistroView() -> ft.Control:
                 else "search Docker Hub (e.g. archlinux)"
             ),
             value=query,
-            # No leading icon (owner ruling) — the action icon at the end IS
-            # the mode: big Download in install, Search in search.
+            # No leading icon: the action icon at the end is the mode.
             trailing=[
                 insecure_switch if mode == "install" else limit_dropdown,
                 ft.IconButton(
@@ -278,11 +264,7 @@ def DistroView() -> ft.Control:
         padding=ft.Padding(tokens.SPACE_MD, tokens.SPACE_XS, tokens.SPACE_SM, tokens.SPACE_XS),
     )
 
-    # Certified distros: bare names and bare refs. No versions, no sizes, no
-    # descriptions — Docker Hub resolves each image's current latest when the
-    # user taps Install, and upstream's derive_alias names the container.
-    # Debian leads the stable picks; Fedora sits before the two Void images;
-    # Ubuntu closes the list (owner ruling).
+    # Certified distros: bare names and refs; Docker Hub resolves the current latest on Install.
     _POPULAR_DISTROS = (
         ("Alpine", "alpine"),
         ("Debian", "debian"),
@@ -296,8 +278,7 @@ def DistroView() -> ft.Control:
         ("Ubuntu", "ubuntu"),
     )
 
-    # Containers first (owner ruling): what you have, then ONE banner, then the
-    # install/search area exactly as before underneath it.
+    # Containers first, then one banner, then the install/search area.
     controls: list[ft.Control] = [
         build_brand_hero("Linux on Android, no root"),
     ]
@@ -372,12 +353,10 @@ def DistroView() -> ft.Control:
         controls.append(
             ft.Text(st.data_note, size=tokens.FONT_XS, color=theme.warn(), selectable=True)
         )
-    # One banner between the container list and the install area (owner ruling).
+    # One banner between the container list and the install area.
     controls.append(pooled_banner_ad(AD_SLOT_CONTAINERS, page))
 
-    # Install options — Sherlock pattern: an options row UNDER the install bar,
-    # single horizontal track that scrolls on narrow screens (START-aligned so
-    # the leading control never clips). Compact controls, no card.
+    # Install options row: one scrollable horizontal track, compact controls.
     install_options = ft.Container(
         visible=mode == "install",  # arch + name apply to installs only
         content=ft.Row(
@@ -410,7 +389,6 @@ def DistroView() -> ft.Control:
         padding=ft.Padding(tokens.SPACE_LG, tokens.SPACE_XS, tokens.SPACE_LG, 0),
     )
 
-    # Install/search bar first, its options row under it, popular distros below.
     controls.append(section_header("Install" if mode == "install" else "Search Docker Hub"))
     controls.append(mode_swap)
     controls.append(main_bar)
@@ -424,33 +402,27 @@ def DistroView() -> ft.Control:
             )
         )
         controls.extend(_distro_tile(*item) for item in _POPULAR_DISTROS)
-        # One banner after the certified-distro list (owner ruling 2026-11-17).
+        # One banner after the certified-distro list.
         controls.append(pooled_banner_ad(AD_SLOT_INSTALL_LIST, page))
 
-    # Install logs — the live stage line under the install section.
     if mode == "install" and (st.installing or st.busy_note):
         progress = (
             f"installing {st.installing}: {st.install_stage}" if st.installing else st.busy_note
         )
         controls.append(ft.Text(progress, size=tokens.FONT_SM, color=theme.accent()))
 
-    # Search status + results sit DIRECTLY under the search bar in both modes
-    # (mirrors the examples under the install box), so results never land after
-    # containers or bunched at the bottom. Long result lists get a banner after
-    # every 5th; an empty result set gets one sticky banner.
+    # Search status and results sit directly under the search bar.
     if st.search_status:
         controls.append(ft.Text(st.search_status, size=tokens.FONT_XS, color=theme.text_dim()))
     result_cards = sections.build_search_results(st, _consent_install)
-    # One banner after every 5th result, never after the last (shared helper).
     result_cards = insert_periodic(result_cards, "search", page=page)
     if result_cards:
         controls.extend(result_cards)
     elif mode == "search":
-        # No results yet — including the fresh search screen before the first
-        # query — keeps one sticky banner (owner ruling).
+        # Empty search keeps one sticky banner.
         controls.append(pooled_banner_ad(AD_SLOT_SEARCH_EMPTY, page))
 
-    # No banner after the last section — banners live between sections only.
+    # Banners live between sections only, never after the last.
     controls.append(ft.Container(height=tokens.NAV_BAR_CLEARANCE))
 
     return ft.Column(

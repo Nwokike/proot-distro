@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -113,3 +114,55 @@ def test_long_press_actions_name_the_action_and_container():
     assert '"pd:new-terminal"' not in source and '"pd:open:' not in source
     # Per-action drawable lookup, resolved by name from the packaged resources.
     assert "getIdentifier" in service and 'action.get("icon")' in service
+
+
+def test_close_app_screen_removes_the_apps_task(monkeypatch):
+    class FakeActivity:
+        def __init__(self):
+            self.calls = []
+
+        def finishAndRemoveTask(self):
+            self.calls.append("finishAndRemoveTask")
+
+    activity = FakeActivity()
+    monkeypatch.setattr(shortcut_service, "_activity", lambda: activity)
+    assert shortcut_service.close_app_screen() is True
+    assert activity.calls == ["finishAndRemoveTask"]
+
+    def _no_activity():
+        raise RuntimeError("no activity")
+
+    monkeypatch.setattr(shortcut_service, "_activity", _no_activity)
+    assert shortcut_service.close_app_screen() is False
+
+
+def test_shortcut_display_launch_closes_the_app_screen_only_after_the_window(monkeypatch):
+    from types import SimpleNamespace
+
+    from app_controller import AppController
+    from controller_actions import display_launch
+
+    ctl = object.__new__(AppController)
+    closed = []
+    running = []
+    monkeypatch.setattr(shortcut_service, "close_app_screen", lambda: closed.append(True) or True)
+    monkeypatch.setattr(display_launch, "_CLOSE_APP_DELAY_SEC", 0)
+    ctl.desk_manager = SimpleNamespace(running=lambda: list(running))
+
+    # Not a shortcut launch: the app stays.
+    ctl._close_after_display = False
+    asyncio.run(ctl._close_app_if_requested())
+    assert closed == []
+
+    # A shortcut launch whose display died during the delay: the app stays to show why.
+    ctl._close_after_display = True
+    asyncio.run(ctl._close_app_if_requested())
+    assert closed == [] and ctl._close_after_display is False
+
+    # A shortcut launch with a running display: the app screen goes, once.
+    running.append(object())
+    ctl._close_after_display = True
+    asyncio.run(ctl._close_app_if_requested())
+    assert closed == [True] and ctl._close_after_display is False
+    asyncio.run(ctl._close_app_if_requested())
+    assert closed == [True]

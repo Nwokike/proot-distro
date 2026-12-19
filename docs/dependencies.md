@@ -14,7 +14,7 @@ the device. Move all Flet packages in one commit.
 | `flet-notifications` | `>=1.1.4` | foreground service + notifications |
 | `flet-audio-recorder` | `>=1.1.4` | RECORD_AUDIO grant |
 | `flet-terminal` | `>=0.4.2` | terminal widget; depends on bare flet |
-| `flet-x11` | `0.1.3`, release wheel URL + sha256 | Termux:X11/Xlorie native display (prebuilt AAR + Activity; GPL-3.0). `uv.lock` and CI pin the exact wheel and hash; the Android build consumes the same wheel through `PIP_FIND_LINKS`. |
+| `flet-x11` | `0.1.4`, release wheel URL + sha256 | Termux:X11/Xlorie native display (prebuilt AAR + Activity; GPL-3.0). `uv.lock` and CI pin the exact wheel and hash; the Android build consumes the same wheel through `PIP_FIND_LINKS`. |
 | `proot-distro` | `>=5.11.0` | container engine (pure Python orchestrator) |
 | `httpx` | `>=0.29.0` | release-feed check |
 

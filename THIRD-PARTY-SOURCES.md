@@ -1,4 +1,4 @@
-# Third-Party Sources — proot-distro v2.1.0 (Build 9)
+# Third-Party Sources — proot-distro v2.1.1 (Build 10)
 
 This application incorporates third-party software components licensed under free and
 open-source software licenses, including the GNU General Public License (GPL).
@@ -8,7 +8,7 @@ open-source software licenses, including the GNU General Public License (GPL).
 The complete machine-readable Corresponding Source for the GPL-licensed components
 (PRoot, Termux:X11's Xlorie, PulseAudio, QEMU, talloc and friends) and for this application
 is available at:
-https://github.com/Nwokike/proot-distro/tree/v2.1.0/
+https://github.com/Nwokike/proot-distro/tree/v2.1.1/
 and via GitHub Releases at: https://github.com/Nwokike/proot-distro/releases/latest
 
 This offer is valid for at least three (3) years from the date of release to any third

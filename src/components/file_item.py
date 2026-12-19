@@ -1,4 +1,4 @@
-"""File item — reusable list item for the container file browser matching CollabShell."""
+"""List item for the container file browser."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def build_file_item(
     on_click=None,
     on_long_press=None,
 ) -> ft.Container:
-    """Build a file browser list item matching CollabShell's visual style."""
+    """Build a file browser list item."""
     name = item.get("name", "")
     is_dir = item.get("is_dir", False)
     size = item.get("size", 0)

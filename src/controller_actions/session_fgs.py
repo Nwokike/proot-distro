@@ -22,8 +22,7 @@ logger = logging.getLogger(__name__)
 
 class SessionFgsMixin:
     async def _ensure_notification_permission(self) -> bool:
-        """Request POST_NOTIFICATIONS (Android 13+) before starting the FGS.
-        Returns True when notifications are available."""
+        """Request POST_NOTIFICATIONS (Android 13+) before starting the FGS."""
         notifications = getattr(self, "notifications", None)
         if notifications is None:
             return False
@@ -73,17 +72,7 @@ class SessionFgsMixin:
         payload: str | None = None,
         open_action: bool = False,
     ) -> None:
-        """Start the Termux-style foreground service notification (keeps the
-        app alive in the background while Linux sessions run). `label` is the
-        notification body line, e.g. "Desktop running: debian".
-
-        While a display runs the notification also carries **Open display** and
-        **Microphone** actions (the native window has no mic button of its own);
-        `payload` is the session key the actions target, so a tap still routes
-        to the right display after the app is reopened. Re-issued only when the
-        label, mic state, payload or action set actually changes — every manager
-        transition used to re-post the notification (device audit 2026-11-13:
-        start/stop churn on every shell open/close)."""
+        """Start the foreground service notification that keeps sessions alive in the background."""
         notifications = getattr(self, "notifications", None)
         if notifications is None:
             return
@@ -123,7 +112,6 @@ class SessionFgsMixin:
                     title="Allow sleep" if state.manual_wakelock else "Keep awake",
                 )
             )
-            # Termux-style Exit.
             actions.append(NotificationAction(id=NOTIFICATION_ACTION_EXIT, title="Exit"))
             await notifications.start_foreground_service(
                 id=NOTIFICATION_ID_FGS,
@@ -147,8 +135,7 @@ class SessionFgsMixin:
 
     @staticmethod
     def _session_notification_options():
-        """The session-alive notification belongs to a LOW-importance channel:
-        it must never make a sound when the label changes."""
+        """Session notification options: LOW-importance channel so label changes never sound."""
         try:
             import flet_notifications as ftn
 
@@ -165,8 +152,7 @@ class SessionFgsMixin:
             return None
 
     def _mic_target(self):
-        """The display the notification targets: focused, else the most
-        recently started running/starting display."""
+        """The display the notification targets: focused, else the most recent running/starting display."""
         manager = getattr(self, "desk_manager", None)
         if manager is None:
             return None
@@ -181,13 +167,7 @@ class SessionFgsMixin:
         return candidates[-1]
 
     async def _update_fgs(self, force: bool = False) -> None:
-        """Ref-count the foreground service: it runs while ANY shell, display
-        or install job is alive and stops only when all are gone. Closing one
-        shell must not kill the background service while a display, another
-        shell or a desktop install runs. STARTING and STOPPING sessions count
-        too — a display takes up to 60s to come up, and backgrounding during
-        that window used to kill the process and the start with it (device
-        audit 2026-11-13)."""
+        """Ref-count the FGS: runs while any shell, display or install job is alive; STARTING/STOPPING sessions count too."""
         if getattr(self, "_shutting_down", False):
             return
         shells = list(getattr(self.session_manager, "entries", {}) or {})
@@ -246,8 +226,7 @@ class SessionFgsMixin:
         notifications = getattr(self, "notifications", None)
         if notifications is None:
             return
-        # None = unknown (a fresh controller after a warm reopen — the
-        # OS-level service can outlive the old page session): still attempt.
+        # None = unknown (fresh controller after a warm reopen): still attempt to stop.
         if getattr(self, "_fgs_active", None) is False:
             return
         try:
@@ -262,8 +241,7 @@ class SessionFgsMixin:
             logger.debug("FGS stop failed: %s", exc)
 
     async def open_notification_settings(self) -> None:
-        """Honest settings entry: opens the system screen when notifications are
-        off, otherwise reports that they are enabled."""
+        """Open system notification settings when notifications are off, else report they are enabled."""
         notifications = getattr(self, "notifications", None)
         if notifications is None:
             return

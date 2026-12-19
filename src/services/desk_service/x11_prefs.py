@@ -1,11 +1,7 @@
 """Read and write every native Termux:X11 preference.
 
-The X11 Activity lives in its own ``:x11`` process. The host writes the
-shared-preferences XML itself (the durable store), then sends the changed keys
-through Termux:X11's own ``CHANGE_PREFERENCE`` receiver (the mechanism its
-``termux-x11-preference`` command uses); the receiver runs in ``:x11`` and a
-live display applies them immediately. Reads parse the XML from disk, so they
-never see a stale cross-process cache.
+The ``:x11`` process caches SharedPreferences in memory, so the host edits the
+shared-preferences XML directly and notifies a live process by broadcast.
 """
 
 from __future__ import annotations
@@ -119,13 +115,7 @@ def _xml_tag(kind: str) -> str:
 
 
 def _write_xml(values: dict[str, object], path: Path | None = None) -> bool:
-    """Update the real shared-preferences XML atomically.
-
-    This is the persistence path: it parses the current file, updates only the
-    option nodes, and replaces the file. It never uses the host process's
-    SharedPreferences cache, so a later ``:x11`` write cannot clobber keys it
-    did not see.
-    """
+    """Update the shared-preferences XML atomically, touching only the option nodes."""
     try:
         path = path or _prefs_path()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -191,12 +181,9 @@ def _broadcast(values: dict[str, object]) -> bool:
 def apply(values: dict[str, object]) -> bool:
     """Persist the options, then notify a live display.
 
-    The XML is written first (the durable store), then only the changed values
-    are broadcast through Termux:X11's ``CHANGE_PREFERENCE`` receiver. The
-    receiver commits its own in-memory map later, so a short delayed check
-    repairs the requested keys if that late commit clobbered them. Sending
-    every value would re-apply unrelated input/orientation settings and make
-    upstream treat a false accessibility-auto value as a shutdown request.
+    Only the changed values are broadcast: sending every value would re-apply
+    unrelated input/orientation settings and make upstream treat a false
+    accessibility-auto value as a shutdown request.
     """
     if not _available():
         return False
@@ -221,9 +208,7 @@ def apply(values: dict[str, object]) -> bool:
     if effective.get("storeSecondaryDisplayPreferencesSeparately"):
         _write_xml(values, _secondary_prefs_path())
     _broadcast(values)
-    # The write is durable at this point. A live :x11 commit can land after
-    # it, so always reconcile; an immediate mismatch is that late write, not
-    # a failed save.
+    # A late :x11 commit can land after the durable write; reconcile if it did.
     _schedule_reconcile(dict(values))
     check = read_all()
     if not all(check.get(key) == value for key, value in values.items()):
@@ -287,11 +272,10 @@ def open_accessibility_settings() -> None:
 
 
 def migrate_stale() -> None:
-    """Repair the 1.3.0 test builds' fixed-resolution signatures, once.
+    """Reset fixed-resolution modes left by old builds, once.
 
-    The resolution was written by older test builds or the native preferences
-    UI; a fixed 1280x1024 screen is what makes a phone show a small landscape
-    desktop. Explicit choices made after this migration are left alone."""
+    A fixed 1280x1024 screen makes a phone show a small landscape desktop;
+    explicit choices made after this migration are left alone."""
     try:
         marker = _prefs_path().parent / ".x11-migrated-130"
         if marker.exists():
@@ -304,8 +288,6 @@ def migrate_stale() -> None:
         except (TypeError, ValueError):
             scale = 0
         if mode in ("exact", "custom") or (mode == "scaled" and scale == 100):
-            # Any fixed mode from the pre-1.3.0 test builds is exactly the
-            # small-landscape bug; the user can choose Exact/Custom again.
             updates["displayResolutionMode"] = "native"
         if stored.get("forceOrientation") not in (None, "auto"):
             updates["forceOrientation"] = "auto"
@@ -318,7 +300,7 @@ def migrate_stale() -> None:
 
 
 def ensure_defaults() -> None:
-    """One-time first-run defaults and the 1.3.0 stale-pref migration."""
+    """One-time first-run defaults and the stale-pref migration."""
     if not _available():
         return
     migrate_stale()

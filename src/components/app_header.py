@@ -1,8 +1,4 @@
-"""AppHeader — the shared menu chrome (CollabShell's pattern).
-
-Tab name left in bold; the action cluster right (theme cycle now, help/version
-slots built in). No brand mark here — the hero lives in the home body.
-"""
+"""AppHeader: tab title, theme button and help slot."""
 
 from __future__ import annotations
 
@@ -33,7 +29,7 @@ def theme_button(on_cycle: Callable[[], None]) -> ft.Control:
 
 
 def version_chip(page: ft.Page | None) -> ft.Control:
-    """v{version} — or an Update pill when the feed is ahead (house pattern)."""
+    """v{version} — or an Update pill when the feed is ahead."""
     from core.state import state as core_state
 
     if core_state.update_available:
@@ -106,8 +102,7 @@ def _open_update_dialog(page: ft.Page | None) -> None:
 
 
 def _open_help_dialog(page: ft.Page | None) -> None:
-    """The header Help slot: ONE reference surface (getting started, terminal
-    keys, display gestures, resources, diagnostics) — see screens/help."""
+    """Open the Help sheet."""
     if page is None:
         return
     from screens.help import show_help_sheet
@@ -118,9 +113,6 @@ def _open_help_dialog(page: ft.Page | None) -> None:
 def AppHeader(
     title: str, on_cycle_theme: Callable[[], None], page: ft.Page | None = None
 ) -> ft.Control:
-    # CollabShell's bar: one flat Row — title left, expand spacer, action
-    # cluster right. No scroll (a header never scrolls horizontally), no
-    # SPACE_BETWEEN (the spacer owns the alignment), token padding.
     return ft.Container(
         content=ft.Row(
             controls=[

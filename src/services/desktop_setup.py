@@ -110,21 +110,19 @@ PM_EXTRAS = {
 }
 
 PM_SIMULATE = {
-    # Match the real install: apt's default dry-run includes Recommends.
+    # Match the real install flags.
     "apt-get": (
         "apt-get update >/dev/null 2>&1 && "
         "apt-get -s --no-install-recommends -o Debug::NoLocking=1 install {packages}"
     ),
-    # pacman -Sp takes db.lck and apk --simulate has no reliable delta; neither
-    # is probed, so the chooser keeps its estimate instead.
+    # pacman -Sp takes db.lck and apk --simulate has no reliable delta.
     "dnf": "dnf --assumeno install {packages}",
     "zypper": "zypper --non-interactive install --dry-run {packages}",
     "xbps": "xbps-install -Sny {packages}",
 }
 
-# Packages a distro may not ship yet. Kept out of the single apt transaction
-# (one missing name fails the whole desktop) and installed as a best-effort
-# follow-up. Debian 12 lacks lxqt-menu-data while trixie/Ubuntu have it.
+# Packages a distro may not ship; kept out of the main apt transaction (one
+# missing name fails the whole desktop) and installed best-effort afterwards.
 _OPTIONAL_PACKAGES: dict[str, dict[str, tuple[str, ...]]] = {
     "apt-get": {"lxqt": ("lxqt-menu-data",)},
 }
@@ -134,8 +132,6 @@ printf '%s\\n' 'APT::Sandbox::User "root";' 'Acquire::Retries "3";' \\
   'DPkg::Lock::Timeout "60";' > /etc/apt/apt.conf.d/99-proot-x11.conf
 DEBIAN_FRONTEND=noninteractive dpkg --configure -a >/dev/null 2>&1 || true
 """
-
-# Autostart entries that fail under proot are hidden by desktop_repairs.
 
 # XFCE's default panel layout references plugins that cannot load under proot;
 # desktop_repairs strips those panel entries and the install removes the packages.
@@ -155,9 +151,8 @@ _PANEL_DROP_PACKAGES = {
     "xbps": ("xbps-remove -y xfce4-pulseaudio-plugin xfce4-power-manager >/dev/null 2>&1 || true"),
 }
 
-# Firefox for Android keeps one content process; desktop Firefox preallocates
-# several and Android's phantom-process killer then stops the whole app. These
-# are defaults only: a user can change them in about:config.
+# Desktop Firefox preallocates several processes; Android's phantom-process
+# killer then stops the whole app. Defaults only: changeable in about:config.
 _FIREFOX_PHONE_PREFS = """// proot-distro: fewer Firefox processes for Android.
 pref("fission.webContentIsolationStrategy", 2);
 pref("dom.ipc.processCount", 1);
@@ -193,8 +188,7 @@ for name in {names}; do
 done
 """
         )
-    # A missing icon cache makes libwnck abort the XFCE panel with
-    # "default_icon_at_size: assertion failed (base)".
+    # A missing icon cache makes libwnck abort the XFCE panel.
     blocks.append(
         """# Build the icon/mime caches that --no-install-recommends skips.
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
@@ -240,8 +234,8 @@ done
 def _packages(recipe: DesktopRecipe, pm: str, os_id: str) -> list[str]:
     browser = recipe.browser.get(pm)
     if pm == "apt-get" and os_id == "ubuntu" and browser in ("firefox", "firefox-esr"):
-        # Ubuntu's Firefox/Chromium packages are snap transitions. Epiphany is
-        # a real Ubuntu deb and works under proot with the global WebKit env.
+        # Ubuntu's Firefox/Chromium packages are snap transitions; Epiphany is a
+        # real Ubuntu deb and works under proot.
         browser = "epiphany-browser"
     packages = [
         *PM_BASE.get(pm, ()),
@@ -293,8 +287,8 @@ fi
 """
     xbps_preflight = ""
     if pm == "xbps":
-        # Void's xbps unpacks through a temp file; a missing/read-only /tmp or
-        # database dir produces an ENOENT in the middle of the transaction.
+        # Void's xbps unpacks through a temp file; a missing/read-only tmp or
+        # database dir produces an ENOENT mid-transaction.
         xbps_preflight = (
             "export TMPDIR=/tmp\nmkdir -p /tmp /var/db/xbps /var/cache/xbps\nchmod 1777 /tmp\n"
         )

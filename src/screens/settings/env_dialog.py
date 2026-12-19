@@ -1,13 +1,4 @@
-"""Guest-default environment dialog — one native list for every variable.
-
-The app's compatibility defaults are ordinary rows: editable, removable and
-restorable. A changed built-in is stored as an override, a removed one as a
-tombstone, and both apply to every new shell and display. Row shape follows
-CollabShell's env editor: masked VALUE with reveal, a caption line with Remove,
-and Add row / Restore defaults / Cancel / Save. Draft rows live on the page so
-Add/Remove reopen with every typed value intact (the frozen-controls rule
-forbids mutating a mounted dialog's column).
-"""
+"""Dialog for editing default environment variables applied to new shells and displays."""
 
 from __future__ import annotations
 
@@ -28,7 +19,7 @@ _BUILTIN_KEYS = tuple(compat_env.PROOT_COMPAT_ENV)
 
 
 def env_rows_summary() -> str:
-    """The row's live value: how many variables are in effect."""
+    """Return a short summary of the effective environment."""
     count = len(compat_env.effective_env())
     if not count:
         return "No variables"
@@ -36,12 +27,12 @@ def env_rows_summary() -> str:
 
 
 def _builtin_rows() -> list[tuple[str, str]]:
-    """The app's defaults, before this user's overrides and removals."""
+    """Return the built-in default environment rows."""
     return [(str(k), str(v)) for k, v in compat_env.PROOT_COMPAT_ENV.items()]
 
 
 def open_env_dialog(page: ft.Page, methods=None) -> None:
-    """Manage the KEY=VALUE environment injected into every shell and display."""
+    """Open the default environment editor."""
     with contextlib.suppress(Exception):
         page.pop_dialog()
 
@@ -105,7 +96,6 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
         _reopen([*rows, ("", "")])
 
     def _restore(_e=None) -> None:
-        # Undo every built-in edit and removal, keep the user's own variables.
         rows = list(getattr(page, _DRAFT_ATTR) or [])
         user_rows = [(key, value) for key, value in rows if key not in _BUILTIN_KEYS]
         _reopen([*_builtin_rows(), *user_rows])
@@ -121,7 +111,6 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
             if not name and not value:
                 continue
             if "=" in name or not _ENV_KEY_RE.fullmatch(name):
-                # Report through the page snack (never mutate the open dialog).
                 from components.snack import show_snack
 
                 show_snack(
@@ -131,8 +120,7 @@ def open_env_dialog(page: ft.Page, methods=None) -> None:
                 )
                 return
             parsed[name] = value
-        # Unchanged built-ins stay in code so a later app update can improve
-        # them; only real edits are stored.
+        # Store only real edits; unchanged built-ins remain in code.
         overrides = {
             key: value
             for key, value in parsed.items()

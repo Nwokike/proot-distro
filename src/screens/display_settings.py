@@ -1,10 +1,4 @@
-"""Inline builders for every real Termux:X11 display option.
-
-The controls are rendered in the Settings page and inside the open-display
-sheet, not in a separate settings dialog. Values and allowed choices come from
-``x11_options``; applying them persists the shared-preferences XML and notifies
-a running display through Termux:X11's own receiver.
-"""
+"""Inline builders for every real Termux:X11 display option."""
 
 from __future__ import annotations
 
@@ -70,12 +64,7 @@ def build_display_options_panel(
     groups: tuple[str, ...] | None = None,
     on_apply: Callable[[], None] | None = None,
 ) -> ft.Control:
-    """Render the real options inline; changes persist and apply live.
-
-    In a component (Settings) the panel is frozen, so `on_apply` must trigger
-    a parent re-render; in an imperative dialog the panel is mutable and
-    reloads itself.
-    """
+    """Render the options inline; changes persist and apply live."""
     try:
         x11_prefs.ensure_defaults()
     except Exception:

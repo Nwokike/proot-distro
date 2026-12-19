@@ -15,8 +15,7 @@ logger = logging.getLogger(__name__)
 
 class SessionOpenMixin:
     async def open_session(self, container: str) -> None:
-        """Open a NEW shell on the container (multi-shell; no ad on open).
-        In-flight guard: a double-tap must not open two shells."""
+        """Open a new shell on the container (in-flight guard against double-tap)."""
         if getattr(self, "_shutting_down", False):
             return
         opening = getattr(self, "_opening_sessions", None)
@@ -32,11 +31,7 @@ class SessionOpenMixin:
             opening.discard(container)
 
     def _display_env_for(self, container: str) -> dict[str, str]:
-        """A running display's guest environment for a NEW shell — DISPLAY and
-        PULSE_SERVER (the X server listens on a Unix socket; there is no
-        xauth file) — so GUI apps launched from any shell reach the display
-        (device 2026-11-14: `firefox` → "no DISPLAY"). Empty when no display
-        runs (plain shell), and never fatal on lookup errors."""
+        """Display environment (DISPLAY, PULSE_SERVER) for a new shell; empty with no display running."""
         manager = getattr(self, "desk_manager", None)
         if manager is None:
             return {}
@@ -47,17 +42,12 @@ class SessionOpenMixin:
             return {}
 
     def _shell_env_for(self, container: str) -> dict[str, str]:
-        """A running display's env for a NEW shell.
-
-        The user's defaults and overrides are already applied by the argv
-        hardening; the display's DISPLAY/PULSE_SERVER must win over any stale
-        value."""
+        """Display env for a new shell; must win over stale user values."""
         return self._display_env_for(container)
 
     async def _open_session_impl(self, container: str) -> None:
         state.session_error = ""
-        # If an image ref was passed instead of a container name (e.g.
-        # 'archlinux/archlinux'), resolve it to the actual installed container.
+        # An image ref passed instead of a container name resolves to the installed container.
         if "/" in container:
             containers = await asyncio.to_thread(self.proot.list_containers)
             match = next(
@@ -79,14 +69,11 @@ class SessionOpenMixin:
             return
         state.active_session = entry.key
         await self._update_fgs()
-        # Interstitial at the natural break of opening a shell (allowed by
-        # AdMob placement rules — terminal-adjacent breaks only, never mid-type).
+        # Interstitial here is allowed (AdMob: terminal-adjacent breaks only, never mid-type).
         await self.ad_service.show_interstitial()
 
     async def open_session_with_options(self, container: str, opts: dict) -> None:
-        """Open a NEW shell with the upstream login options (100% proot-distro
-        wrap: user, work-dir, env, bind, shared tmp/home, fix-low-ports,
-        isolated). Same flow as open_session otherwise."""
+        """Open a new shell with the upstream login options."""
         if getattr(self, "_shutting_down", False):
             return
         state.session_error = ""
@@ -103,8 +90,7 @@ class SessionOpenMixin:
         except Exception as exc:
             state.session_error = f"could not open {container}: {_reason(exc)}"
             self.show_snack(state.session_error)
-            # Never re-raise: an exception out of a page.run_task handler lands
-            # in Flet's future callback and becomes a page-error storm.
+            # Never re-raise: an exception out of a page.run_task handler becomes a page-error storm in Flet.
             logger.exception("Could not open shell (options) for %s", container)
             return
         state.active_session = entry.key
@@ -119,7 +105,7 @@ class SessionOpenMixin:
         await asyncio.to_thread(self.session_manager.close, session_key)
         if state.active_session == session_key:
             state.active_session = None
-        await self._update_fgs()  # stops only when no shells AND no displays remain
+        await self._update_fgs()  # stops only when no shells and no displays remain
         await self.ad_service.show_interstitial()
 
     async def shutdown(self, *, terminate: bool = True) -> None:
@@ -175,13 +161,7 @@ class SessionOpenMixin:
                 os._exit(0)
 
     def shutdown_sync(self) -> None:
-        """Atexit teardown: synchronous only.
-
-        Scheduling asyncio work (or page.run_task/wakelock) here runs after the
-        interpreter starts shutting down and raises "cannot schedule new
-        futures". The normal in-app shutdown does the async services; this only
-        guarantees the X servers and guest PTYs are gone.
-        """
+        """Atexit teardown: synchronous only; scheduling asyncio here raises 'cannot schedule new futures'."""
         manager = getattr(self, "desk_manager", None)
         if manager is not None:
             try:

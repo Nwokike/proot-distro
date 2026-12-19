@@ -20,10 +20,7 @@ from services import container_files_service
 
 
 async def handle_paste_image(page: ft.Page, container: str, guest_dir: str, refresh) -> None:
-    """Paste a clipboard IMAGE into the container as a PNG file.
-
-    `Clipboard.get_image()` is Flet's Android/iOS/web API; bytes go straight to
-    the files service (no base64 round-trip)."""
+    """Paste a clipboard image into the container as a PNG file."""
     import time
 
     from components.snack import show_snack
@@ -54,9 +51,7 @@ async def handle_paste_image(page: ft.Page, container: str, guest_dir: str, refr
 def preview_file(page: ft.Page, container: str, file_path: str) -> None:
     folder = posixpath.dirname(file_path) or "/"
     name = posixpath.basename(file_path)
-    # Quoted, and every run uses the FILE'S folder as its working directory, so
-    # ./name resolves even outside /root (device 2026-11-17). The editable
-    # command lives in the Run dialog, so this preview stays: buttons + file.
+    # Runs in the file's folder so ./name resolves; the editable command lives in the Run dialog.
     command = shlex.quote(f"./{name}")
 
     async def _read() -> None:
@@ -112,10 +107,7 @@ def preview_file(page: ft.Page, container: str, file_path: str) -> None:
                     return
 
                 async def _open_and_write() -> None:
-                    # The shell starts in the file's folder; wait until it is
-                    # actually ready before typing (a proot shell can take
-                    # seconds on emulated images, which the old fixed 1.5 s
-                    # delay silently missed).
+                    # Wait until the shell is ready before typing: a proot shell can take seconds on emulated images.
                     await controller.open_session_with_options(container, {"work_dir": folder})
                     from core.state import state
 
@@ -131,9 +123,7 @@ def preview_file(page: ft.Page, container: str, file_path: str) -> None:
 
                 page.run_task(_open_and_write)
 
-            # Three buttons, then the file. The run controls sit at the TOP of
-            # the dialog body (owner ruling 2026-11-17): the soft keyboard can
-            # push bottom actions out of reach, and Run is the primary action.
+            # Run controls sit at the top of the dialog body: the soft keyboard can push bottom actions out of reach.
             run_actions = ft.Row(
                 controls=[
                     ft.FilledButton(
@@ -329,13 +319,7 @@ async def handle_download(
     set_selected_items: Callable[[set[str]], None],
     set_selection_mode: Callable[[bool], None],
 ) -> None:
-    """Download selected files/folders to a staged path, then hand them over.
-
-    Writing to /storage/emulated/0/Download needs a storage permission this app
-    does not request (the write just failed), so on mobile the export is staged
-    in app storage and offered through the system share sheet — no permission,
-    and the user picks the real destination. Folders are zipped first. A
-    progress dialog (ProgressBar + status) shows while it runs."""
+    """Download selected files/folders: stage in app storage and offer through the share sheet."""
     if not selected_items:
         return
     from components.snack import show_snack
@@ -411,9 +395,7 @@ async def handle_download(
                             title=f"{container}: {default_name}",
                         )
                         show_snack(page, "ready: choose where to save it")
-                        # The staged copy has done its job; remove it after the
-                        # receiving app has had time to read it (no more orphan
-                        # exports sitting in temp until the 24h sweep).
+                        # Remove the staged copy after the receiving app has read it.
                         page.run_task(_remove_later, local_path)
                     except Exception as exc:
                         show_snack(page, f"export staged at {local_path} ({exc})")

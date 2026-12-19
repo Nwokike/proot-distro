@@ -1,4 +1,4 @@
-"""PulseAudio config + daemon argv + the mic permission."""
+"""PulseAudio configuration and command construction."""
 
 from __future__ import annotations
 
@@ -27,13 +27,7 @@ def write_pulse_config(
     mic_format: str = "",
     mic_channels: int = 0,
 ) -> Path:
-    """The daemon script: load OUR modules by absolute path (the compiled module
-    dir is the Termux prefix, which does not exist in the app) and serve guests
-    on the shared loopback only.
-
-    Options map to real module args: `latency=` (ms; 0 = AAudio's own
-    buffer-derived value) and `pm=` (AAudio performance-mode offset — 2 is
-    LOW_LATENCY) for the sink; the mic source is loaded only when enabled."""
+    """Write the PulseAudio script that loads bundled modules by absolute path and serves loopback TCP."""
     pa_dir = runtime / "pulse"
     pa_dir.mkdir(parents=True, exist_ok=True)
     sink_args = " sink_name=output"
@@ -45,13 +39,10 @@ def write_pulse_config(
     if no_close_hack:
         sink_args += " no_close_hack=1"
     lines = [
-        # speakers (AAudio — the OpenSL ES sink broke on Android 16)
         f"load-module {module_path('module-aaudio-sink.so')}{sink_args}",
-        # fallback when the device audio stack refuses the sink above
         f"load-module {module_path('module-null-sink.so')} sink_name=fallback",
     ]
     if mic:
-        # microphone (guest apps record through PULSE_SERVER)
         mic_args = " source_name=mic"
         for key, value in (
             ("rate", int(mic_rate)),
@@ -64,7 +55,6 @@ def write_pulse_config(
         lines.append(f"load-module {module_path('module-sles-source.so')}{mic_args}")
         lines.append("set-default-source mic")
     lines.append(
-        # serve guest apps over loopback TCP
         f"load-module {module_path('module-native-protocol-tcp.so')}"
         f" port={PULSE_TCP_PORT} listen=127.0.0.1"
         " auth-ip-acl=127.0.0.1 auth-anonymous=1"
@@ -86,12 +76,10 @@ def pulseaudio_command(
     mic_channels: int = 0,
     resample_method: str = "",
 ) -> tuple[list[str], dict[str, str]]:
-    """The PulseAudio daemon argv + env (one app-wide daemon; the manager starts
-    it with the first display and stops it with the last). -n skips the missing
-    system default.pa; -F runs ours, which loads every module by absolute path.
-    `mic`/`latency_ms`/`pm` configure the module lines (see write_pulse_config).
-    The controller must obtain the RECORD_AUDIO grant before passing mic=True;
-    this layer cannot await an Android permission dialog."""
+    """Return the PulseAudio daemon argv and environment.
+
+    The caller must obtain RECORD_AUDIO permission before enabling the mic.
+    """
     binary = pulseaudio_binary()
     runtime = storage_paths.support_root() / "runtime"
     script = write_pulse_config(
@@ -107,7 +95,6 @@ def pulseaudio_command(
     )
     env = _payload_env(binary.parent)
     pa_libs = ensure_pa_libs()
-    # libcrypto-free linker path (see ensure_pa_libs)
     env["LD_LIBRARY_PATH"] = str(pa_libs)
     argv = [
         str(binary),

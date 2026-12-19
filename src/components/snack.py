@@ -1,9 +1,4 @@
-"""Snack bars that can never strand the screen or render unreadable.
-
-Uses floating SnackBar overlay pattern matching CollabShell / KTV Player standard:
-appended directly to page.overlay so it never competes with or corrupts the
-page._dialogs modal stack.
-"""
+"""Snack bars shown on page.overlay so they never touch the dialog stack."""
 
 from __future__ import annotations
 
@@ -23,8 +18,6 @@ def show_snack(page: ft.Page | None, message: str) -> None:
         return
     try:
         snack = ft.SnackBar(
-            # theme.text() is paired with the surface palette in BOTH modes —
-            # a hardcoded white made the toast unreadable in light mode.
             content=ft.Text(message, color=theme.text(), size=tokens.FONT_SM),
             bgcolor=theme.surface_alt(),
             behavior=ft.SnackBarBehavior.FLOATING,

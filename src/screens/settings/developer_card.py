@@ -26,8 +26,7 @@ def build_developer_card(
     on_full_log,
     on_report=None,
 ) -> ft.Control:
-    """Rows carry their live value; the log tail is the value of Debugging
-    output, not a button that hides it behind a dialog."""
+    """Developer settings rows with an inline debugging log."""
     debug_box = ft.Container(
         content=ft.Column(
             controls=[
@@ -122,8 +121,6 @@ def build_developer_card(
                 stacked=narrow,
             ),
             ft.Divider(height=tokens.HAIRLINE, color=theme.glass_border()),
-            # CollabShell's row shape (execution_section.py): icon, title +
-            # italic live summary, one Manage button.
             _setting_row(
                 ft.Icons.TUNE_ROUNDED,
                 "Default environment",

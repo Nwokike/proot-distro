@@ -54,12 +54,7 @@ def house_field(
     font_family: str | None = None,
     bgcolor: str | None = None,
 ) -> ft.TextField:
-    """The ONE house input: a filled, borderless rounded surface.
-
-    Material 3's filled field instead of the outlined box the owner rejected
-    everywhere — same visual family as the SearchBar the app already uses
-    (bar_bgcolor = glass). No outline, one tinted fill, house radius.
-    """
+    """Filled, borderless rounded input."""
     return ft.TextField(
         label=label,
         hint_text=hint,
@@ -87,8 +82,7 @@ def house_field(
         filled=True,
         bgcolor=bgcolor,
         fill_color=ft.Colors.with_opacity(tokens.FIELD_FILL_OPACITY, theme.text()),
-        # Rounded fill, no visible outline: a zero-width side on an outline
-        # border. (`border_radius=` alone is deprecated in Flet 1.1.)
+        # Zero-width outline side: `border_radius=` alone is deprecated in Flet 1.1.
         border=ft.OutlineInputBorder(
             border_radius=tokens.RADIUS_MD,
             side=ft.BorderSide(0),
@@ -102,11 +96,7 @@ def house_field(
 
 
 def switch_row(label: str, value: bool, on_change, *, tooltip: str = "") -> ft.Control:
-    """The ONE house toggle: Material's Switch at house scale + a compact label.
-
-    Material's default Switch is ~60x40 dp and dominated every row (owner
-    ruling 2026-11-15); `scale` is a real property, so nothing is faked.
-    """
+    """Material Switch at compact scale with a label."""
     return ft.Row(
         controls=[
             ft.Switch(
@@ -133,12 +123,7 @@ def search_field(
     expand: bool = True,
     autofocus: bool = False,
 ) -> ft.SearchBar:
-    """The ONE search input — Flet's SearchBar in the home bar's shape.
-
-    The owner's ruling: search is NOT a text field. Wherever the app searches
-    (Home install/search, Files filter, Help) it uses this control: glass fill,
-    house border, no leading icon, compact text.
-    """
+    """Search input shared by Home, Files and Help."""
     return ft.SearchBar(
         value=value,
         bar_hint_text=hint,
@@ -203,9 +188,7 @@ def no_containers_empty_state() -> ft.Control:
 
 
 def containers_required_empty_state(page=None, ad_slot: str = AD_SLOT_NO_CONTAINERS) -> ft.Control:
-    """The ONE no-container state for Files AND Terminal — the Files empty
-    state (icon + title + message) with the banner ad row beneath, so both
-    tabs show the identical thing instead of hardcoded copies."""
+    """No-container state with a banner ad, shared by Files and Terminal."""
     from components.banner_ad import pooled_banner_ad
 
     return ft.Column(
@@ -231,13 +214,10 @@ def pill_dropdown(
     tooltip: str = "",
     labels: dict[str, str] | None = None,
 ) -> ft.Control:
-    """A tiny pill dropdown — CollabShell's model_pill pattern
-    (components/model_pill.py): PopupMenuButton whose face is a small pill
-    (icon + elided label + chevron), not a big rectangle.
+    """Compact pill dropdown.
 
-    `labels` maps an option value to the text shown for it (the value itself is
-    still what `on_select` receives), so real option keys stay exact while the
-    face stays readable."""
+    `labels` maps an option value to the text shown for it; `on_select` still
+    receives the value itself."""
     text_for = labels or {}
 
     def _text(opt: str) -> str:
@@ -283,10 +263,7 @@ def pill_dropdown(
 
     def _select(opt: str) -> None:
         on_select(opt)
-        # An imperative dialog owns mutable controls, so update the face and
-        # checkmarks in place. A control returned by @ft.component is frozen:
-        # its owner re-renders from the state that on_select just changed, so
-        # the mutation below must not escape as an error.
+        # Imperative dialogs own mutable controls; a @ft.component's control is frozen and raises.
         try:
             face.value = _text(opt)
             button.items = _items(opt)

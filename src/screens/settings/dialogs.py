@@ -1,8 +1,4 @@
-"""Settings dialogs as module-level functions (moved out of SettingsView).
-
-Each takes its dependencies explicitly (page / state bits / callbacks) so the
-component in __init__.py stays a thin assembly of cards + rows.
-"""
+"""Settings dialog helpers."""
 
 from __future__ import annotations
 
@@ -84,8 +80,7 @@ def open_linux_user(page: ft.Page, methods) -> None:
 
 
 def open_debugging_output(page: ft.Page) -> None:
-    """The full diagnostic log (Settings shows the last 20 lines inline): app
-    logs in a green on-dark monospace box, with Copy / Clear / Close."""
+    """Show the full diagnostic log dialog."""
     from core.logger_handler import in_memory_log_handler
     from core.shared_services import launch_url
 
@@ -116,7 +111,7 @@ def open_debugging_output(page: ft.Page) -> None:
         page.run_task(_do_copy)
 
     def _report(_e):
-        """Copy the logs, then open the issue tracker: paste and send."""
+        """Copy the logs and open the issue tracker."""
         from components.snack import show_snack
 
         async def _do_report():
@@ -129,8 +124,6 @@ def open_debugging_output(page: ft.Page) -> None:
         page.run_task(_do_report)
 
     def _clear_logs(_e):
-        # Reopen the dialog so the log re-renders fresh (the house guard
-        # forbids imperative control mutations in screens/).
         in_memory_log_handler.clear_logs()
         with contextlib.suppress(Exception):
             page.pop_dialog()
@@ -301,7 +294,6 @@ def open_storage_detail(page: ft.Page, methods) -> None:
 
 def open_probe_dialog(page: ft.Page, probe_passed: bool, probe_summary: str, check_probe) -> None:
     async def _force_check_probe() -> None:
-        # The explicit "check" always re-probes (bootstrap_env is memoized).
         await check_probe(True)
 
     page.show_dialog(
@@ -348,7 +340,7 @@ def open_licenses(page: ft.Page) -> None:
 
 
 def confirm_exit(page: ft.Page, on_yes) -> None:
-    """Exit kills every shell and display, so it asks first."""
+    """Confirm app exit."""
 
     def _yes(_e) -> None:
         page.pop_dialog()
@@ -421,7 +413,7 @@ def confirm_remove_cached(page: ft.Page, identifier: str, on_yes) -> None:
 
 
 def confirm_simple(page: ft.Page, title: str, body: str, label: str, on_yes) -> None:
-    """A one-step destructive confirmation (sweep/build-cache parity)."""
+    """A one-step destructive confirmation."""
 
     def _yes(_e) -> None:
         page.pop_dialog()

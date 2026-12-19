@@ -20,9 +20,7 @@ logger = logging.getLogger(__name__)
 class DistroActions:
     @staticmethod
     def _derive_container_name(image_ref: str) -> str:
-        """Derive a valid container name from an image ref — mirrors upstream
-        proot_distro.helpers.docker.refs.derive_alias: take the last path
-        component after '/', strip the tag. 'archlinux/archlinux' -> 'archlinux'."""
+        """Derive a container name from an image ref (last path component, no tag)."""
         repo = image_ref.strip().split("@")[0].split(":")[0]
         return repo.rsplit("/", 1)[-1]
 
@@ -43,9 +41,7 @@ class DistroActions:
         if await asyncio.to_thread(self.proot.busy_locks):
             state.busy_note = "another install is already running"
             return
-        # Sanitize: a container name must never contain '/' (upstream
-        # require_valid_name rejects it). Derive from the image ref if the
-        # user left the name blank or typed an invalid one.
+        # Container names must not contain '/'; derive from the image ref when needed.
         if not name.strip() or "/" in name:
             name = self._derive_container_name(image)
         state.installing = name or image
@@ -59,10 +55,7 @@ class DistroActions:
 
         def _apply_line(line: str) -> None:
             clean = line.strip()
-            # Assign new list objects for every line: the rows previously
-            # mutated `state.install_logs` in place, which does not notify
-            # `@ft.observable` and therefore did not reliably repaint the
-            # progress dialog/banner.
+            # Reassign lists so observable state updates listeners.
             state.install_stage = clean
             if clean:
                 state.install_logs = [*state.install_logs[-tokens.INSTALL_LOG_MAX_LINES :], clean]
@@ -75,8 +68,6 @@ class DistroActions:
             from core import tokens as _t
 
             if logs_ctrl is not None:
-                # Incremental append: rebuilding 60 Text controls per line was
-                # O(n) control churn on every install chunk.
                 logs_ctrl.controls.append(
                     ft.Text(
                         clean,
@@ -137,8 +128,6 @@ class DistroActions:
             installed_now = state.installing
             state.installing = None
             await self.refresh_containers()
-            # Close the install progress modal automatically when done, unless
-            # the user already minimized it into the background banner.
             if not state.install_dialog_minimized:
                 self.page.pop_dialog()
             dialog = getattr(self.page, "_install_dialog", None)
@@ -158,9 +147,7 @@ class DistroActions:
 
     @staticmethod
     def _remember_install(container: str, image: str, arch: str | None, insecure: bool) -> None:
-        """Record how the container was installed. Reset must reproduce the
-        SAME install — upstream's reset re-pulls with TLS verification and
-        cannot carry --allow-insecure (device audit 2026-11-14)."""
+        """Record install options so reset can reproduce the same install."""
         import json
 
         from core import storage_paths
@@ -212,12 +199,8 @@ class DistroActions:
                 state.active_session = None
 
     async def _drop_unshared_image(self, removed: str, meta: dict) -> None:
-        """After Remove, delete the cached image if no other container uses it.
-
-        Legacy containers may have no app-install.json; if any other container's
-        image is unknown, keep the cache rather than risk deleting a shared
-        image it still needs for reset/reinstall.
-        """
+        """Delete a cached image after removal only when no other container uses it."""
+        # If another container's image is unknown, keep the cache to avoid breaking reset/reinstall.
         image = str(meta.get("image") or "").strip()
         if not image:
             return
@@ -237,12 +220,29 @@ class DistroActions:
         except Exception as exc:
             logger.debug("cached image cleanup for %s failed: %s", image, exc)
 
+    async def _forget_desktop_selection(self, name: str) -> None:
+        """Drop a container's saved desktop selection and persist the change."""
+        import json
+
+        from core.constants import PREF_DESKTOP_SELECTION
+
+        selection = dict(state.desktop_selection or {})
+        if selection.pop(name, None) is None:
+            return
+        state.desktop_selection = selection
+        prefs = getattr(self, "prefs", None)
+        if prefs is not None:
+            try:
+                await prefs.set(PREF_DESKTOP_SELECTION, json.dumps(selection))
+            except Exception as exc:
+                logger.debug("desktop selection cleanup failed: %s", exc)
+
     async def _forget_container_data(self, name: str) -> None:
-        """Manual presets and per-container selections for a removed Linux."""
+        """Remove stored presets and selections for a deleted container."""
         import json
 
         from core import probe_cache
-        from core.constants import PREF_APP_PRESETS, PREF_DESKTOP_SELECTION
+        from core.constants import PREF_APP_PRESETS
 
         presets = [
             item for item in (state.app_presets or []) if str(item.get("container") or "") != name
@@ -262,15 +262,7 @@ class DistroActions:
         stamps.pop(name, None)
         state.detected_apps_at = stamps
         probe_cache.drop("apps", name)
-        selection = dict(state.desktop_selection or {})
-        selection.pop(name, None)
-        state.desktop_selection = selection
-        prefs = getattr(self, "prefs", None)
-        if prefs is not None:
-            try:
-                await prefs.set(PREF_DESKTOP_SELECTION, json.dumps(selection))
-            except Exception as exc:
-                logger.debug("desktop selection cleanup failed: %s", exc)
+        await self._forget_desktop_selection(name)
 
     async def remove_container(self, name: str) -> None:
         meta = self._install_metadata(name)
@@ -349,9 +341,8 @@ class DistroActions:
             from services import user_service
 
             invalidate_display_support(name)
-            # Reset installs a fresh image, so the recorded Linux user and its
-            # home are gone. Recreate it instead of leaving the card pointing
-            # at a user that no longer exists.
+            await self._forget_desktop_selection(name)
+            # Reset installs a fresh image, so recreate the recorded Linux user.
             selected = user_service.container_default(name)
             if selected and selected != "root" and not user_service.user_exists(name, selected):
                 created = await self.create_linux_user(name, selected)

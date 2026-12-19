@@ -50,8 +50,7 @@ class SessionListingMixin:
             lambda value: signal.update(value=value),
             tooltip="Signal sent by Stop and Stop all",
         )
-        # Upstream accepts any signal name/number — a free-text field keeps the
-        # full surface reachable (e.g. numeric 9 or a rare name).
+        # Upstream accepts any signal name or number, so the free-text field stays.
         from components.ui import house_field
 
         signal_custom = house_field(
@@ -169,19 +168,14 @@ class SessionListingMixin:
         )
 
     async def start_x_display(self, key: str) -> None:
-        """Start a bare X display for this shell's container and inject its
-        environment INTO THE LIVE SHELL — GUI apps then just run here
-        (`firefox` with no tab switch; device 2026-11-14: shells had no
-        DISPLAY). The display also appears on the Display tab; tap Open to show the native window."""
+        """Start a bare X display and inject its environment into the live shell."""
 
         entries = getattr(self.session_manager, "entries", {}) or {}
         entry = entries.get(key)
         if entry is None or getattr(entry, "session", None) is None:
             self.show_snack("open a shell first")
             return
-        # If the shell was opened with --shared-tmp, the guest /tmp is the app
-        # shared dir; the X socket must be created there or the shell cannot see
-        # it. The session entry keeps the login options it was opened with.
+        # With --shared-tmp the guest /tmp is the app-wide shared dir; the X socket must live there too.
         entry_opts = dict(getattr(entry, "options", None) or {})
         shared_tmp = bool(entry_opts.get("shared_tmp"))
         session = await self.start_display(
@@ -189,10 +183,7 @@ class SessionListingMixin:
         )
         if session is None or session.status is not desk_service.DeskStatus.RUNNING:
             return
-        # Source THIS session's env file (not manager.guest_display_env, which
-        # deterministically prefers an app display and would hand the shell the
-        # wrong DISPLAY when several displays run). Ctrl-U clears anything
-        # half-typed at the prompt so the line is executed, not appended.
+        # Source this session's env file, not guest_display_env (wrong DISPLAY with several displays). Ctrl-U clears a half-typed prompt.
         try:
             entry.session.write(f"\x15. /tmp/x11/env-{session.display}\n".encode())
         except Exception as exc:

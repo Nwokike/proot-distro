@@ -1,7 +1,4 @@
-"""In-memory ring buffer logging handler and telemetry for the diagnostic terminal.
-
-Mirrors Sherlock / KTV-Player / DDGS MemoryLogHandler pattern.
-"""
+"""In-memory ring-buffer logging handler for the in-app diagnostic view."""
 
 from __future__ import annotations
 

@@ -78,6 +78,13 @@ CHANGELOG: dict[str, str] = {
         "• Long-press the app icon for Terminal <container> and Desktop <container> shortcuts, each with its own icon; pinned app shortcuts still open the display directly\n"
         "• Files upload streams from the picked file with real progress, so large uploads no longer hang or run out of memory"
     ),
+    "2.1.1": (
+        "• Display settings such as Scaled 150% apply to the next display without closing the app: the X11 window re-reads the settings file every time it starts\n"
+        "• A pinned app shortcut, and the launcher's Desktop <container> action, open the app, bring up the display and then put the app's own screen away; the display keeps running, and the app icon or the notification brings the app back. The in-between page with Open app is gone. Opening a desktop by tapping inside the app keeps the app open\n"
+        "• A saved desktop choice is no longer treated as an installed desktop: after Reset, or when the desktop was removed in the terminal, the card offers Install desktop instead of starting a command that is not there. Reset drops the saved choice, and restoring a backup refreshes what the cards know\n"
+        "• Dark mode uses a lifted brand blue (#4067E7) for primary buttons and accents instead of the generic light blue\n"
+        "• A display whose start command is missing says <command> is not installed in <container> instead of exiting with code 127"
+    ),
     "1.2.0": (
         "• Display engine rebuilt: TigerVNC's X server (Xvnc) runs INSIDE the app\n"
         "• Audio out and microphone for guest apps (PulseAudio, per-display bus)\n"

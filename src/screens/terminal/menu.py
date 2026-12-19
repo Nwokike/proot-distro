@@ -1,9 +1,4 @@
-"""Terminal FAB (page-level floating action button) + new-session sheet.
-
-Mirrors CollabShell's `build_session_fab`: a mini FAB wrapping a
-PopupMenuButton, with grouped items (bold disabled headers, checked theme
-presets) — no hamburger in the header.
-"""
+"""Terminal FAB menu and new-session sheet."""
 
 from __future__ import annotations
 
@@ -16,14 +11,11 @@ from core.state import state
 from screens.terminal.wiring import copy_selection
 from screens.terminal_controls import _THEME_PRESETS, _confirm_close, _theme_name
 
-# Terminal escape sequences: CSI (\x1b[…m], cursor moves, [6n replies, [J
-# clears), OSC (window title), charset shifts and lone ESC+char. The scrollback
-# is the RAW PTY stream, so prompts repeat and every escape the shell/terminal
-# exchanged sits in it — the readable copy strips all of it.
+# Scrollback is raw PTY output, so readable copies strip terminal escape sequences.
 _ANSI_RE = re.compile(
-    r"\x1b\[[0-?]*[ -/]*[@-~]"  # CSI … final byte
-    r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?"  # OSC … BEL or ST
-    r"|\x1b[=>cNOM78]"  # keypad / charset / RIS singles
+    r"\x1b\[[0-?]*[ -/]*[@-~]"  # CSI
+    r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?"  # OSC
+    r"|\x1b[=>cNOM78]"  # single-char escapes
 )
 
 _THEME_ICONS = {
@@ -39,25 +31,15 @@ def strip_ansi(text: str) -> str:
 
 
 def show_full_output_dialog(page: ft.Page, entry) -> None:
-    """Copy FULL OUTPUT — the whole scrollback, not just what's on screen.
-
-    flet-terminal's native select_all only reaches the rendered viewport on
-    device, and the package exposes no buffer-dump API — but we own every
-    byte: SessionEntry.scrollback holds the complete PTY stream (capped at
-    SCROLLBACK_BYTES). Decode it, strip the escape-sequence noise ([6n
-    cursor queries, [J clears, SGR colors), then hand the clean text to the
-    clipboard."""
+    """Show the full scrollback text and copy it to the clipboard."""
     raw = b"".join(entry.scrollback)
     text = strip_ansi(raw.decode("utf-8", "replace"))
-    # Collapse the blank runs the stripped clears leave behind.
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
 
     def _copy(_e) -> None:
         from components.snack import show_snack
 
-        # The ONE app-wide Clipboard (mounted by shared_services) — a fresh
-        # ft.Clipboard() is an unmounted Service and its set() raises while
-        # the snack still claims success (device audit 2026-11-13).
+        # Use the app-wide mounted Clipboard service; a fresh Clipboard() is unmounted and set() fails.
         clipboard = getattr(page, "clipboard", None)
         if clipboard is None:
             show_snack(page, "clipboard unavailable")
@@ -110,8 +92,7 @@ def _header(label: str) -> ft.PopupMenuItem:
 
 
 def _clear_terminal(entry, mt) -> None:
-    """Real clear, CollabShell's way: Ctrl+L to the shell (clears screen and
-    redraws the prompt at top) plus a widget-side buffer/scrollback clear."""
+    """Clear the terminal widget and retained scrollback, then ask the shell to redraw."""
     from screens.terminal_controls import _write
 
     _write(entry, b"\x0c")
@@ -134,8 +115,7 @@ def build_terminal_fab(
     mt = entry.mt
 
     def _mt(fn):
-        """Run a widget action only when the terminal exists (flet-terminal can
-        be absent; the pane says so and the FAB must not raise)."""
+        """Run a widget action only when the terminal exists."""
 
         def _go(_e):
             if mt is not None:
@@ -143,10 +123,7 @@ def build_terminal_fab(
 
         return _go
 
-    # The REAL current theme: an explicit choice on this entry wins over the
-    # saved default, which wins over the app-mode fallback. Reading
-    # _theme_name() first made the menu show "Colab Light" while the terminal
-    # was actually Matrix Green.
+    # Explicit entry/default theme takes precedence over the app-mode fallback.
     cur_theme = (
         getattr(entry, "terminal_theme", "")
         or str((getattr(state, "terminal_settings", None) or {}).get("theme") or "")
@@ -158,8 +135,6 @@ def build_terminal_fab(
         def _go(_e):
             if mt is not None:
                 mt.set_theme(name)
-            # Persist the choice (per entry + as the default) and refresh the
-            # menu so its check mark follows immediately.
             entry.terminal_theme = name
             state.terminal_settings = {
                 **(getattr(state, "terminal_settings", None) or {}),
@@ -253,17 +228,13 @@ def build_terminal_fab(
 
 
 def _open_help(page: ft.Page, methods) -> None:
-    """The in-session Help entry — the header (and its help icon) is hidden
-    while a shell owns the screen, so the reference must be reachable here."""
     from screens.help import show_help_sheet
 
     show_help_sheet(page, methods)
 
 
 def open_new_session_sheet(page: ft.Page, methods, manager) -> None:
-    """New Terminal: every installed container — one already running gets a
-    SECOND shell on the same container (tmux-style; no artificial cap,
-    the OS fd/memory limits are the only bound)."""
+    """Show the installed containers available for a new terminal shell."""
     installed = [r.get("name", "") for r in state.containers if r.get("name")]
     if not installed:
         page.show_dialog(

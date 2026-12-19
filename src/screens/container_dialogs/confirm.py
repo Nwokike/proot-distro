@@ -44,10 +44,7 @@ def ask_remove(page: ft.Page, methods, container: str) -> None:
     def _yes(_e) -> None:
         page.pop_dialog()
         should_clean = bool(clean_cache_cb.value)
-        # The image this container came from — read BEFORE removal, then drop
-        # its cached manifest/blobs. The old flow ran clear-cache --orphan,
-        # which KEEPS every blob a cached image references, so the checkbox
-        # was inert (device audit 2026-11-14).
+        # Read the image ref before removal so the cached image can be dropped after.
         from core.state import state as _state
 
         image_ref = next(
@@ -96,10 +93,7 @@ def ask_remove(page: ft.Page, methods, container: str) -> None:
 
 
 def _confirm_restore(page: ft.Page, methods) -> None:
-    """A restore REPLACES the container's filesystem with the archive's.
-
-    Upstream's restore destroys the target rootfs before extracting, so this
-    is a destructive action that needs an explicit confirmation."""
+    """Confirm restore; restore replaces the container filesystem with the archive."""
 
     def _choose(_e) -> None:
         page.pop_dialog()

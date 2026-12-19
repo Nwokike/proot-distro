@@ -1,11 +1,8 @@
-"""Process-exit containment for in-process upstream calls (D-027).
+"""Process-exit containment for in-process upstream calls.
 
-In a packaged Flet app the build template patches sys.exit = flet_exit,
-which posts the exit code to the Dart exit bridge and RETURNS instead of
-raising — so on device any sys.exit(...) kills the whole app with that
-code, uncatchable. While an upstream handler runs in-process we swap
-sys.exit / os.exec* / os._exit for raising stubs (refcounted, restored
-afterwards) (D-027, D-028).
+In the packaged app, sys.exit may be replaced by a host bridge that exits the process without
+raising SystemExit. This guard temporarily replaces exit/exec hooks so upstream code cannot
+terminate or replace the app process during an in-process call.
 """
 
 from __future__ import annotations
@@ -16,17 +13,11 @@ import threading
 
 
 class ProotUnavailable(RuntimeError):
-    """proot-distro cannot run on this interpreter (desktop Windows, no grp shim)."""
+    """Raised when proot-distro cannot be used in the current runtime."""
 
 
-# In a packaged Flet app the build template patches `sys.exit`
-# (lib/python.dart: `sys.exit = flet_exit`) into a function that posts the exit
-# code to the Dart exit bridge and RETURNS — it never raises SystemExit, so
-# `except SystemExit` cannot catch it and the whole app process exits with that
-# code (logcat: "Zygote: Process N exited cleanly (0)", no traceback). Upstream
-# login/run end in `sys.exit(0)` / `os.execvpe`; on device both are uncatchable
-# process death. While an upstream handler runs in-process we swap these for
-# raising stubs so every exit/exec path becomes a catchable exception again.
+# In packaged builds sys.exit may be patched to a host bridge that returns without raising SystemExit.
+# Replace exit/exec hooks during in-process upstream calls so exit attempts raise instead of terminating the app.
 _EXEC_NAMES = (
     "execv",
     "execve",
@@ -58,14 +49,10 @@ def _raising__exit(*_args, **_kwargs):
 
 @contextlib.contextmanager
 def _no_process_exit():
-    """Make sys.exit / os.exec* / os._exit raise instead of killing the process.
+    """Make sys.exit / os.exec* / os._exit raise instead of terminating the process.
 
-    Active only while an upstream command_* handler runs in-process; the real
-    (possibly flet-patched) references are restored when the last guarded
-    section exits. Refcounted, so a long install does not block a session open.
-    On desktop this is semantics-identical: the real sys.exit raises anyway.
-    subprocess/os.posix_spawn are unaffected (the C _posixsubprocess module
-    calls execv directly, not the patched Python attribute).
+    Active only while an upstream command handler runs in-process. The guard is refcounted so
+    nested uses restore the original hooks when the outermost section exits.
     """
     import sys
 
@@ -95,8 +82,4 @@ def _no_process_exit():
                 _EXIT_STATE["saved"] = None
 
 
-# Upstream login/run end in os.execvpe when get_proot_cmd is False, which would
-# replace the whole app process with proot — a clean, traceless disappearance
-# on device. In-process calls to these handlers must print the command line
-# instead (get_proot_cmd=True); the PTY session spawns it. _run_command refuses
-# get_proot_cmd=False outright.
+# login/run with get_proot_cmd=False end in os.execvpe and would replace the app process.

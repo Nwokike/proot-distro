@@ -1,12 +1,4 @@
-"""The shell login-option sheet.
-
-Every option here is one upstream login flag, and every one is validated
-against the CONTAINER before a session is created: the user must exist in its
-/etc/passwd (upstream resolves `--user` there and exits 1 otherwise), the work
-directory must exist in its rootfs, binds must point at real host paths, and
-`--emulator` must be a real QEMU binary. Nothing is offered that cannot run,
-and nothing fails as a raw traceback.
-"""
+"""Shell login-option dialog."""
 
 from __future__ import annotations
 
@@ -31,12 +23,7 @@ def _multiline(label: str, hint: str) -> ft.TextField:
 
 
 def option_error(container: str, users: list[dict], values: dict) -> str | None:
-    """Validate the sheet's values against the container before any proot run.
-
-    Returns a user-facing sentence, or None when every option can work.
-    Upstream resolves `--user` in the container's /etc/passwd (exit 1 when the
-    name is unknown), chdirs into `--work-dir`, binds host paths as given and
-    execs `--emulator` — so each is checked here against the same sources."""
+    """Return a user-facing validation error, or None when the options are usable."""
     names = [u["name"] for u in users] or ["root"]
     user = str(values.get("user") or "root").strip()
     name = user.split(":", 1)[0]
@@ -98,7 +85,6 @@ def ask_shell_options(page: ft.Page, methods, container: str) -> None:
     bind = _multiline("Bind (-b HOST[:GUEST])", "one per line")
 
     def _toggle(label: str) -> ft.Switch:
-        """House toggle: the scaled switch with a compact label in front."""
         sw = ft.Switch(value=False, scale=tokens.SWITCH_SCALE)
         toggle_rows[label] = ft.Row(
             controls=[ft.Text(label, size=tokens.FONT_XS, color=theme.text()), sw],

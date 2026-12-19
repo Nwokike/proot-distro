@@ -28,13 +28,7 @@ class AudioMixin:
         mic_channels: int = 0,
         resample_method: str = "",
     ) -> bool:
-        """One app-wide daemon; returns whether the requested shape is live.
-
-        The first display configures it; a LATER display that asks for a
-        different audio shape (mic on/off, AAudio latency/performance) makes
-        the daemon restart with the new configuration — otherwise those
-        controls would be silently inert until every display stopped (device
-        audit 2026-11-14: first-display-wins)."""
+        """Start the app-wide PulseAudio daemon, restarting it if the requested audio shape differs."""
         config = (
             bool(mic),
             int(latency_ms),
@@ -46,9 +40,8 @@ class AudioMixin:
             int(mic_channels),
             str(resample_method),
         )
-        # Serialize start/stop/reconfigure: two displays starting at once could
-        # otherwise spawn two daemons and orphan one on port 4713. The liveness
-        # read happens INSIDE the lock so a waiter cannot act on a stale view.
+        # Serialize start/stop/reconfigure so concurrent displays cannot spawn two daemons.
+        # Liveness is read inside the lock to avoid acting on a stale view.
         with self._pulse_lock:
             alive = self._pulse_process is not None and self._pulse_process.poll() is None
             if alive:
@@ -107,7 +100,7 @@ class AudioMixin:
                 except OSError:
                     pass
                 try:
-                    process.wait(timeout=2.0)  # port must be free before a restart
+                    process.wait(timeout=2.0)  # Port must be free before a restart.
                 except subprocess.TimeoutExpired:
                     try:
                         os.killpg(process.pid, signal.SIGKILL)

@@ -15,6 +15,11 @@ def test_light_primary_matches_the_icon_navy():
     assert "#001761" in (ROOT / "src" / "assets" / "icon.svg").read_text(encoding="utf-8")
 
 
+def test_dark_primary_is_the_lifted_brand_navy():
+    assert theme.AppColors.DARK_PRIMARY == "#4067E7"
+    assert theme.AppColors.DARK_PRIMARY != theme.AppColors.ACCENT
+
+
 def test_manual_display_copy_is_used_everywhere():
     sources = (
         "src/screens/container_card.py",

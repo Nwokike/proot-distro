@@ -1,8 +1,4 @@
-"""Install progress modal and sticky banner — real-time distro installation progress.
-
-Provides a live progress modal with streaming log output, a 'Run in Background'
-option, and a sticky top-of-page banner for ongoing and completed installs.
-"""
+"""Install progress modal and sticky banner."""
 
 from __future__ import annotations
 

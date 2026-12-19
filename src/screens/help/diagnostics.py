@@ -1,9 +1,4 @@
-"""Diagnostics text and the share/copy/report actions for the Help sheet.
-
-Split out of the Help package's __init__ (file-size rule). The report path is
-the important one: reproduce the problem, copy the diagnostics, open GitHub
-Issues and paste (device feedback 2026-11-17: "how do I report this?").
-"""
+"""Diagnostics text and share/copy/report actions for the Help sheet."""
 
 from __future__ import annotations
 

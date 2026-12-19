@@ -1,16 +1,4 @@
-"""Environment that makes GUI apps work under proot.
-
-These are runtime switches, not patches:
-- Electron 5+ reads ELECTRON_DISABLE_SANDBOX and appends --no-sandbox itself.
-- Firefox needs its content/RDD/utility sandboxes off under proot, plus the
-  proot-specific MOZ_FAKE_NO_SANDBOX switch (termux/proot#139).
-- Chromium wrappers that honour CHROMIUM_FLAGS get the same treatment.
-- QtWebEngine apps (Falkon, qutebrowser) read QTWEBENGINE_* instead.
-- Glycin's image-loader sandbox cannot run inside proot; its documented
-  GLYCIN_DISABLE_SANDBOX sentinel keeps XFCE's icon path alive.
-- Xlorie is a software X server: force software GL and X11 backends so apps do
-  not try (and fail) to create a GPU/Wayland context.
-"""
+"""Environment that makes GUI apps work under proot: sandbox opt-outs and software GL/X11 backends."""
 
 from __future__ import annotations
 
@@ -32,16 +20,13 @@ PROOT_COMPAT_ENV: dict[str, str] = {
     "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS": "1",
     "WEBKIT_FORCE_SANDBOX": "0",
     "CHROMIUM_FLAGS": "--no-sandbox --disable-dev-shm-usage",
-    # Alpine's /usr/bin/chromium launcher overwrites CHROMIUM_FLAGS from
-    # /etc/chromium/chromium.conf and appends this variable instead.
+    # Alpine's chromium launcher overwrites CHROMIUM_FLAGS and appends this one.
     "CHROMIUM_USER_FLAGS": "--no-sandbox --disable-dev-shm-usage",
-    # QtWebEngine (Falkon, qutebrowser) ignores a plain app argument when the
-    # launcher does not pass one; these are its documented sandbox opt-outs.
+    # QtWebEngine (Falkon, qutebrowser) documented sandbox opt-outs.
     "QTWEBENGINE_DISABLE_SANDBOX": "1",
     "QTWEBENGINE_CHROMIUM_FLAGS": "--no-sandbox --disable-dev-shm-usage",
-    # Glycin (gdk-pixbuf's PNG/SVG loader) starts bwrap, which cannot nest
-    # inside proot; XFCE's libwnck icon fallback aborts without this. The
-    # sentinel is glycin's documented opt-out, not a free-form switch.
+    # Glycin (gdk-pixbuf's image loader) starts bwrap, which cannot nest inside
+    # proot; this sentinel is its documented opt-out.
     "GLYCIN_DISABLE_SANDBOX": "i-know-the-risks",
     "LIBGL_ALWAYS_SOFTWARE": "1",
     "GDK_BACKEND": "x11",
@@ -58,11 +43,7 @@ _removed: set[str] = set()
 
 
 def configure(user_env: dict | None = None, removed: list | None = None) -> None:
-    """Apply the user's overrides and removed built-in keys.
-
-    Called after prefs load and after a save; the effective set is what every
-    shell, display and profile write uses, so edits and removals are real.
-    """
+    """Apply the user's overrides and removed built-in keys."""
     overrides = {
         str(key): str(value) for key, value in (user_env or {}).items() if str(key).strip()
     }

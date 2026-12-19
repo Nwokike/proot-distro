@@ -1,8 +1,4 @@
-"""FilesView — Modular container filesystem explorer matching CollabShell.
-
-Browse, select, upload, download, delete, create folders, and preview files
-within any installed container's filesystem.
-"""
+"""Container filesystem explorer: browse, preview, upload, download, delete and create folders."""
 
 from __future__ import annotations
 
@@ -42,12 +38,7 @@ def FilesView(
     default_container: str | None = None,
     default_path: str = GUEST_HOME,
 ) -> ft.Control:
-    """Container filesystem explorer matching CollabShell's FilesScreen.
-
-    Like the Terminal tab: no container is pre-opened. The screen first shows
-    the installed containers to pick from; only after a pick does the browser
-    open (with a back button returning to the picker).
-    """
+    """Container filesystem explorer; starts on the container picker."""
     page = ft.context.page
     _st, _ = ft.use_state(state)
 
@@ -118,12 +109,9 @@ def FilesView(
             set_selection_mode(True)
 
     if not installed:
-        # The one shared no-container empty state (banner included) — also
-        # used by the Terminal tab; never hardcoded separately.
         return containers_required_empty_state(page, ad_slot=AD_SLOT_FILES_EMPTY)
 
-    # No container open yet — the picker, mirroring the Terminal tab: each
-    # installed container is a card you select to open its filesystem.
+    # No container open yet: show the picker.
     if not selected_container:
         return build_container_picker(
             installed,
@@ -175,8 +163,7 @@ def FilesView(
             )
         )
 
-    # 2. Browser header: back to the container picker, container chips, then
-    # the breadcrumb row (up button + path crumbs).
+    # 2. Browser header: back to the picker, container chips, breadcrumbs.
     nav_row = ft.Row(
         controls=[
             ft.IconButton(
@@ -369,10 +356,7 @@ def FilesView(
 
     return ft.Column(
         controls=[
-            # Banner at the TOP (like Terminal) so the file list expands to the
-            # bottom edge — the owner's ruling: "the space to show the current
-            # files and folders can expand to the edge of the screen". No
-            # nav-bar clearance here: the app shell already owns that below.
+            # Banner at the top so the file list expands to the bottom edge; no nav-bar clearance here (the app shell owns it).
             pooled_banner_ad(AD_SLOT_FILES, page),
             ft.Row(controls=container_chips, scroll=ft.ScrollMode.AUTO, spacing=tokens.SPACE_SM),
             nav_row,

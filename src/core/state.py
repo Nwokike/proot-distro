@@ -77,7 +77,6 @@ class AppState:
     env_removed: list = None
     sandbox_revision: int = 0
     manual_wakelock: bool = False
-    direct_launch: bool = False
     default_username: str = ""
     container_users: dict = None
     storage_containers_bytes: int = 0

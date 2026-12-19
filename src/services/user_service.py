@@ -1,9 +1,8 @@
 """Linux user bootstrap for app-installed containers.
 
-Package provisioning stays root. Interactive terminal/display sessions use a
-real non-root user when one exists, because GUI apps are happier without
-fake-root ownership. The user is created once per container, with sudo as a
-backup admin path; root remains selectable everywhere.
+Package provisioning stays root; interactive terminal and display sessions use
+a real non-root user when one exists, with sudo as backup. Root remains
+selectable everywhere.
 """
 
 from __future__ import annotations
@@ -113,11 +112,8 @@ async def apply_shell_option(container: str, options: dict) -> str | None:
 
 
 async def set_password(container: str, username: str, password: str | None = None) -> dict:
-    """Set the user's optional Linux password and sudo mode.
-
-    A non-empty password makes sudo ask for it. An empty password keeps the
-    account passwordless and configures NOPASSWD sudo. The password is used
-    once and never stored by the app."""
+    """Set the user's optional Linux password and sudo mode: a non-empty
+    password makes sudo ask for it, an empty one keeps NOPASSWD. Never stored."""
     name = normalize_username(username)
     if not name or name == "root":
         return {
@@ -148,7 +144,7 @@ async def set_password(container: str, username: str, password: str | None = Non
 
 
 def _bootstrap_script(username: str, shell: str) -> str:
-    """The account bootstrap script (kept here for existing callers/tests)."""
+    """The account bootstrap script."""
     return user_accounts.bootstrap_script(username, shell)
 
 

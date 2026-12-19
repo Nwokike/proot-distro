@@ -55,7 +55,7 @@ def ask_backup(page: ft.Page, methods, container: str) -> None:
 
 
 def ask_run(page: ft.Page, methods, container: str) -> None:
-    """`proot-distro run` — Entrypoint/Cmd plus args, captured on a PTY."""
+    """Run a container command."""
     args_field = house_field(
         label="Args after -- (appended to Entrypoint, replace Cmd)",
         hint="e.g. -c 'echo hi'  (empty = image default)",

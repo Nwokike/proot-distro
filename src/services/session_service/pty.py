@@ -1,4 +1,4 @@
-"""ProotSession — one guest process on a PTY (device-proven Popen path, D-028)."""
+"""ProotSession — one guest process on a PTY."""
 
 from __future__ import annotations
 
@@ -19,15 +19,12 @@ logger = logging.getLogger(__name__)
 
 
 class ProotSession:
-    """One guest process on a PTY with controlling TTY.
+    """One guest process on a PTY with a controlling TTY.
 
-    Spawn is the M0-spike-proven shape (git@f99c198, D-016.3/D-023.1, ran
-    `apt update` on the owner's phone): `subprocess.Popen` on the slave fd
-    with `preexec_fn` doing `os.setsid()` + `TIOCSCTTY`. `os.posix_spawn`
-    does NOT exist on the Android python-build ("module 'os' has no
-    attribute 'posix_spawn'" on device — D-028), so Popen is the only
-    working path there. setsid makes the child its own process-group
-    leader, so killpg(pid) remains the job-control path.
+    Spawn uses `subprocess.Popen` on the slave fd with `preexec_fn` doing
+    `os.setsid()` + `TIOCSCTTY`: `os.posix_spawn` does not exist on Android's
+    Python build. `setsid` makes the child its own process-group leader, so
+    killpg(pid) is the job-control path.
     """
 
     def __init__(
@@ -52,7 +49,7 @@ class ProotSession:
         return self._process is not None and self._process.poll() is None
 
     def _preexec(self) -> None:
-        """Child process setup: own session + controlling TTY (proven in M0 spike-6)."""
+        """Child process setup: own session + controlling TTY."""
         os.setsid()
         if self._slave_fd is not None:
             import fcntl
@@ -61,11 +58,7 @@ class ProotSession:
             fcntl.ioctl(self._slave_fd, termios.TIOCSCTTY, 0)
 
     def send_signal(self, sig: int) -> None:
-        """Deliver *sig* to the session's whole process group.
-
-        The child setsids in _preexec, so its pid is its group leader and
-        killpg reaches proot and every guest process without touching ours.
-        """
+        """Deliver *sig* to the session's whole process group (the child is its group leader)."""
         process = self._process
         if process is None or process.poll() is not None:
             return
@@ -74,8 +67,7 @@ class ProotSession:
     @staticmethod
     def _signal_process_group(process: subprocess.Popen, sig: int) -> None:
         """killpg first; fall back to the single pid when the group is gone.
-        stop() uses this directly — it clears _process before signaling, so
-        send_signal's None check must not gate it."""
+        stop() clears _process before signaling, so send_signal's check must not gate it."""
         try:
             os.killpg(process.pid, sig)
         except OSError:
@@ -138,9 +130,8 @@ class ProotSession:
                     else:
                         break
             except Exception as exc:
-                # An unexpected read failure must not kill the thread silently:
-                # without this, returncode/_on_exit never fire and the shell
-                # looks alive forever (ghost tab, FGS stuck on).
+                # A read failure must not kill the thread silently: without
+                # this, returncode/_on_exit never fire.
                 logger.warning("pty read loop failed: %r", exc)
             process = self._process
             self.returncode = process.poll() if process else None
@@ -174,12 +165,9 @@ class ProotSession:
     def stop(self) -> None:
         process, self._process = self._process, None
         master_fd, self._master_fd = self._master_fd, None
-        # Terminate the guest FIRST: if the fd close raises (raced close),
-        # teardown must still happen — never let an EBADF skip the kill.
-        # The GROUP signal path (send_signal → killpg) is mandatory here:
-        # proot SIG_IGNs SIGTERM, and SIGKILL on the leader alone orphans the
-        # whole guest tree ("the whole guest running, reparented to init" —
-        # upstream kill.py). Leader-only terminate()/kill() is wrong.
+        # Terminate the guest FIRST: an fd close may raise and teardown must
+        # still happen. proot ignores SIGTERM and a leader-only SIGKILL orphans
+        # the guest tree, so signal the whole group.
         if process is not None and process.poll() is None:
             self._signal_process_group(process, signal.SIGTERM)
             try:
@@ -197,7 +185,7 @@ class ProotSession:
             except OSError as exc:
                 logger.debug("master fd already closed: %r", exc)
         reader, self._reader = self._reader, None
-        # Thread-safe stop: if stop() runs ON the reader thread itself (guest
-        # exit path), joining itself would deadlock the app — skip the join.
+        # If stop() runs on the reader thread itself (guest exit path), joining
+        # itself would deadlock.
         if reader is not None and reader.is_alive() and reader is not threading.current_thread():
             reader.join(timeout=1.0)

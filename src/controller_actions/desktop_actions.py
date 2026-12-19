@@ -23,8 +23,18 @@ class DesktopActionsMixin:
     def _selected_desktop_id(self, container: str) -> str:
         return str((state.desktop_selection or {}).get(container) or "")
 
+    def _recipe_present(self, container: str, recipe) -> bool:
+        """Return True when the recipe's detect file exists, or when it has no detect path."""
+        if not recipe.detect_paths:
+            return True
+        try:
+            rootfs = proot_service.container_rootfs(container)
+        except Exception:
+            return False
+        return any((rootfs / path).is_file() for path in recipe.detect_paths)
+
     def desktop_recipe(self, container: str):
-        """The built-in or user recipe selected/installed for a container."""
+        """Return the selected or detected desktop recipe present in the container."""
         ids: list[str] = []
         selected = self._selected_desktop_id(container)
         if selected:
@@ -33,17 +43,17 @@ class DesktopActionsMixin:
         if installed and installed not in ids:
             ids.append(installed)
         for recipe_id in ids:
-            builtin = desktop_catalog.BY_ID.get(recipe_id)
-            if builtin is not None:
-                return builtin
-            for item in self.user_desktop_recipes():
-                if str(item.get("id")) == recipe_id:
-                    try:
-                        return desktop_catalog.from_user(item)
-                    except (TypeError, ValueError):
-                        logger.debug("invalid desktop recipe %s", recipe_id)
-        # A saved recipe can name the file that proves it is installed, so a
-        # manual terminal install is recognized even without a selection.
+            recipe = desktop_catalog.BY_ID.get(recipe_id)
+            if recipe is None:
+                for item in self.user_desktop_recipes():
+                    if str(item.get("id")) == recipe_id:
+                        try:
+                            recipe = desktop_catalog.from_user(item)
+                        except (TypeError, ValueError):
+                            logger.debug("invalid desktop recipe %s", recipe_id)
+            if recipe is not None and self._recipe_present(container, recipe):
+                return recipe
+        # A saved recipe may include a detect path for manually installed desktops.
         try:
             rootfs = proot_service.container_rootfs(container)
         except Exception:
@@ -58,7 +68,6 @@ class DesktopActionsMixin:
             self.show_snack("a desktop needs a start command")
             return ""
         if not label:
-            # The start command is the required field; the name is a label.
             label = start_command.split()[0].rsplit("/", 1)[-1] or "Custom desktop"
         recipe_id = str(data.get("id") or "").strip().lower()
         if not recipe_id:
@@ -96,8 +105,7 @@ class DesktopActionsMixin:
             for container, value in (state.desktop_selection or {}).items()
             if value == str(recipe_id)
         ]
-        # A custom desktop can be recognized by its detect path without a
-        # stored selection; its overlaid caps still name this recipe.
+        # Also clear containers whose overlaid caps still reference this recipe.
         for container, caps in (state.display_support or {}).items():
             if (
                 container not in affected
@@ -111,8 +119,7 @@ class DesktopActionsMixin:
             if value != str(recipe_id)
         }
         state.desktop_selection = selection
-        # The card must stop saying "Open desktop": drop the on-disk probe and
-        # the in-memory caps so the next render re-probes the rootfs.
+        # Drop cached caps so the next render re-probes the container.
         for container in affected:
             probe_cache.drop("caps", container)
         if affected:

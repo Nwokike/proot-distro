@@ -32,7 +32,7 @@ def install(
     override_arch: str | None = None,
     allow_insecure: bool = False,
 ) -> Outcome:
-    """Install an image as a container, forwarding stage lines."""
+    """Install an image as a container."""
     return _run_command(
         "proot_distro.commands.install",
         "command_install",
@@ -77,7 +77,7 @@ def remove_cached_image(
 
 
 def _ensure_build_engine_env() -> None:
-    """Add the proot loader env upstream's RUN child environment omits."""
+    """Ensure build RUN steps inherit the proot loader environment."""
     import os
 
     try:

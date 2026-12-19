@@ -24,8 +24,7 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._sessions: dict[str, DeskSession] = {}
-        # One PulseAudio daemon for the whole app (guest apps reach it over
-        # loopback); started with the first display, stopped with the last.
+        # One app-wide PulseAudio daemon, shared by all displays.
         self._pulse_process = None
         self._pulse_lock = threading.RLock()
         self._pulse_config = None
@@ -40,8 +39,6 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
                 cb()
             except Exception:
                 logger.debug("on_sessions_changed callback failed", exc_info=True)
-
-    # ── public async API ──────────────────────────────────────────────────────
 
     async def start(
         self,
@@ -74,9 +71,6 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
             key = session_key(container, display)
             existing = self._sessions.get(key)
             if existing and existing.status in (DeskStatus.RUNNING, DeskStatus.STARTING):
-                # An explicit number the user picked must never silently resume
-                # another session (the sheet offers every number; the owner
-                # ruling is that the sheet is the only start path).
                 raise RuntimeError(
                     f"display :{display} is already {existing.status.value} — pick another number"
                 )
@@ -112,8 +106,7 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
             await asyncio.to_thread(self.spawn_guarded, session)
         except Exception as exc:
             if session._cancel.is_set():
-                # The user cancelled the start (Stop flipped the event and will
-                # finish the teardown): not an error, never a Failed row.
+                # Cancelled start: Stop owns teardown.
                 return session
             with self._lock:
                 session.status = DeskStatus.ERROR
@@ -140,9 +133,7 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
             session = self._sessions.get(key)
             if session is None or session.status is DeskStatus.IDLE:
                 return
-            # Flip the cancel event FIRST: an in-flight spawn checks it between
-            # every stage, so a cancelled start can never continue into the
-            # guest/Activity stages while the teardown runs.
+            # Set cancel before teardown so an in-flight spawn cannot continue into later stages.
             session._cancel.set()
             session.status = DeskStatus.STOPPING
         self._notify_changed()
@@ -155,16 +146,14 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
         self._notify_changed()
 
     def _join_spawn_and_stop(self, session: DeskSession) -> None:
-        """Worker: wait for an in-flight spawn to notice the cancel (bounded),
-        then tear the process groups down. Runs on a thread — join blocks."""
+        """Join an in-flight spawn thread, then tear down the session."""
         spawn_thread = session._spawn_thread
         if spawn_thread is not None and spawn_thread is not threading.current_thread():
             spawn_thread.join(timeout=10.0)
         self._stop_sync(session)
 
     def _live_sessions(self) -> list[DeskSession]:
-        """Displays that keep the app-wide PulseAudio daemon alive. ERROR rows
-        are dead ends (Retry restarts them), not audio clients."""
+        """Return sessions that keep the shared PulseAudio daemon alive."""
         with self._lock:
             return [
                 s
@@ -173,9 +162,7 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
             ]
 
     def _maybe_stop_pulseaudio(self) -> None:
-        """Stop the daemon when the last live display is gone. Called from both
-        the async stop and the reader-thread self-exit path (safe: the daemon
-        stop only needs the pulse lock, not the UI loop)."""
+        """Stop PulseAudio when no live display remains."""
         if not self._live_sessions():
             self._stop_pulseaudio()
 
@@ -200,11 +187,7 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
         self._stop_pulseaudio()
 
     async def set_mic(self, key: str, enabled: bool) -> bool:
-        """Toggle the mic module at runtime; audio output is unaffected.
-
-        A failed reconfiguration restores both the session flag and the
-        previous daemon shape, so the UI/notification never claims mic-on
-        while the daemon is down."""
+        """Toggle the mic module at runtime, restoring prior state on failure."""
         with self._lock:
             session = self._sessions.get(key)
             if session is None or session.status is not DeskStatus.RUNNING:
@@ -246,8 +229,7 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
             return [s for s in self._sessions.values() if s.status is DeskStatus.RUNNING]
 
     def release_page_bindings(self) -> None:
-        """No WebView references anymore; kept for the controller's warm-reopen
-        contract (the FGS keeps the process alive across activity recreate)."""
+        """Release page-bound references held by the manager."""
 
     def visible(self) -> list[DeskSession]:
         with self._lock:
@@ -276,9 +258,7 @@ class DeskManager(SpawnMixin, AudioMixin, ProcessMixin):
         return x11_runtime.probe_pulseaudio()
 
     def guest_display_env(self, container: str) -> dict[str, str]:
-        """DISPLAY/DBUS/PULSE_SERVER for a NEW shell on `container` while one of
-        its displays runs. Deterministic pick: app-mode first, then the lowest
-        display; only RUNNING sessions count. Empty when no display runs."""
+        """Return DISPLAY/DBUS/PULSE_SERVER for a new shell on `container`, or empty if none is running."""
         from .display_env import guest_display_env as _env
 
         with self._lock:
@@ -301,10 +281,7 @@ _SHARED: DeskManager | None = None
 
 
 def shared_manager() -> DeskManager:
-    """Process-wide display registry. The foreground service keeps the PROCESS
-    alive when the activity is destroyed, so a module-level singleton is what
-    makes running displays survive an app reopen (same pattern as
-    SessionManager.shared_manager)."""
+    """Return the process-wide DeskManager singleton."""
     global _SHARED
     if _SHARED is None:
         _SHARED = DeskManager()

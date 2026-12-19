@@ -1,8 +1,4 @@
-"""Controller bridge — AppController populates, views read via context.
-
-No-op defaults mean a view can always call a method during the first render;
-AppController fills the real implementations before `page.render`.
-"""
+"""Controller bridge: AppController populates, views read via context."""
 
 from __future__ import annotations
 
@@ -13,7 +9,6 @@ import flet as ft
 
 
 def _noop(*_args, **_kwargs) -> None:
-    # Absorbs any arity: defaults are called with the real methods' signatures.
     return None
 
 
@@ -46,7 +41,6 @@ class ControllerMethods:
     open_settings_section: Callable[..., Awaitable[None]] = field(default=_noop_async)
     # One-shot command inside a container (Entrypoint/Cmd + args), PTY-captured
     run_container: Callable[[str, str], Awaitable[None]] = field(default=_noop_async)
-
     # Settings
     clear_cache: Callable[[], Awaitable[None]] = field(default=_noop_async)
     clear_app_cache: Callable[[], Awaitable[None]] = field(default=_noop_async)
@@ -87,8 +81,7 @@ class ControllerMethods:
     close_session: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     exit_app: Callable[[], Awaitable[None]] = field(default=_noop_async)
 
-    # Display / X11 sessions — methods take the session key "container:display"
-    # (start_display takes the container and picks a display number).
+    # Display / X11 sessions; most methods take the session key "container:display".
     open_display: Callable[[str], Awaitable[None]] = field(default=_noop_async)
     open_desktop: Callable[..., Awaitable[None]] = field(default=_noop_async)
     open_desktop_install: Callable[[str], Awaitable[None]] = field(default=_noop_async)

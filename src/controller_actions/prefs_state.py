@@ -32,7 +32,6 @@ class PrefsStateMixin:
     async def _restore_prefs(self) -> None:
         if self.prefs is None:
             return
-        # One bridge round-trip instead of three sequential ones on the splash path.
         mode, token, saved_settings = await asyncio.gather(
             self.prefs.get(PREF_THEME_MODE),
             self.prefs.get(PREF_DOCKER_TOKEN),
@@ -43,8 +42,7 @@ class PrefsStateMixin:
             theme.apply_theme_mode(self.page, mode)
         if isinstance(token, str):
             if token and ":" not in token:
-                # A bare PAT saved by an older build would break even anonymous
-                # pulls (upstream needs user:token) — never apply it.
+                # Upstream needs user:token; a bare PAT breaks even anonymous pulls.
                 logger.warning("ignoring a malformed persisted Docker credential")
                 state.docker_token = ""
                 os.environ.pop("PD_DOCKER_AUTH", None)
@@ -147,8 +145,7 @@ class PrefsStateMixin:
             try:
                 loaded = json.loads(saved_settings)
                 if isinstance(loaded, dict) and loaded.get("resize") == "remote":
-                    # "remote" was our old default and cropped the desktop on
-                    # Android; treat it as the fit default unless re-chosen.
+                    # Old saved value; treat as the fit default.
                     loaded["resize"] = "scale"
                 if isinstance(loaded, dict):
                     state.display_settings = merge_display_settings(loaded)
@@ -157,12 +154,7 @@ class PrefsStateMixin:
         state.theme_revision += 1
 
     async def save_env_defaults(self, env: dict | None = None, removed: list | None = None) -> None:
-        """Persist the guest-default environment the user edited.
-
-        Built-ins are ordinary rows now: a changed value is an override, a
-        missing built-in key is a tombstone, and both apply to every new shell
-        and display. The app's own defaults stay in code, so a later update can
-        still add new ones without freezing this user's copy."""
+        """Persist environment overrides and removed-built-in tombstones."""
         cleaned: dict[str, str] = {}
         for key, value in (env if env is not None else state.env_defaults or {}).items():
             name = str(key).strip()
@@ -175,7 +167,7 @@ class PrefsStateMixin:
                 if str(key) in compat_env.PROOT_COMPAT_ENV
             }
         )
-        # A tombstone wins: the dialog never sends both, but keep the model sane.
+        # A tombstone wins over an override for the same key.
         for key in removed_clean:
             cleaned.pop(key, None)
         state.env_defaults = cleaned

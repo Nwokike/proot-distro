@@ -1,17 +1,9 @@
 """Guest-side account, shadow and sudo provisioning.
 
-One shell contract for every distro family, because the differences that broke
-real devices are config-level, not cosmetic:
-
-* openSUSE ships ``Defaults targetpw``: without a per-user ``!targetpw`` sudo
-  asks for root's password, so a correct user password is always rejected.
-* Void's minimal image has no ``/etc/shadow`` and no PAM ``system-auth``;
-  ``chpasswd`` exits 0 without writing anything and PAM account management
-  then denies every sudo. The account database and PAM base must be created,
-  and the password must be written directly and verified.
-* Fedora's sudoers.d is loaded, but old builds wrote one shared drop-in; one
-  file per user keeps password mode from leaving a NOPASSWD rule behind and
-  lets several users coexist.
+Distro config differences this handles: openSUSE ships ``Defaults targetpw``
+(needs a per-user ``!targetpw``), Void's minimal image lacks ``/etc/shadow``
+and PAM ``system-auth`` (the database must be created and the password written
+directly and verified), and each user gets its own sudoers drop-in.
 """
 
 from __future__ import annotations
@@ -246,13 +238,7 @@ id "$USER_NAME"
 
 
 def password_script(username: str, password: str) -> str:
-    """Set (or clear) one user's password and its sudo mode.
-
-    ``chpasswd`` is tried first because it works on Fedora/openSUSE/Debian and
-    Alpine. Void's PAM chpasswd exits 0 without touching shadow, so a failed
-    verification falls back to an OpenSSL SHA-512 hash written directly to the
-    shadow entry. The result is verified either way; success is never assumed.
-    """
+    """Set (or clear) one user's password and its sudo mode: chpasswd first, then an OpenSSL SHA-512 hash written directly to shadow; the result is verified."""
     user = shlex.quote(username)
     secret = shlex.quote(password)
     return f"""set -e

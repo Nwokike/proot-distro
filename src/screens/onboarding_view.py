@@ -1,8 +1,4 @@
-"""OnboardingScreen — First-launch presentation matching CollabShell and DDGS house design.
-
-Three structured slides with feature rows, step guides, animated indicator dots,
-back/next navigation controls, and full-screen swipe support.
-"""
+"""First-launch onboarding flow."""
 
 from __future__ import annotations
 
@@ -18,7 +14,7 @@ TOTAL_SLIDES = 3
 
 
 def _feature_row(icon: ft.IconData, title: str, subtitle: str) -> ft.Container:
-    """Feature row with icon container and description matching CollabShell."""
+    """Feature row with icon and description."""
     return ft.Container(
         content=ft.Row(
             controls=[
@@ -56,7 +52,7 @@ def _feature_row(icon: ft.IconData, title: str, subtitle: str) -> ft.Container:
 
 
 def _onboarding_step_row(num: str, title: str, desc: str) -> ft.Row:
-    """Numbered step row for slide 2 guide."""
+    """Numbered step row."""
     return ft.Row(
         controls=[
             ft.Container(
@@ -185,7 +181,7 @@ def _build_slide_2() -> ft.Column:
 
 
 def _build_slide_3(linux_user: dict) -> ft.Column:
-    """Slide 3: the Linux user, privacy and local sandbox."""
+    """Slide 3: Linux user and privacy summary."""
     return ft.Column(
         controls=[
             ft.Container(height=tokens.SPACE_LG),
@@ -309,7 +305,6 @@ def OnboardingView() -> ft.Control:
             return _build_slide_2()
         return _build_slide_3(linux_user)
 
-    # Indicator dots matching CollabShell / DDGS
     dots = [
         ft.Container(
             width=tokens.DOT_ACTIVE if i == slide_index else tokens.DOT_INACTIVE,
@@ -337,8 +332,6 @@ def OnboardingView() -> ft.Control:
                 ),
                 ft.Row(
                     controls=[
-                        # The Help sheet is the canonical reference — first-run
-                        # users get a shortcut to it right where they finish.
                         ft.TextButton(
                             "Help",
                             on_click=_open_help,

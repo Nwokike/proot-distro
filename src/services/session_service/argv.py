@@ -96,10 +96,8 @@ def _harden_session(
             osrelease_file.write_text("6.17.0-proot\n")
         sysdata_binds.append(f"--bind={osrelease_file}:/proc/sys/kernel/osrelease")
 
-        # apk-tools 3 runs package scripts/triggers from a memfd, and that
-        # exec fails under proot. It silently skips them, so Alpine never
-        # gets gschemas.compiled/gdk-pixbuf loaders and XFCE exits to a
-        # black screen. Forcing memfd_noexec=2 makes apk use /lib/apk/exec.
+        # apk-tools 3 runs package scripts from a memfd, which fails under proot;
+        # memfd_noexec=2 makes apk use /lib/apk/exec instead.
         if any(
             (rootfs_path / path).is_file() for path in ("sbin/apk", "usr/sbin/apk", "usr/bin/apk")
         ):
@@ -162,8 +160,7 @@ def _harden_session(
                 original = text
                 pacman7 = _pacman_major(rootfs_path) >= 7
                 if pacman7:
-                    # The stock file has a COMMENTED "#DisableSandbox"; a
-                    # plain substring check saw it and left the sandbox on.
+                    # The stock file has a COMMENTED "#DisableSandbox".
                     active = re.search(r"(?m)^\s*DisableSandbox\b", text)
                     if active is None:
                         commented = re.search(r"(?m)^\s*#\s*DisableSandbox\s*$", text)
@@ -179,14 +176,12 @@ def _harden_session(
                         else:
                             text = "[options]\nDisableSandbox\n" + text
                 else:
-                    # pacman 6 does not know the directive and warns on every
-                    # command (Manjaro base).
+                    # pacman 6 does not know the directive and warns on every command.
                     text = re.sub(r"(?m)^(\s*)DisableSandbox\s*$", r"\1#DisableSandbox", text)
                 # Android's /proc/mounts is often unreadable to the guest.
                 text = re.sub(r"(?m)^\s*CheckSpace\s*$", "#CheckSpace", text)
                 # Leave DownloadUser alone: with the sandbox disabled pacman
-                # does not switch users; forcing root caused a second error
-                # ("switching to sandbox user 'root' failed").
+                # does not switch users.
                 if text != original:
                     pacman_conf.write_text(text, encoding="utf-8")
             except OSError:
@@ -265,11 +260,8 @@ def _harden_session(
 
 
 def _unescape_printed(value: str) -> str:
-    """Undo dq() escaping from proot-distro's --get-proot-cmd output.
-
-    shlex.split leaves ``\\$`` and ``\\``` intact inside double quotes, but the
-    printed command escapes them for a shell. The app execs argv directly, so
-    the guest script must receive ``$``/backtick, not a backslash."""
+    """Undo dq() escaping from proot-distro's --get-proot-cmd output: the app
+    execs argv directly, so the guest script must get $/backtick, not a backslash."""
     return value.replace("\\$", "$").replace("\\`", "`")
 
 

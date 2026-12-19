@@ -1,14 +1,4 @@
-"""The ONE display sheet: run any command on its own display.
-
-One sheet replaced the three partial ones (card launcher, "run one app", "+"
-new display). It shows the container's status, the command cell, and the shared
-display / login options. A desktop is a command such as startxfce4; the Home
-card owns installing one. There is no App | Desktop switch (owner rulings
-2026-11-15 and 2026-11-17).
-
-Detected apps and saved presets live on the Display tab, outside this sheet
-(owner ruling 2026-11-18), so opening a display never duplicates that list.
-"""
+"""The display sheet: run any command on its own display."""
 
 from __future__ import annotations
 
@@ -51,9 +41,7 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
     run_as_control = run_as_block(fields)
 
     def _start_app_job(ctrl) -> None:
-        """Run the cell's command on its own display, streaming its log into the
-        cell's OUTPUT panel, exactly like CollabShell's notebook cell. The
-        display takes over once it starts."""
+        """Run the cell's command on its own display, streaming output into the cell."""
         cmd = with_sandbox(ctrl.source().strip(), no_sandbox["value"])
         if not cmd:
             methods.show_snack("enter a command for the app display")
@@ -104,7 +92,6 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
     def _persist_app_settings() -> None:
         page.run_task(methods.save_display_settings)
 
-    # ── run ───────────────────────────────────────────────────────────────────
     def _options() -> dict | None:
         """The login/run options, validated against the container first."""
         opts: dict = {}
@@ -136,8 +123,7 @@ def show_display_sheet(page: ft.Page, methods, container: str, caps: dict) -> No
             {
                 **opts,
                 "user": user or "root",
-                # Raw text too: the validator checks host bind paths and env
-                # syntax, which only exist in the fields.
+                # Raw text too: the validator checks host bind paths and env syntax from the fields.
                 "bind_text": fields["bind"].value,
                 "env_text": fields["env"].value,
             },

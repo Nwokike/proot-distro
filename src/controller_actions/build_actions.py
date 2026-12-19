@@ -1,4 +1,4 @@
-"""Build + push actions (Dockerfile → OCI image → registry)."""
+"""Build and push actions for container images."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 class BuildActions:
-    """Dockerfile build + registry push, streamed live like installs."""
+    """Build Dockerfiles and push images to a registry."""
 
     async def run_build(self, opts: dict) -> None:
         if state.build_busy:
@@ -20,7 +20,7 @@ class BuildActions:
         if not state.online:
             self.show_snack("offline: connect to build an image")
             return
-        # Busy/preparing FIRST: the in-app feedback must not wait for the ad.
+        # Show busy state before any ad.
         state.build_busy = True
         state.build_stage = "preparing"
         state.build_logs = []
@@ -46,7 +46,6 @@ class BuildActions:
                 "build finished" if outcome.ok else self.proot.friendly_job_error(outcome)
             )
             if outcome.ok:
-                # The tags/layers summary is the last stage lines; keep them visible.
                 state.build_result = {
                     "tags": opts.get("tags") or [],
                     "output": outcome.output[-tokens.BUILD_OUTPUT_TAIL_CHARS :],

@@ -1,9 +1,4 @@
-"""Responsive rules — ONE definition of the breakpoints used across screens.
-
-Before this module the same thresholds were inlined in five screens with three
-different values (600, 650, page_width - 48), so a tablet could stack on one
-screen and not another. Screens call these helpers instead.
-"""
+"""Shared responsive breakpoints and sizing helpers for screens and dialogs."""
 
 from __future__ import annotations
 

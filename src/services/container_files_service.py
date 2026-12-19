@@ -1,9 +1,4 @@
-"""Container Files Service — safe, rootfs-jailed filesystem operations.
-
-Implements directory listing, breadcrumbs, file reading, uploads, downloads,
-folder zipping, folder creation, and deletions for container filesystems.
-Confined to `<storage_root>/containers/<container>/rootfs/`.
-"""
+"""Container Files Service — safe, rootfs-jailed filesystem operations confined to `<storage_root>/containers/<container>/rootfs/`."""
 
 from __future__ import annotations
 
@@ -30,11 +25,7 @@ _COPY_CHUNK = 1024 * 1024
 
 
 def is_binary(data: bytes) -> bool:
-    """True when a preview would be unreadable garbage.
-
-    A NUL byte is the classic binary signal; otherwise the first bytes must
-    decode as UTF-8. An executable or archive is described by its type and size
-    instead of dumping bytes at the user (device feedback 2026-11-17)."""
+    """True when a preview would be unreadable garbage: a NUL byte or invalid UTF-8."""
     if b"\x00" in data:
         return True
     try:
@@ -45,11 +36,7 @@ def is_binary(data: bytes) -> bool:
 
 
 def resolve_guest_path(container: str, guest_path: str = "/") -> tuple[Path, Path]:
-    """Resolve guest POSIX path to host Path, preventing rootfs breakout.
-
-    Returns (rootfs_path, host_target_path).
-    Raises PermissionError if path resolves outside container rootfs.
-    """
+    """Resolve a guest POSIX path to (rootfs_path, host_path), refusing rootfs breakout."""
     rootfs = (storage_paths.containers_dir() / container / "rootfs").resolve()
     norm = posixpath.normpath(guest_path or "/")
     rel = norm.lstrip("/")
@@ -61,11 +48,7 @@ def resolve_guest_path(container: str, guest_path: str = "/") -> tuple[Path, Pat
 
 
 def list_container_dir(container: str, guest_path: str = "/") -> list[dict]:
-    """List directory contents inside container rootfs.
-
-    Returns list of dicts: name, path, is_dir, type, size, modified, mime_type.
-    Directories are sorted first, then files alphabetically.
-    """
+    """List directory contents inside container rootfs (directories first, then files)."""
     _rootfs, host_dir = resolve_guest_path(container, guest_path)
     if not host_dir.exists():
         raise FileNotFoundError(f"Path does not exist: {guest_path}")

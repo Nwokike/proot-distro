@@ -20,8 +20,7 @@ def build_storage_card(
     on_clear_all,
     on_remove_cached,
 ) -> ft.Control:
-    """Honest numbers: what lives in containers, what lives in the OCI cache,
-    the real cached images, and the reclaim actions (OCI, app cache, all)."""
+    """Build the Storage & Cache settings card."""
     cached_rows: list[ft.Control] = []
     images = [
         img for img in (st.cached_images or []) if str(img.get("identifier", "")) not in ("", "?")
@@ -41,7 +40,6 @@ def build_storage_card(
     for img in images:
         ident = str(img.get("identifier", ""))
         arch = str(img.get("arch", ""))
-        # A missing byte count is honest; "0 B" is not.
         size = _fmt_size(img["size_bytes"]) if img.get("size_bytes") else "size unavailable"
         cached_rows.append(
             ft.Container(

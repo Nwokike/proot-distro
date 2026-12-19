@@ -1,9 +1,4 @@
-"""Sessions — argv from upstream, PTY spawn, one-shot capture.
-
-Split into argv/pty/run submodules; re-exported here so
-`from services import session_service` keeps working (tests also reach
-`session_service.os` / `session_service.subprocess` for monkeypatching).
-"""
+"""Sessions — argv from upstream, PTY spawn, one-shot capture."""
 
 import os
 import subprocess

@@ -199,11 +199,7 @@ class InstallJobStore:
         stage: str = "",
         returncode: int | None = None,
     ) -> bool:
-        """Terminalize a job only if no other finisher got there first.
-
-        The worker thread calls this so a job can never stay RUNNING when the
-        page coroutine that normally calls finish() is cancelled or orphaned.
-        """
+        """Terminalize a job only if no other finisher got there first (called from the worker thread)."""
         with self._lock:
             if not job.active:
                 return False
@@ -272,8 +268,7 @@ class InstallJobStore:
                 with self._lock:
                     if job_id in self._jobs:
                         # A live/finished job in this process is authoritative;
-                        # a warm re-init must not replace it with an interrupted
-                        # copy from disk.
+                        # a warm re-init must not replace it with a disk copy.
                         continue
                 job = InstallJob(
                     id=job_id,

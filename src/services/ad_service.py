@@ -1,4 +1,4 @@
-"""AdMob service — banner and interstitial ads with UMP consent (Sherlock pattern)."""
+"""AdMob service — banner and interstitial ads with UMP consent."""
 
 from __future__ import annotations
 
@@ -24,8 +24,7 @@ except ImportError:
 class AdService:
     """Manages AdMob interstitial ads and UMP consent."""
 
-    # Production unit IDs; the CI quality gate fails the build if Google test
-    # IDs appear anywhere.
+    # Production unit IDs; CI fails the build if Google test IDs appear.
     INTERSTITIAL_ID_ANDROID = "ca-app-pub-5679949845754640/6520707042"
 
     # One global cooldown for every major action.
@@ -57,12 +56,8 @@ class AdService:
     # ── Consent Management (UMP) ──────────────────────────────────────────
 
     async def gather_consent(self):
-        """Run UMP consent flow. Only shows UI in regulated regions (EEA/UK).
-
-        Exactly Sherlock's ad_service.py: a failed UMP flow defaults to ALLOW
-        ads — not every region runs the consent form, and a failed probe must
-        not silently disable ads there.
-        """
+        """Run the UMP consent flow (UI only in regulated regions). A failed flow
+        defaults to ALLOW: not every region runs the form."""
         if not _HAS_ADS:
             logger.debug("AdService: flet_ads not available, ads disabled this build")
             self._can_request_ads = False

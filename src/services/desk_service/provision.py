@@ -11,9 +11,9 @@ from services import desktop_catalog, desktop_setup, package_locks, session_serv
 
 logger = logging.getLogger(__name__)
 
-# apt, zypper and pacman take one system-wide lock per container, so a size
-# dry-run and an install in the same container must never overlap. The lock is
-# per container (rootfs), not global: different containers stay parallel.
+# Package managers take one system-wide lock per container, so a size dry-run
+# and an install in the same container must never overlap. Per container, so
+# different containers stay parallel.
 _STATE_LOCK = threading.Lock()
 _OP_LOCKS: dict[str, threading.Lock] = {}
 _ACTIVE_ESTIMATES: dict[str, object] = {}
@@ -68,7 +68,7 @@ def lock_conflict(output: str) -> str | None:
     return None
 
 
-# Fallback for old cached probes that predate the rootfs binary detection.
+# Fallback when the rootfs probe could not identify the package-manager binary.
 _PM_BY_ID = {
     "alpine": "apk",
     "debian": "apt-get",
@@ -149,8 +149,7 @@ def size_command(caps: dict, desktop_env: str = "xfce") -> str | None:
     if recipe is None or pm is None or not desktop_catalog.available(recipe, pm):
         return None
     if pm in ("pacman", "apk"):
-        # pacman -Sp takes db.lck (trans_init) and apk --simulate gives no
-        # reliable delta; don't race the install for a number we can't use.
+        # pacman -Sp takes db.lck and apk --simulate has no reliable delta.
         return None
     return desktop_setup.simulate_command(recipe, pm, os_id=_os_id(caps))
 
@@ -179,7 +178,7 @@ async def install(
             with _op_lock(container):
                 try:
                     # A force-stop can leave pacman/apt holding its database
-                    # lock. Clear only locks whose manager is really gone.
+                    # lock; clear only locks whose manager is gone.
                     package_locks.clear_stale(container)
                 except Exception as exc:
                     logger.debug("stale package-lock check skipped for %s: %r", container, exc)
@@ -195,9 +194,8 @@ async def install(
         finally:
             _end_install(container)
             if on_done is not None:
-                # Worker-side terminal hook: the page coroutine may be gone
-                # when the install finishes (activity destroy/cancel), and the
-                # job must still reach a terminal state.
+                # Worker-side hook: the page coroutine may be gone when the
+                # install finishes; the job must still reach a terminal state.
                 try:
                     on_done(result)
                 except Exception as exc:
@@ -234,8 +232,7 @@ def parse_size_output(command: str, output: str) -> dict:
         download = _first(text, r"Size to download:\s*([\d.]+)\s*([KMG])")
         installed = _first(text, r"Size required on disk:\s*([\d.]+)\s*([KMG])")
     elif "pacman" in command or "apk" in command:
-        # Neither dry-run prints a reliable download/installed delta in a
-        # form we can label "exact"; the chooser keeps the estimate instead.
+        # Neither dry-run prints a reliable download/installed delta.
         pass
     if (
         download is None
@@ -279,8 +276,8 @@ async def estimate_desktop_size(container: str, caps: dict, desktop_env: str) ->
     result = await asyncio.to_thread(_run)
     if result is None:
         return None
-    # A dry-run may legitimately exit nonzero: `dnf --assumeno` answers "no"
-    # after printing the exact sizes. Parse its output anyway.
+    # A dry-run may exit nonzero: `dnf --assumeno` answers "no" after printing
+    # the exact sizes. Parse its output anyway.
     if result.get("timed_out"):
         return None
     output = str(result.get("output") or "")

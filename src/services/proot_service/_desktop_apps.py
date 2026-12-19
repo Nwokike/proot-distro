@@ -8,9 +8,7 @@ from pathlib import Path
 
 from core import storage_paths
 
-# (guest path, -e style): "string" takes one command string, "argv" takes the
-# program and its arguments. x-terminal-emulator is deliberately absent: its
-# target (and -e convention) differs per distro.
+# (guest path, -e style): "string" takes one command string, "argv" takes program and arguments.
 _TERMINALS = (
     ("/usr/bin/xfce4-terminal", "string"),
     ("/usr/bin/qterminal", "string"),
@@ -23,12 +21,7 @@ _TERMINALS = (
 
 
 def desktop_exec(exec_line: str) -> str:
-    """Expand a .desktop Exec line into a shell-safe command.
-
-    Quotes and escaped spaces are preserved; the field-code tokens (%U, %F,
-    %i, %c, %k, ...) are dropped exactly like the previous list did, so an app
-    that already works keeps the same command. A malformed line falls back to
-    a plain split rather than dropping the app."""
+    """Expand a .desktop Exec line into a shell-safe command."""
     try:
         tokens = shlex.split(exec_line, posix=True)
     except ValueError:
@@ -56,7 +49,7 @@ def terminal_command(command: str, terminal: tuple[str, str]) -> str:
 
 
 def try_exec_exists(rootfs: Path, value: str) -> bool:
-    """TryExec is a path or a bare binary; check it inside this rootfs."""
+    """Return whether a TryExec value resolves inside the rootfs."""
     value = (value or "").strip().strip("\"'")
     if not value:
         return True
@@ -70,10 +63,7 @@ def try_exec_exists(rootfs: Path, value: str) -> bool:
 
 
 def is_xfce_launcher(exec_line: str) -> bool:
-    """XFCE's menu stubs resolve a preferred app through exo-open/DBus.
-
-    They are not runnable in a single-command proot session; the real Firefox,
-    Thunar or terminal entries stay in the list."""
+    """Return True for XFCE exo-open launcher stubs that are not directly runnable here."""
     try:
         tokens = shlex.split(exec_line or "", posix=True)
     except ValueError:
@@ -91,10 +81,7 @@ def is_xfce_launcher(exec_line: str) -> bool:
 
 
 def only_show_in_blocked(fields: dict[str, str]) -> bool:
-    """The Apps list is not an XFCE/GNOME menu session.
-
-    OnlyShowIn entries belong to a desktop menu we do not emulate; the real
-    app binaries keep their own entries without OnlyShowIn."""
+    """Return True for desktop entries restricted to specific desktop environments."""
     return bool(fields.get("OnlyShowIn", "").strip())
 
 

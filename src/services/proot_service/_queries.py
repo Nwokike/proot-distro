@@ -73,8 +73,7 @@ def _container_rows() -> list[dict]:
 
 
 def list_containers() -> list[dict]:
-    """Installed containers. Raises with the real reason — the controller
-    surfaces it in the UI instead of showing a silently empty list."""
+    """Installed containers; raises with the real reason."""
     return _container_rows()
 
 
@@ -136,11 +135,7 @@ def clear_icon_index(rootfs: Path | None = None) -> None:
 
 
 def _icon_indexes(rootfs: Path) -> tuple[dict[str, Path], dict[str, Path]]:
-    """(best icon, best raster) per name, in one walk over the icon dirs.
-
-    The best icon may be SVG (the UI renders it); the raster map omits SVG so
-    Android's BitmapFactory can always decode the shortcut icon when a raster
-    variant of the same name exists."""
+    """(best icon, best raster) per name, in one walk over the icon dirs; the raster map omits SVG so BitmapFactory can decode it."""
     cache_key = (str(rootfs), _icon_tree_stamp(rootfs))
     cached = _ICON_INDEX_CACHE.get(cache_key)
     cached_raster = _ICON_RASTER_CACHE.get(cache_key)
@@ -187,11 +182,7 @@ def _icon_raster_index(rootfs: Path) -> dict[str, Path]:
 
 
 def _resolve_icon(rootfs: Path, reference: str, index: dict[str, Path]) -> str:
-    """The host path of a .desktop Icon=, or "" when it has no usable file.
-
-    Absolute paths and theme names both resolve inside the container rootfs
-    only; a path escaping it (or a missing/unsupported file) falls back to the
-    generic app icon in the UI."""
+    """The host path of a .desktop Icon=, or "" when no usable file exists inside the container rootfs."""
     reference = reference.strip().strip("\"'")
     if not reference:
         return ""
@@ -219,17 +210,7 @@ def _resolve_icon(rootfs: Path, reference: str, index: dict[str, Path]) -> str:
 
 
 def guest_desktop_apps(container: str) -> list[dict]:
-    """GUI applications registered in the container, read from its .desktop
-    files on the host filesystem (no proot spawn).
-
-    This is how Linux itself lists applications: `/usr/share/applications`
-    plus `/usr/local/share/applications`. Only `Type=Application` entries with
-    an `Exec=` are kept; hidden ones (`NoDisplay`/`Hidden`), desktop-menu-only
-    entries (`OnlyShowIn`), missing `TryExec` targets and XFCE's exo-open
-    preferred-app stubs are skipped. Exec quoting is preserved and field-code
-    tokens are dropped; `Terminal=true` apps open in the container's terminal
-    emulator. The `Icon=` is resolved to a real file inside the rootfs
-    (PNG/SVG/JPEG/WebP); the UI falls back to its own icon when there is none."""
+    """GUI applications registered in the container, read from its .desktop files on the host filesystem (no proot spawn)."""
     rootfs = container_rootfs(container)
     index: dict[str, Path] = {}
     raster_index: dict[str, Path] = {}
@@ -290,9 +271,7 @@ def guest_desktop_apps(container: str) -> list[dict]:
                 # An absolute Icon= path can be an SVG even though the raster
                 # index only holds decodable files.
                 icon_raster = ""
-            # The raw Exec line: whether --no-sandbox is added is decided at
-            # launch by the per-row checkbox (owner ruling 2026-11-17), so the
-            # user can turn it off for an app that does not accept the flag.
+            # Whether --no-sandbox is added is decided at launch by the per-row checkbox.
             apps.setdefault(label, (cmd, icon, icon_raster))
     return [
         {"label": label, "cmd": cmd, "icon": icon, "icon_raster": icon_raster}
@@ -309,12 +288,7 @@ def search_images(query: str, limit: int = 25) -> list[dict]:
 
 
 def cached_images() -> list[dict]:
-    """Cached OCI images (host-side sizes) for the storage screen.
-
-    Upstream's record (helpers/docker/cache.py) already carries the computed
-    blob total in `size` — the old `full_path`/`id` keys do not exist in the
-    record, and `path` is the manifest-cache JSON file, so walking it made
-    every size read 0 (device audit 2026-11-13)."""
+    """Cached OCI images (host-side sizes) for the storage screen; upstream's record carries the blob total in `size`."""
     cache = _imp("proot_distro.helpers.docker.cache")
 
     rows = []
@@ -341,9 +315,7 @@ def cached_images() -> list[dict]:
 
 
 def storage_bytes() -> int:
-    """Total footprint of containers AND the OCI cache — the OCI layers live in
-    the CACHE root, so counting only the data root understated it badly (the
-    UI label says "containers and cache")."""
+    """Total footprint of containers AND the OCI cache (OCI layers live in the cache root)."""
     total = 0
     for root in (storage_paths.xdg_data_home(), storage_paths.xdg_cache_home()):
         try:
@@ -354,8 +326,7 @@ def storage_bytes() -> int:
 
 
 def storage_split() -> tuple[int, int]:
-    """(data root bytes, cache root bytes) — the same two walks as
-    storage_bytes, split so Settings can say where the space actually is."""
+    """(data root bytes, cache root bytes) — the same two walks as storage_bytes, split."""
     try:
         data = _tree_bytes(storage_paths.xdg_data_home() / "proot-distro")
         cache = _tree_bytes(storage_paths.xdg_cache_home() / "proot-distro")
@@ -373,12 +344,7 @@ def _area(path) -> dict:
 
 
 def storage_detail() -> dict:
-    """Every proot-distro area under the three Flet storage roots, with sizes.
-
-    Layout (upstream appends `proot-distro` to the XDG roots; D-024 maps those
-    onto FLET_APP_STORAGE_DATA/CACHE): data → containers/, locks/, sessions/;
-    cache → oci_layers/, oci_manifests/, build_cache_index.json; temp → exports/.
-    """
+    """Every proot-distro area under the three Flet storage roots, with sizes."""
     data = storage_paths.xdg_data_home() / "proot-distro"
     cache = storage_paths.xdg_cache_home() / "proot-distro"
     temp = storage_paths.temp_root()

@@ -1,9 +1,4 @@
-"""AppController's action mixins — one class per module, re-exported here.
-
-The public surface is unchanged: `from controller_actions import
-BuildActions, ContainerActions, DisplayActions, DistroActions, SessionActions`
-keeps working.
-"""
+"""AppController's action mixins — one class per module, re-exported here."""
 
 from ._common import _COMPRESS_EXT, _reason
 from .build_actions import BuildActions

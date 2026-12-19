@@ -1,8 +1,4 @@
-"""House design pieces — the shapes every screen composes from.
-
-Glass cards, uppercase section headers, chips, status dots, icon empty states
-and loading states — the house language.
-"""
+"""Shared visual shapes: cards, section headers, chips, dots, empty and loading states."""
 
 from __future__ import annotations
 
@@ -147,11 +143,7 @@ def empty_state(icon: str, title: str, message: str = "") -> ft.Control:
 
 
 def pill_button_style() -> ft.ButtonStyle:
-    """The ONE button style: house pill shape at house density.
-
-    Every Filled/Outlined/Text button inherits it through the page theme, and
-    buttons that set `style=pill_button_style()` get exactly the same thing.
-    The size lives in tokens: `BUTTON_PADDING_H` and `BUTTON_ICON_SIZE`."""
+    """The button style every Filled/Outlined/Text button inherits through the page theme."""
     return ft.ButtonStyle(
         shape=ft.RoundedRectangleBorder(radius=tokens.RADIUS_PILL),
         padding=ft.Padding(tokens.BUTTON_PADDING_H, 0, tokens.BUTTON_PADDING_H, 0),

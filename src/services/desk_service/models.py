@@ -1,4 +1,4 @@
-"""One X11 display session per container."""
+"""Data model for an X11 display session."""
 
 from __future__ import annotations
 
@@ -31,23 +31,21 @@ class DeskStatus(StrEnum):
 @dataclass
 class DeskSession:
     container: str
-    key: str = ""  # "{container}:{display}" — the manager's dict key
-    mode: str = "app"  # app | display (bare X server, terminal hand-off)
-    desktop: bool = False  # the command is a desktop session (has its own WM)
-    fill_screen: bool = True  # single apps get a small WM that maximizes them
-    app_command: str = ""  # the command this display runs
+    key: str = ""  # "{container}:{display}"
+    mode: str = "app"  # app | display
+    desktop: bool = False
+    fill_screen: bool = True
+    app_command: str = ""
     display: int = 0
-    tag: str = ""  # the Activity/server tag (multiple displays side by side)
-    tmpdir: str = ""  # host dir the guest sees as /tmp (X socket lives here)
-    shared_tmp: bool = False  # the guest /tmp is the app-wide shared dir
+    tag: str = ""
+    tmpdir: str = ""  # Host dir mounted as the guest /tmp.
+    shared_tmp: bool = False
     status: DeskStatus = DeskStatus.IDLE
     error: str = ""
-    login_options: dict = field(default_factory=dict)  # advanced proot login opts
+    login_options: dict = field(default_factory=dict)
     log_tail: deque[str] = field(default_factory=lambda: deque(maxlen=MAX_LOG_LINES))
     pid: int | None = None
-    # PulseAudio shape (one app-wide daemon; a later display with a different
-    # audio shape restarts it).
-    mic: bool = False  # OFF at start; the toolbar/notification owns this
+    mic: bool = False
     guest_notifications: bool = False
     audio_latency_ms: int = 0
     audio_pm: int = 2
@@ -58,15 +56,14 @@ class DeskSession:
     mic_channels: int = 0
     resample_method: str = ""
     _loop: asyncio.AbstractEventLoop | None = None
-    _process: object | None = None  # the guest tree (proot session)
-    _server_process: object | None = None  # app_process Xlorie server
-    _reader: object | None = None  # guest log reader thread
-    _server_reader: object | None = None  # server log reader thread
+    _process: object | None = None
+    _server_process: object | None = None
+    _reader: object | None = None
+    _server_reader: object | None = None
     _log_file: object | None = None
     _log_lock: object = field(default_factory=threading.Lock)
-    _log_notify_at: float = 0.0  # 10 Hz coalescing of on_log_line
-    # Cancel flag for the STARTING phase: Stop() sets it and joins the spawn
-    # thread, so a cancelled start can never continue into the later stages.
+    _log_notify_at: float = 0.0
+    # Set to cancel STARTING; Stop() joins the spawn thread before later stages can run.
     _cancel: object = field(default_factory=threading.Event)
     _spawn_thread: object | None = None
 
@@ -76,12 +73,7 @@ def session_key(container: str, display: int) -> str:
 
 
 def write_guest_script(container: str, script: str, display: int, *, shared_tmp: bool) -> str:
-    """Write the guest script into the directory the guest sees as ``/tmp`` and
-    return the guest-ABSOLUTE path.
-
-    With ``--shared-tmp`` the guest ``/tmp`` is the app-wide shared dir, not the
-    rootfs ``tmp``; writing into the rootfs would make the script invisible to
-    the guest (on-device lesson from the Xvnc path)."""
+    """Write the guest script into the guest-visible ``/tmp`` and return its absolute guest path."""
     tmp = x11_paths.guest_tmp_dir(container, shared_tmp=shared_tmp)
     target = tmp / "x11" / f"run-display-{display}.sh"
     target.parent.mkdir(parents=True, exist_ok=True)

@@ -15,8 +15,7 @@ _THEME_CHOICES = (
 
 
 def _theme_card(mode: str, label: str, icon: ft.IconData, current: str, on_select) -> ft.Container:
-    """Compact icon+label selector — CollabShell's preferences pattern: one row,
-    centered, PRIMARY tint + border when selected, 150ms animate."""
+    """Compact icon+label selector for the theme choice."""
     selected = current == mode
     return ft.Container(
         content=ft.Row(

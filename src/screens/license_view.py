@@ -118,8 +118,6 @@ def licenses_view() -> ft.Control:
                 subtitle=ft.Text(f"License: {lic}", size=tokens.FONT_XS, color=theme.text_dim()),
             )
         )
-    # License TEXTS before the dependency inventory (owner ruling 2026-11-15):
-    # the full notices are the substance; the Python list is an index.
     rows.append(ft.Divider())
     rows.append(ft.Text("License Texts", size=tokens.FONT_MD, weight=ft.FontWeight.BOLD))
     for fname, label in _TEXT_FILES:

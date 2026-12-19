@@ -9,6 +9,7 @@ import flet as ft
 
 from core import storage_paths, theme
 from core.constants import ARCHIVE_SUFFIXES
+from core.state import state
 
 from ._common import _COMPRESS_EXT
 
@@ -29,7 +30,7 @@ class ContainerActions:
             f"renamed to {new}" if outcome.ok else self.proot.friendly_job_error(outcome)
         )
         if outcome.ok:
-            # The caps cache is keyed by name — move the entry to the new key.
+            # The display capability cache is keyed by container name.
             from controller_actions.display_actions import invalidate_display_support
 
             invalidate_display_support(orig)
@@ -44,15 +45,11 @@ class ContainerActions:
         if self.file_picker is None:
             self.show_snack("file picker unavailable on this build")
             return
-        # Stage the archive in app storage first, then hand the BYTES to the
-        # picker: on mobile `save_file` without `src_bytes` raises ValueError
-        # (there is no writable shared path to stream to), which made the
-        # backup action die silently on the only platform that ships.
-        # `name` is the user-chosen archive name — honored, not discarded.
+        # Stage the archive in app storage first, then deliver it via picker/share.
+        # Flet mobile save_file requires src_bytes, so large archives cannot be passed through it.
         suffix = _COMPRESS_EXT.get(compression or "", ".tar.gz") if compression else ".tar.gz"
         stem = (name or "").strip() or container
-        # Strip ANY archive suffix the user typed, not just the matching one:
-        # otherwise `foo.tar.gz` + xz became `foo.tar.gz.tar.xz`.
+        # Strip any archive suffix the user typed to avoid double extensions.
         for known in ARCHIVE_SUFFIXES:
             if stem.endswith(known):
                 stem = stem[: -len(known)]
@@ -62,8 +59,7 @@ class ContainerActions:
 
         def _stage() -> object:
             staging.parent.mkdir(parents=True, exist_ok=True)
-            # A previous backup of the same name must not make this one fail
-            # ("file exists" — upstream refuses to overwrite).
+            # Remove a same-name staging file before backup because the backend refuses to overwrite.
             staging.unlink(missing_ok=True)
             return self.proot.backup_container(container, str(staging), compression=compression)
 
@@ -75,13 +71,11 @@ class ContainerActions:
         await self.ad_service.show_interstitial()
 
     async def _deliver_archive(self, container: str, staging) -> None:
-        """Hand a staged archive to the user WITHOUT reading it into RAM.
+        """Deliver a staged archive without loading it into memory.
 
-        `save_file` on Android requires `src_bytes` (the whole archive through
-        the Flet bridge — an OOM for a multi-GB rootfs), so the archive is
-        either copied into a folder the user picks (`get_directory_path`, a
-        streamed `shutil.copyfile`) or handed to the system share sheet by
-        path (`ShareFile.from_path`, zero-copy)."""
+        On Android, save_file requires src_bytes, so prefer a user-picked directory
+        copy or the system share sheet with a file path.
+        """
         import shutil
         from pathlib import Path
 
@@ -116,7 +110,6 @@ class ContainerActions:
                 return
             except Exception as exc:
                 logger.debug("share archive failed: %s", exc)
-        # Nothing could take it: keep the file and say where it is.
         self.show_snack(f"backup staged at {staging}")
 
     async def restore_container(self) -> None:
@@ -138,6 +131,13 @@ class ContainerActions:
         )
         await self.refresh_containers()
         if outcome.ok:
+            # Restored files may not match cached display capability probes.
+            from controller_actions.display_actions import invalidate_display_support
+
+            for row in state.containers or []:
+                name = str(row.get("name") or "")
+                if name:
+                    invalidate_display_support(name)
             await self.ad_service.show_interstitial()
 
     async def copy_path(

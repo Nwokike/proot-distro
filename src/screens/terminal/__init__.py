@@ -9,7 +9,6 @@ try:
 
     _HAS_TERMINAL = True
 except ImportError:
-    # Render a placeholder when the extension is missing.
     BUILTIN_THEMES = {}
     MobileTerminal = None
     _HAS_TERMINAL = False
@@ -44,8 +43,6 @@ def TerminalView(entry: SessionEntry) -> ft.Control:
     page = ft.context.page
     methods = ft.use_context(ControllerMethodsCtx)
     st, _ = ft.use_state(state)
-    # Fullscreen comes straight from the observable state — a local use_state
-    # copy desyncs from main.py's back-button handler, which sets the global.
     fullscreen = st.terminal_fullscreen
     controller = getattr(page, "_controller", None)
     manager = getattr(controller, "session_manager", None)
@@ -58,7 +55,7 @@ def TerminalView(entry: SessionEntry) -> ft.Control:
         try:
             page.run_task(wl.enable)
         except RuntimeError:
-            pass  # session already destroyed — nothing left to update
+            pass
 
         def _cleanup():
             # Effect cleanup can run after the page session is destroyed —
@@ -72,8 +69,6 @@ def TerminalView(entry: SessionEntry) -> ft.Control:
 
     ft.on_mounted(_sync_wakelock)
 
-    # Constructed during render, exactly like the flet-terminal example /
-    # CollabShell (extra keys, search and settings panes are the terminal's own).
     if entry.mt is None and _HAS_TERMINAL:
         _term_defaults = getattr(state, "terminal_settings", None) or {}
         entry.mt = MobileTerminal(
@@ -98,13 +93,11 @@ def TerminalView(entry: SessionEntry) -> ft.Control:
 
     if mt is not None and not entry.wired:
         wiring.wire_terminal(entry, mt, page, manager, methods, _open_new_session_sheet)
-        # Live output must target THIS page's loop (the app can be reopened in
-        # the same process while the foreground service keeps it alive).
+        # Live output must target this page's event loop.
         entry.loop = getattr(page, "loop", None)
 
-    # The app's light/dark mode is only the DEFAULT: an explicit theme (per
-    # shell, or the saved Terminal-defaults theme) must never be overwritten.
     def _apply_app_theme() -> None:
+        """Apply the app theme to shells that do not have an explicit terminal theme."""
         if not manager:
             return
         saved = str((getattr(state, "terminal_settings", None) or {}).get("theme") or "")
@@ -125,13 +118,7 @@ def TerminalView(entry: SessionEntry) -> ft.Control:
 
         show_manage_files_modal(page, entry.container)
 
-    # All terminal actions in a page-level FAB (CollabShell build_session_fab).
-    # The FAB is ALWAYS visible, including in fullscreen — it has "Exit Full
-    # Screen" as an option. Ownership is tracked with a Ref (CollabShell's
-    # pattern): we write the view slot only when it is empty or already ours,
-    # and clear it only while we still own it — so a fullscreen re-render can
-    # never leave the slot empty. The slot mutation is pushed with a view-level
-    # update so the FAB appears immediately, not on the next event.
+    # Keep a page-level FAB owned by this view; update the view so it appears immediately.
     _fab_ref = ft.Ref[ft.FloatingActionButton]()
 
     def _sync_fab():
@@ -141,7 +128,7 @@ def TerminalView(entry: SessionEntry) -> ft.Control:
             return None
         current = view.floating_action_button
         if current is not None and current is not _fab_ref.current:
-            return None  # another component owns the FAB slot right now
+            return None
         fab = menu.build_terminal_fab(
             page,
             methods,
@@ -170,8 +157,6 @@ def TerminalView(entry: SessionEntry) -> ft.Control:
 
         return _cleanup
 
-    # terminal_theme_rev is a dependency so the menu's check mark follows a
-    # theme picked in the FAB without reopening the screen.
     ft.use_effect(_sync_fab, [fullscreen, entry.key, state.terminal_theme_rev])
 
     status_indicators: list[ft.Control] = [status_dot(entry.ready)]
@@ -184,7 +169,6 @@ def TerminalView(entry: SessionEntry) -> ft.Control:
             )
         )
 
-    # Multi-shell switcher tabs: one chip per open shell (keyed by session id).
     tab_chips: list[ft.Control] = []
     if manager:
         for key, e in manager.entries.items():
@@ -246,20 +230,11 @@ def TerminalView(entry: SessionEntry) -> ft.Control:
     )
 
     def _refresh_terminal(_e=None) -> None:
-        # Replay the retained scrollback into the terminal (CollabShell refresh).
         if mt is not None:
             mt.clear_pending()
             entry.replay(mt.send_bytes)
 
-    # Header: back + status + title + the terminal action controls, in ONE
-    # horizontally scrollable row (animepahe-TV style) — the header was free,
-    # so the controls moved up here. Fullscreen sits inside the chrome next to
-    # the terminal-theme (palette) button; the app color-mode switch is the
-    # FIXED button at the end, always visible even in fullscreen.
-    # NOTE: never mutate an already-mounted control during render (e.g. the
-    # pooled banner's .visible) — flet 1.1 freezes mounted controls during a
-    # patch and that raises "Frozen controls cannot be updated" (device-proven
-    # hang). Set `visible` only at construction on fresh wrapper controls.
+    # Do not mutate mounted controls during render; set visibility on fresh wrappers.
     header_chrome = ft.Row(
         controls=[
             ft.IconButton(
@@ -306,10 +281,6 @@ def TerminalView(entry: SessionEntry) -> ft.Control:
         content=ft.Row(
             controls=[
                 ft.Container(content=header_chrome, expand=True, visible=not fullscreen),
-                # Fixed in the normal header (non-scrolling): the app
-                # color-mode switch. The whole header hides in fullscreen —
-                # TRUE fullscreen is nothing but the terminal (exit via the
-                # FAB's "Exit Full Screen" or the back button).
                 theme_button(lambda: page.run_task(methods.cycle_theme_mode)),
             ],
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -319,18 +290,11 @@ def TerminalView(entry: SessionEntry) -> ft.Control:
         visible=not fullscreen,
     )
 
-    # Sticky banner directly under the header (1DM-style), never inside the
-    # terminal. Fullscreen only HIDES the chrome via visible=False on a FRESH
-    # wrapper built each render — the pooled banner control itself is never
-    # mutated (frozen-control crash). The terminal widget is never unmounted,
-    # so its state (extra-keys ink, scrollback) survives the toggle.
     banner = ft.Container(
         content=pooled_banner_ad(AD_SLOT_TERMINAL, page),
         visible=not fullscreen,
     )
 
-    # Tab row: the multi-shell chips keep their own scrollable row below the
-    # banner, with room to breathe.
     tabs_row = ft.Container(
         content=ft.Row(
             controls=tab_chips,

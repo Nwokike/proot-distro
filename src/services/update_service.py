@@ -1,9 +1,8 @@
 """Update service — checks the release feed and reports a newer build.
 
-Sherlock's shape with ffmpeg's hardening: https-only URLs, length caps,
-retry with backoff over transient network failures, and comparison by
-build number OR version. Delivery is browser-based: the dialog opens
-the release page; nothing is downloaded in-app.
+Https-only URLs, retry with backoff over transient network failures, and
+comparison by build number OR version. Delivery is browser-based: the dialog
+opens the release page; nothing is downloaded in-app.
 """
 
 from __future__ import annotations
@@ -46,9 +45,8 @@ def is_allowed_launch_url(url: str) -> bool:
     """Only https links into the project's own domains may launch.
 
     Backslashes are normalized to slashes first: `urlsplit` treats
-    `https://evil.com\\@github.com/` as host `github.com`, while Chrome (the
-    thing that actually opens the URL) reads host `evil.com` — without the
-    normalization the allow-list is bypassable.
+    `https://evil.com\\@github.com/` as host `github.com`, while Chrome reads
+    `evil.com`.
     """
     if not isinstance(url, str) or not url:
         return False
@@ -90,9 +88,7 @@ def _release_tuple(version) -> tuple[int, ...] | None:
 
 def is_newer(remote_build, remote_version=None) -> bool:
     """True when the feed is newer by build number OR by version string."""
-    # An unparseable build number is not an error — the version-string
-    # comparison below is the authoritative check, so a malformed feed
-    # value simply skips the build-number shortcut.
+    # An unparseable build number skips the shortcut; the version comparison decides.
     try:
         if int(remote_build) > APP_BUILD_NUMBER:
             return True
@@ -107,10 +103,7 @@ async def check_for_update(
     config_url: str = UPDATE_CONFIG_URL,
     client: object | None = None,
 ) -> UpdateCheck:
-    """Report the feed state; `data` is set only for a newer build.
-
-    Raises RuntimeError on network failure so the caller knows the check failed.
-    """
+    """Report the feed state; `data` is set only for a newer build. Raises RuntimeError on network failure."""
     import httpx
 
     timeout = httpx.Timeout(tokens.HTTP_TIMEOUT_SEC, connect=tokens.HTTP_CONNECT_TIMEOUT_SEC)

@@ -1,8 +1,6 @@
-"""The only module allowed to import proot_distro (sole-importer facade).
+"""Facade for proot-distro access.
 
-Split into submodules for maintainability; this __init__ re-exports the whole
-public surface so `from services import proot_service` and every
-`proot_service.<name>` reference keep working unchanged.
+This package is the only module layer allowed to import proot_distro.
 """
 
 from services.proot_namespaces import (
@@ -77,7 +75,6 @@ from ._queries import (
 
 
 def __getattr__(name: str):
-    # Live-forward mutable module state (tests monkeypatch these).
     if name == "_BOOTSTRAPPED":
         return _core_module._BOOTSTRAPPED
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

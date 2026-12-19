@@ -1,10 +1,4 @@
-"""BannerAd — single canonical banner ad builder (mobile only).
-
-Matches the Sherlock pattern:
-- Pre-checks `page.platform.is_mobile()` and returns `ft.Container(width=tokens.HIDDEN, height=tokens.HIDDEN)` on desktop/web.
-- Caches created banner instances in `_BANNER_POOL` by slot string so rebuilds don't recreate them.
-- Full-width wrapper with glass/surface styling and centered 320x50 native ad.
-"""
+"""Banner ad builder: mobile only, pooled by slot, centered 320x50 ad."""
 
 from __future__ import annotations
 
@@ -29,9 +23,7 @@ def banner_unit_id() -> str:
 
 
 def pooled_banner_ad(slot: str, page: ft.Page | None = None) -> Control:
-    # The consent verdict is part of the cache key: a slot pooled as a
-    # pre-consent placeholder must be rebuilt once consent lands (and vice
-    # versa), or the pool would serve the stale shape forever.
+    # The consent verdict is part of the cache key, or the pool serves the pre-consent placeholder.
     from core.state import state
 
     key = f"{slot}:{int(state.can_request_ads)}"
@@ -62,8 +54,7 @@ def build_banner_ad(page: ft.Page | None = None) -> Control:
     except Exception:
         return ft.Container(width=tokens.HIDDEN, height=tokens.HIDDEN)
 
-    # Consent gate: the banner must never request an ad before (or without)
-    # a UMP verdict (interstitials never gate on consent — owner ruling).
+    # No banner request before a UMP consent verdict (AdMob policy).
     from core.state import state
 
     if not state.can_request_ads:

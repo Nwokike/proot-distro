@@ -1,17 +1,10 @@
 """Stale package-manager locks left by an interrupted install.
 
-A force-stop can kill the app while pacman/apt holds its database lock. The
-lock file then survives, so every Retry fails with "unable to lock database"
-even though nothing is running. Before a desktop install we look at the
-container's own proot process tree:
-
-- a manager started before this app process is an orphan from the killed run:
-  terminate it, then remove the lock;
-- a manager started after this app process belongs to a shell the user opened:
-  leave it and the lock alone (the install already reports the conflict);
-- no live manager: remove the known lock files.
-
-The rootfs is app-private, so only this app's containers can appear here.
+A force-stop can kill the app while pacman/apt holds its database lock. Before
+a desktop install, look at the container's own proot process tree: a manager
+started before this app process is an orphan (terminate it, then remove the
+lock), a manager started after it belongs to a user's shell (leave both), and
+no live manager means the known lock files can be removed.
 """
 
 from __future__ import annotations

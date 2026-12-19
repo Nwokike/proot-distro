@@ -1,9 +1,4 @@
-"""Runtime repairs for existing desktop containers.
-
-These run on every session start, before the guest command: they repair files
-that package installs do not get right under proot (machine-id, XFCE panel
-plugins, stale browser alternatives).
-"""
+"""Runtime repairs run before every desktop session: files package installs do not get right under proot."""
 
 from __future__ import annotations
 
@@ -14,8 +9,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 # Autostart entries that fail under proot (no polkitd/logind/upower) and would
-# pop an error dialog on every desktop start. Hidden with a user-level XDG
-# override; the distro's own files are left untouched.
+# pop an error dialog; hidden with a user-level XDG override.
 AUTOSTART_HIDE = {
     "xfce": (
         "xfce-polkit",
@@ -47,19 +41,13 @@ AUTOSTART_HIDE = {
     ),
 }
 
-# XFCE's default panel layout references these plugins, but neither works
-# under proot (PulseAudio is provided by the app, and power management has no
-# upower/logind). A missing plugin makes the panel ask to quit/remove, which
-# kills the taskbar.
+# Neither plugin works under proot (PulseAudio is provided by the app, and there
+# is no upower/logind). A missing plugin makes the panel ask to quit/remove.
 _DROP_PANEL_PLUGINS = {"pulseaudio", "power-manager-plugin"}
 
 
 def remove_legacy_mozilla_repo(rootfs: Path) -> None:
-    """Remove the Mozilla apt repo older builds wrote into Ubuntu containers.
-
-    Those containers keep contacting packages.mozilla.org on every apt update
-    even though 2.0.0 installs Epiphany. Remove only files that are clearly
-    ours (the sources file names the Mozilla apt host)."""
+    """Remove the Mozilla apt repo files from Ubuntu containers (only if the sources file names packages.mozilla.org)."""
     sources = rootfs / "etc/apt/sources.list.d/mozilla.sources"
     try:
         text = sources.read_text(encoding="utf-8", errors="replace")
@@ -227,11 +215,7 @@ _SHELL_FALLBACKS = (
 
 
 def ensure_login_shell(rootfs: Path) -> bool:
-    """Repair passwd shells the image does not contain.
-
-    Void names /bin/bash for root but ships dash/sh; proot-distro login checks
-    the passwd shell before starting, so the container becomes unusable. Use
-    the first shell that exists and is executable, idempotently."""
+    """Repair passwd shells the image does not contain. Void names /bin/bash but ships dash/sh, and proot-distro login checks the passwd shell before starting."""
     rootfs = Path(rootfs)
     passwd = rootfs / "etc/passwd"
     try:
@@ -294,7 +278,7 @@ def prepare_runtime(rootfs: Path) -> None:
             continue
         target = source.with_name(source.name + ".disabled-by-proot")
         if target.exists():
-            # A package reinstall recreated the autostart file; drop it again.
+            # A package reinstall recreated the autostart file; hide it again.
             try:
                 source.unlink()
             except OSError:

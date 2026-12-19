@@ -6,11 +6,7 @@ import io
 
 
 class _LineTee(io.TextIOBase):
-    """A stderr stand-in that forwards each line to `on_line` as it is
-    written AND keeps the text for the final Outcome.
-
-    stdlib capture only — this is exactly `redirect_stderr` with a live hook,
-    not a patch of anything upstream."""
+    """stderr stand-in that forwards each line to `on_line` and keeps the full text."""
 
     def __init__(self, on_line):
         self._on_line = on_line
@@ -32,17 +28,12 @@ class _LineTee(io.TextIOBase):
 
 
 class _CapturedStdout:
-    """sys.stdout stand-in carrying the `.buffer` upstream's printer writes to.
-
-    login/__init__.py prints `--get-proot-cmd` output via
-    `sys.stdout.buffer.write(...)`; io.StringIO has no `.buffer`, which made
-    the previous capture raise AttributeError on every session open.
-    """
+    """sys.stdout stand-in with a `.buffer` attribute for code that writes bytes."""
 
     def __init__(self) -> None:
         self.buffer = io.BytesIO()
 
-    def write(self, data: str) -> int:  # upstream writes through .buffer
+    def write(self, data: str) -> int:
         return self.buffer.write(data.encode("utf-8", errors="replace"))
 
     def flush(self) -> None:  # pragma: no cover - trivial

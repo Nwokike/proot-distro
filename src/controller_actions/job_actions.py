@@ -29,9 +29,7 @@ class JobActionsMixin:
         desktop_env = str(meta.get("desktop_env") or "")
         if job.kind != "desktop" or not container or not desktop_env:
             return
-        # install_desktop dismisses the old record only after the replacement
-        # job exists, so an early return (busy, unknown desktop) keeps the
-        # failure log.
+        # install_desktop dismisses the old record only after the replacement job exists; early returns keep the failure log.
         await self.install_desktop(
             container, desktop_env, meta.get("edited_script"), replace_job_id=job_id
         )

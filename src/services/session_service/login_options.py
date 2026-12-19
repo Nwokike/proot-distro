@@ -1,9 +1,4 @@
-"""Login/run option parsing shared by the shell dialog and the display sheet.
-
-Both surfaces collect the same upstream options (env lines, bind lines) and
-used to validate them with two copies of the same rules; a typo must surface
-there, not as a generic failure after a full proot attempt.
-"""
+"""Login/run option parsing shared by the shell dialog and the display sheet."""
 
 from __future__ import annotations
 

@@ -1,5 +1,4 @@
-"""App-level actions split out of AppController (theme, credentials, updates,
-lifecycle, page-error routing, ads privacy)."""
+"""App-level actions: theme, credentials, updates, lifecycle, page errors, ads privacy."""
 
 from __future__ import annotations
 
@@ -35,8 +34,7 @@ _THEME_MODES = {
     "light": ft.ThemeMode.LIGHT,
     "dark": ft.ThemeMode.DARK,
 }
-# The ONE theme cycle definition (house order: Light → Dark → System); the
-# header button and the Settings row both call it so they cannot diverge.
+# Shared theme cycle order used by the header button and Settings.
 _THEME_ORDER = ("light", "dark", "system")
 
 
@@ -48,8 +46,7 @@ class AppMiscMixin:
             return
 
         async def _apply() -> None:
-            # The service call runs after scheduling, so a closed Flet session
-            # raises here, not at run_task() time; cleanup must stay silent.
+            # The service call is scheduled, so a closed session can raise here.
             try:
                 if enabled:
                     await wl.enable()
@@ -61,10 +58,10 @@ class AppMiscMixin:
         try:
             self.page.run_task(_apply)
         except RuntimeError:
-            pass  # session destroyed — nothing left to toggle
+            pass
 
     def _restore_wakelock(self) -> None:
-        """Re-apply the lock after a temporary job (an install) finishes."""
+        """Re-apply the wakelock after a temporary job finishes."""
         store = getattr(self, "install_jobs", None)
         jobs = bool(store.active()) if store is not None else False
         active = (
@@ -77,11 +74,10 @@ class AppMiscMixin:
         self._wakelock(active)
 
     async def on_lifecycle(self, e) -> None:
-        """Pause → drop the wakelock + persist settings; resume → wakelock back
-        iff work is visible. The FGS keeps the processes alive either way."""
+        """Persist settings on pause and restore wakelock on resume when work is active."""
         name = getattr(getattr(e, "state", None), "value", "")
         if name in ("hide", "pause", "detach"):
-            # A running install still needs the CPU/network kept awake.
+            # A running install still needs the wakelock.
             store = getattr(self, "install_jobs", None)
             if (store is None or not store.active()) and not state.manual_wakelock:
                 self._wakelock(False)
@@ -105,8 +101,7 @@ class AppMiscMixin:
             logger.debug("display settings persist failed: %s", exc)
 
     async def on_media_change(self, _e=None) -> None:
-        """Track orientation + the keyboard inset (PageMediaData). The terminal
-        and launcher read these instead of inferring from resize events."""
+        """Track device orientation and keyboard inset from PageMediaData."""
         media = getattr(self.page, "media", None)
         if media is None:
             return
@@ -116,8 +111,7 @@ class AppMiscMixin:
         state.keyboard_inset = float(getattr(insets, "bottom", 0) or 0)
 
     async def on_keyboard_event(self, e) -> None:
-        """Hardware-keyboard shortcuts (tablets/Chromebooks): Ctrl+Alt+T opens a
-        shell, Ctrl+Alt+C copies the selection. Soft keyboards never send them."""
+        """Handle hardware-keyboard shortcuts (Ctrl+Alt+T shell, Ctrl+Alt+C copy)."""
         key = (getattr(e, "key", "") or "").lower()
         if not (getattr(e, "ctrl", False) and getattr(e, "alt", False)):
             return
@@ -133,7 +127,7 @@ class AppMiscMixin:
                 await copy_selection(self.page, entry.mt)
 
     async def on_page_error(self, e) -> None:
-        """Unhandled page errors are logged and shown, never silent."""
+        """Log and surface unhandled page errors."""
         detail = str(getattr(e, "data", "") or e)
         logger.error("page error: %s", detail)
         self.show_snack(f"internal error: {detail[: tokens.SNACK_DETAIL_MAX_CHARS]}")
@@ -148,11 +142,8 @@ class AppMiscMixin:
             if page is not None:
                 page.run_task(self._check_for_updates)
 
-    # ── actions (state-only mutations) ────────────────────────────────────────
-
     async def _warn_low_battery(self) -> None:
-        """A big install on a nearly-flat battery is a support ticket waiting
-        to happen — warn, never block."""
+        """Warn when battery is low before a large install; never block."""
         battery = getattr(self.page, "battery", None)
         if battery is None:
             return
@@ -165,9 +156,10 @@ class AppMiscMixin:
             self.show_snack(f"battery at {level}%, keep the app open during the install")
 
     async def set_docker_token(self, token: str) -> None:
-        """Docker Hub credentials — upstream's PD_DOCKER_AUTH needs
-        `username:password` (username:PAT), NOT a bare PAT: a malformed value
-        breaks even anonymous pulls (device audit 2026-11-14)."""
+        """Persist Docker Hub credentials.
+
+        PD_DOCKER_AUTH must be in `username:token` form; a bare token breaks pulls.
+        """
         token = token.strip()
         if token and ":" not in token:
             self.show_snack(
@@ -201,9 +193,7 @@ class AppMiscMixin:
         )
 
     async def _check_for_updates(self) -> None:
-        """Check the feed on every start, resume and reconnect.
-
-        A newer build flips the About row immediately; a failure stays silent."""
+        """Check for updates and refresh the About row when a newer build exists."""
         from services.update_service import UpdateStatus, check_for_update
 
         try:
@@ -223,24 +213,15 @@ class AppMiscMixin:
                 logger.debug("update row refresh skipped: %s", exc)
 
     async def open_developer_tools(self, open_: bool = True) -> None:
-        """Settings shows the Build & push screen in place (a component can only
-        be constructed during render, so it lives inside SettingsView)."""
+        """Show or hide the Build & push screen inside Settings."""
         state.settings_section = "build" if open_ else ""
 
     async def open_settings_section(self, section: str = "") -> None:
-        """Show the in-place Settings subscreen ("", "build").
-
-        Display and environment no longer have subscreens: display defaults
-        render inline and the environment is a dialog (owner ruling
-        2026-11-15)."""
+        """Show an in-place Settings subscreen ("", "build")."""
         state.settings_section = section if section in ("", "build") else ""
 
     async def save_app_preset(self, preset: dict | None = None) -> None:
-        """Add or replace a launch preset (name, command, work dir, env).
-
-        This is the user's own "desktop shortcut": what to run, what to call
-        it, and the login options that belong to it. Detected .desktop apps
-        stay separate; presets are what the user created."""
+        """Add or replace a saved launch preset."""
         data = dict(preset or {})
         name = str(data.get("name") or "").strip()
         cmd = str(data.get("cmd") or "").strip()
@@ -249,8 +230,7 @@ class AppMiscMixin:
             return
         if not name:
             name = cmd.split()[0].rsplit("/", 1)[-1]
-        # Truncate BEFORE comparing: the replace-by-name filter must see the
-        # same string that lands in the store, or long names duplicate.
+        # Truncate before comparing so replace-by-name uses the stored value.
         name = name[:40]
         work_dir = str(data.get("work_dir") or "").strip()
         env_lines = [str(item).strip() for item in data.get("env") or [] if str(item).strip()]
@@ -299,7 +279,7 @@ class AppMiscMixin:
             logger.debug("app presets persist failed: %s", exc)
 
     async def save_display_settings(self) -> None:
-        """Settings -> Display saves immediately (a sheet edit used to be lost)."""
+        """Persist display settings."""
         prefs = getattr(self, "prefs", None)
         if prefs is None:
             return
@@ -325,7 +305,7 @@ class AppMiscMixin:
             logger.debug("terminal settings persist failed: %s", exc)
 
     async def check_updates_now(self) -> None:
-        """Manual check from Settings -> About (the startup check is throttled)."""
+        """Run a manual update check from Settings."""
         from services.update_service import UpdateStatus, check_for_update
 
         self.show_snack("checking for updates…")
@@ -398,12 +378,10 @@ class AppMiscMixin:
     def _open_notification_target(self, payload: str | None = None) -> None:
         """Open the display (or shell) the notification points at.
 
-        The notification carries ``display:<key>`` / ``shell:<key>``. A display
-        is reopened through the native Activity, not through Flet state: the
-        X server and its tag outlive the Flet activity, so this also works
-        after the app was closed and reopened. A display the manager no longer
-        knows is still opened by deriving the tag from the key — the running
-        X server reconnects to it."""
+        The payload is ``display:<key>`` or ``shell:<key>``. The X server and
+        its tag outlive the Flet activity, so a display is reopened through the
+        native Activity rather than Flet state.
+        """
         from services.desk_service import x11_runtime
 
         payload = payload or ""
@@ -414,9 +392,7 @@ class AppMiscMixin:
             return
         session = manager.get(key) if manager is not None and key else None
         if session is None and kind == "display" and ":" in key:
-            # The payload names which display the notification belongs to; if
-            # the manager no longer holds it, reopen its tag rather than some
-            # other running display.
+            # The manager does not hold the display; reopen its tag from the key.
             container, _, display = key.rpartition(":")
             session_tag = x11_runtime.safe_tag(f"{container}-{display}")
             try:

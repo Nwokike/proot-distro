@@ -1,17 +1,7 @@
-"""Guest D-Bus notifications → Android notifications (best effort).
+"""Forward guest D-Bus Notifications to Android notifications (best effort).
 
-Guest apps (Electron, browsers, GTK/Qt apps) publish to
-`org.freedesktop.Notifications` on the per-display session bus. Instead of
-shipping a notification daemon, the display script starts `dbus-monitor`
-watching that interface and writes to `/tmp/x11/notify-<display>.log`; the
-manager tails it and forwards each `Notify` call to Android through the app's
-notification service (owner request 2026-11-17: guest notifications should
-feel native).
-
-This is deliberately best-effort and side-effect free: no daemon is installed,
-nothing is required in the guest, and a missing `dbus-monitor` simply means no
-forwarding. Only the five leading Notify arguments are parsed (app name,
-replaces id, icon, summary, body) — enough to build a native notification.
+The display script logs `org.freedesktop.Notifications` `Notify` calls; this
+module parses that log and forwards app name, summary, and body.
 """
 
 from __future__ import annotations
@@ -25,14 +15,7 @@ _METHOD_MARK = "member=Notify"
 
 
 class NotifyStreamParser:
-    """Turn dbus-monitor's text stream into (app, summary, body) triples.
-
-    dbus-monitor prints a `method call … member=Notify` header followed by one
-    line per argument. The first five arguments of Notify are, in order:
-    app name (string), replaces id (uint32), app icon (string), summary
-    (string), body (string). Anything after them (actions, hints, timeout) is
-    ignored.
-    """
+    """Parse dbus-monitor Notify method calls into (app, summary, body) triples."""
 
     def __init__(self) -> None:
         self._active = False
@@ -74,7 +57,6 @@ def _parse_arg(line: str) -> object:
         except ValueError:
             return _SKIP
     if line.startswith(("array ", "struct {", "variant ", "int32 ", "boolean ")):
-        # An unexpected shape means the block is not a Notify we understand.
         return _SKIP
     return _SKIP
 

@@ -40,13 +40,10 @@ def DisplayView() -> ft.Control:
     refreshing, set_refreshing = ft.use_state(False)
     query, set_query = ft.use_state("")
     kind, set_kind = ft.use_state("all")
-    # Show a useful first page so app counts stay stable between visits;
-    # only genuinely long lists paginate.
     visible_count, set_visible_count = ft.use_state(150)
     ft.use_effect(lambda: set_visible_count(150), [query, kind])
 
-    # Probe each container once per page session (the refresh actions force a
-    # rescan); scheduling these on every render was task churn.
+    # Probe each container once per page session; refresh actions force a rescan.
     probed = getattr(page, "_display_probed", None)
     if probed is None:
         probed = set()
@@ -60,10 +57,8 @@ def DisplayView() -> ft.Control:
         page.run_task(methods.probe_apps, name)
 
     sections: list[ft.Control] = []
-    # Subscribes this view to session transitions.
     _ = st.display_sessions_rev
-    # The no-sandbox checkbox rebuilds the rows so the command text shows the
-    # flag that will actually run.
+    # The no-sandbox checkbox rebuilds rows so the command text shows the flag.
     _ = st.sandbox_revision
     running = manager.visible() if manager else []
 
@@ -88,7 +83,6 @@ def DisplayView() -> ft.Control:
             _section("Failed displays", None, failed_rows(failed, page=page, methods=methods))
         )
 
-    # The progress card is driven by state.display_status.
     starting_key = ""
     if st.display_status == "starting":
         starting = manager.starting() if manager else []
@@ -126,11 +120,10 @@ def DisplayView() -> ft.Control:
     if not containers and not running and not starting_key:
         return containers_required_empty_state(page, ad_slot="display-empty")
 
-    # State the native-window gestures up front.
     sections.append(ft.Text(GESTURE_HINT, size=tokens.FONT_XXS, color=theme.text_dim()))
 
     def _refresh_presets(_e=None) -> None:
-        """Force a fresh app scan for every container (CollabShell refresh)."""
+        """Force a fresh app scan for every container."""
 
         async def _do() -> None:
             set_refreshing(True)

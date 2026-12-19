@@ -9,11 +9,11 @@ on:
       build_version:
         description: "Build version"
         required: true
-        default: "2.1.0"
+        default: "2.1.1"
       build_number:
         description: "Build number"
         required: true
-        default: "9"
+        default: "10"
 
 permissions:
   contents: write
@@ -22,8 +22,8 @@ env:
   PYTHONUTF8: "1"
   FLET_CLI_NO_RICH_OUTPUT: "1"
   UV_PYTHON: "3.14"
-  BUILD_VERSION: ${{ inputs.build_version || '2.1.0' }}
-  BUILD_NUMBER: ${{ inputs.build_number || '9' }}
+  BUILD_VERSION: ${{ inputs.build_version || '2.1.1' }}
+  BUILD_NUMBER: ${{ inputs.build_number || '10' }}
 
 jobs:
   quality:
@@ -197,10 +197,10 @@ jobs:
       - name: Fetch the flet-x11 release wheel (native display AAR)
         run: |
           set -euo pipefail
-          curl -L --fail -o wheels/flet_x11-0.1.3-py3-none-any.whl \
-            https://github.com/Nwokike/flet-x11/releases/download/v0.1.3/flet_x11-0.1.3-py3-none-any.whl
-          echo "c96f315cdc932f97b53a2548429334cfcb433b81a1a0c90ef47145045c463a36  wheels/flet_x11-0.1.3-py3-none-any.whl" | sha256sum -c -
-          python - wheels/flet_x11-0.1.3-py3-none-any.whl <<'PY'
+          curl -L --fail -o wheels/flet_x11-0.1.4-py3-none-any.whl \
+            https://github.com/Nwokike/flet-x11/releases/download/v0.1.4/flet_x11-0.1.4-py3-none-any.whl
+          echo "915113eb17147c99fe4cc3d758fb43d9a5cd97ba9bd0a01a7e85566f10b919f6  wheels/flet_x11-0.1.4-py3-none-any.whl" | sha256sum -c -
+          python - wheels/flet_x11-0.1.4-py3-none-any.whl <<'PY'
           import sys, zipfile
           names = zipfile.ZipFile(sys.argv[1]).namelist()
           for needle in (
@@ -359,10 +359,10 @@ jobs:
       - name: Fetch the flet-x11 release wheel (native display AAR)
         run: |
           set -euo pipefail
-          curl -L --fail -o wheels/flet_x11-0.1.3-py3-none-any.whl \
-            https://github.com/Nwokike/flet-x11/releases/download/v0.1.3/flet_x11-0.1.3-py3-none-any.whl
-          echo "c96f315cdc932f97b53a2548429334cfcb433b81a1a0c90ef47145045c463a36  wheels/flet_x11-0.1.3-py3-none-any.whl" | sha256sum -c -
-          python - wheels/flet_x11-0.1.3-py3-none-any.whl <<'PY'
+          curl -L --fail -o wheels/flet_x11-0.1.4-py3-none-any.whl \
+            https://github.com/Nwokike/flet-x11/releases/download/v0.1.4/flet_x11-0.1.4-py3-none-any.whl
+          echo "915113eb17147c99fe4cc3d758fb43d9a5cd97ba9bd0a01a7e85566f10b919f6  wheels/flet_x11-0.1.4-py3-none-any.whl" | sha256sum -c -
+          python - wheels/flet_x11-0.1.4-py3-none-any.whl <<'PY'
           import sys, zipfile
           names = zipfile.ZipFile(sys.argv[1]).namelist()
           for needle in (

@@ -1,12 +1,4 @@
-"""App detection for the display surfaces (Display tab + sheet presets).
-
-Split out of display_session.py (file-size rule). The scan is host-side (the
-container's own .desktop entries) with a `command -v` fallback for minimal
-images, and it is refreshed in place: the Display tab and the sheet show a
-spinner and a refresh button, and a list older than APPS_STALE_AFTER_SEC is
-re-scanned in the background so an app installed inside a running container
-appears without restarting the app (owner ruling 2026-11-17).
-"""
+"""App detection for display launch surfaces."""
 
 from __future__ import annotations
 
@@ -17,14 +9,12 @@ from core.state import state
 
 logger = logging.getLogger(__name__)
 
-# In-flight app scans per container (renders fire probe_apps freely; one scan
-# runs at a time so a repaint loop cannot spawn parallel proot commands).
+# In-flight app scans per container.
 _PROBING_APPS: set[str] = set()
 
 
 class DisplayAppsMixin:
-    # A container's app list is re-scanned in the background once it is this
-    # old, so an app installed inside a running container appears by itself.
+    # Re-scan app lists after this age so installs inside a running container appear.
     APPS_STALE_AFTER_SEC = 60.0
 
     async def pin_shortcut(
@@ -44,9 +34,7 @@ class DisplayAppsMixin:
         if not any(row.get("name") == container for row in (state.containers or [])):
             self.show_snack(f"This Linux was removed: {container}")
             return
-        # Android's BitmapFactory cannot decode the SVG the resolver prefers
-        # for the UI. Re-scan once for an existing-but-unusable icon (missing
-        # file, .svg, or a stale path) and take the best raster variant.
+        # Android shortcut icons must be raster images, not SVG.
         usable = (
             icon_path and Path(icon_path).is_file() and Path(icon_path).suffix.lower() != ".svg"
         )
@@ -77,12 +65,7 @@ class DisplayAppsMixin:
             self.show_snack("could not add the shortcut: the system returned no reason")
 
     async def launch_shortcut(self, payload: dict | None = None) -> None:
-        """Run a preset delivered by a pinned shortcut, if any.
-
-        A cold start delivers the same payload twice (the intent extra and the
-        deep-link route). A running or starting copy of the same command is
-        resumed instead of started again, which also makes a repeated tap on a
-        pinned shortcut focus the window the user already has."""
+        """Run a preset delivered by a pinned shortcut, if any."""
         import asyncio
 
         from services import desk_service, shortcut_service
@@ -97,13 +80,11 @@ class DisplayAppsMixin:
         if not payload:
             return
         if not state.app_ready:
-            # A route event can arrive before init() has loaded containers;
-            # keep it and launch after the first render.
+            # A route event can arrive before containers are loaded.
             self._pending_shortcut = payload
             return
         self._pending_shortcut = None
-        # Consume the Activity's shortcut URI even when the route delivered the
-        # payload: otherwise the next resume reads it and relaunches the app.
+        # Consume the Activity shortcut URI so resume does not relaunch it.
         await asyncio.to_thread(shortcut_service.clear_launch_intent)
         kind = str(payload.get("kind") or "")
         container = str(payload.get("container") or "")
@@ -124,12 +105,13 @@ class DisplayAppsMixin:
                 await self.open_session(container)
                 return
             if kind == "open":
-                # A Desktop <container> action says "desktop", so a missing
-                # recipe offers the installer instead of silently opening a
-                # terminal under a desktop label. Legacy Open actions keep the
-                # old desktop-or-terminal fallback.
+                # Desktop shortcuts should open a desktop or prompt to install one.
                 if payload.get("desktop") or self.desktop_recipe(container) is not None:
-                    await self.open_desktop(container)
+                    self._close_after_display = True
+                    try:
+                        await self.open_desktop(container)
+                    finally:
+                        self._close_after_display = False
                 else:
                     await self.open_session(container)
                 return
@@ -138,23 +120,27 @@ class DisplayAppsMixin:
         if not any(row.get("name") == container for row in (state.containers or [])):
             self.show_snack(f"This Linux was removed: {container}")
             return
-        for session in self.desk_manager.for_container(container):
-            if session.app_command != command:
-                continue
-            if session.status is desk_service.DeskStatus.RUNNING:
-                await self.resume_display(session.key)
-                return
-            if session.status is desk_service.DeskStatus.STARTING:
-                return
-        options = payload.get("options")
-        await self.start_display(
-            container,
-            app_command=command,
-            options=options if isinstance(options, dict) else None,
-        )
+        self._close_after_display = True
+        try:
+            for session in self.desk_manager.for_container(container):
+                if session.app_command != command:
+                    continue
+                if session.status is desk_service.DeskStatus.RUNNING:
+                    await self.resume_display(session.key)
+                    return
+                if session.status is desk_service.DeskStatus.STARTING:
+                    return
+            options = payload.get("options")
+            await self.start_display(
+                container,
+                app_command=command,
+                options=options if isinstance(options, dict) else None,
+            )
+        finally:
+            self._close_after_display = False
 
     async def on_route_change(self, e) -> None:
-        """Handle a prootdistro:// deep link (cold or warm) from a shortcut."""
+        """Handle a prootdistro:// deep link from a shortcut."""
         from services import shortcut_service
 
         route = str(getattr(e, "route", "") or self.page.route or "")
@@ -170,16 +156,7 @@ class DisplayAppsMixin:
             self.show_snack("this shortcut is out of date; add it again from Apps")
 
     async def probe_apps(self, container: str, force: bool = False) -> None:
-        """Detect the preset GUI apps this container actually has.
-
-        Primary source: the container's own .desktop files, read host-side (no
-        proot spawn, real application names). Fallback for minimal images that
-        register nothing: a `command -v` probe of the bundled preset list.
-
-        `force=True` (the refresh button) bypasses BOTH caches. Otherwise the
-        in-memory list is reused while younger than APPS_STALE_AFTER_SEC, and
-        the disk TTL cache covers cold starts. Concurrent calls for the same
-        container collapse into one scan."""
+        """Detect GUI apps available in a container."""
         import asyncio
         import time
 
@@ -193,8 +170,7 @@ class DisplayAppsMixin:
         previous = list(detected.get(container) or [])
         if force:
             probe_cache.drop("apps", container)
-            # The in-process name->path index is keyed by directory stamps; a
-            # force refresh must not reuse a stale index from before an install.
+            # Force refresh must not reuse the in-process icon index.
             proot_service.clear_icon_index()
             detected.pop(container, None)
         elif container in detected and now - stamps.get(container, 0) < self.APPS_STALE_AFTER_SEC:
@@ -248,9 +224,7 @@ class DisplayAppsMixin:
                 for item in await asyncio.gather(*(_one(label, cmd) for label, cmd in APP_PRESETS))
                 if item is not None
             ]
-            # Every probe ERRORED (as opposed to a clean "not installed"): the
-            # answer is unknown, so keep the previous list and do not pin an
-            # empty answer in the cache.
+            # If probes failed, keep the previous list instead of caching an empty result.
             if errors["count"] == len(APP_PRESETS) or (scan_failed and errors["count"]):
                 if force:
                     detected[container] = found
@@ -261,8 +235,7 @@ class DisplayAppsMixin:
         if force:
             merged = found
         else:
-            # A partial/timeout scan must not make an app disappear from the
-            # list; merge by command and let the explicit Refresh replace it.
+            # Merge partial scans by command so missing entries do not disappear.
             by_cmd = {
                 str(item.get("cmd")): item
                 for item in previous

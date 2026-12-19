@@ -1,12 +1,8 @@
-"""Command cell — a faithful copy of CollabShell's notebook code cell
-(components/notebook_cell): editable mono input + Run/Stop row + an OUTPUT
-panel (dark bg, auto-scrolling ListView, dynamic height, COPY/CLEAR actions)
-inside the left-accent-border container.
+"""Command cell: editable mono input, Run/Stop row and an output panel.
 
-Built as PLAIN controls with a controller object (refs + .update()) because
-the sheets that host it are opened imperatively — constructing a @ft.component
-outside a render raises "No current renderer" (device-proven). The visual and
-the mechanism are the notebook's; only the plumbing differs.
+Built as plain controls with a controller (refs + .update()) because the
+sheets hosting it are opened imperatively: constructing a @ft.component
+outside a render raises "No current renderer".
 """
 
 from __future__ import annotations
@@ -94,7 +90,6 @@ class CommandCellController:
             )
             for ln in self._lines[-tokens.COMMAND_CELL_RENDER_LINES :]
         ]
-        # Dynamic height, CollabShell's 36..220 clamp.
         self._output_list.height = min(
             max(
                 len(self._output_list.controls) * tokens.OUTPUT_LINE_HEIGHT
@@ -138,12 +133,10 @@ def build_command_cell(
     label: str | None = None,
     run_on_top: bool = False,
 ) -> tuple[ft.Container, CommandCellController]:
-    """Build the cell; return (control, controller). `on_run(source)` fires on
-    Play; `on_stop()` on Stop. Visual copy of CollabShell's code cell.
+    """Build the cell; return (control, controller).
 
-    `run_on_top=True` puts the Play/Stop row ABOVE the editor: in a dialog the
-    soft keyboard can push bottom controls out of reach (device feedback
-    2026-11-17), so the run control stays visible at the top."""
+    `run_on_top=True` puts Play/Stop above the editor: in a dialog the soft
+    keyboard can push bottom controls out of reach."""
     editor = ft.TextField(
         value=source,
         multiline=True,
@@ -283,8 +276,7 @@ def build_command_cell(
 
 
 async def _copy_output(page: ft.Page, text: str) -> None:
-    """Copy through the ONE mounted Clipboard (a fresh ft.Clipboard() is an
-    unmounted Service and its set() raises)."""
+    """Copy through the mounted Clipboard (a fresh ft.Clipboard() is an unmounted Service and raises)."""
     from components.snack import show_snack
 
     clipboard = getattr(page, "clipboard", None)

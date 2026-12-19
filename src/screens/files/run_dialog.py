@@ -1,12 +1,4 @@
-"""Run one file in place: editable command and a live OUTPUT panel.
-
-Split out of operations.py (file-size rule). This is the CollabShell cell the
-display sheet uses, wired to `command_capture` instead of a window: the file's
-own folder is the working directory, output streams as it arrives, and Stop
-kills the PTY session. Nothing is opened in the terminal, so the folder and the
-file stay the context of the run (device feedback 2026-11-17: "run in terminal"
-ran `./file` from /root and missed the file).
-"""
+"""Run one file in place: editable command and a live output panel."""
 
 from __future__ import annotations
 

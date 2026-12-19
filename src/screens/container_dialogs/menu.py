@@ -15,9 +15,7 @@ from .shell_options import ask_shell_options
 
 
 def container_menu_items(page: ft.Page, methods, cname: str) -> list[ft.PopupMenuItem]:
-    """Grouped container menu: info/actions first, then a separator, and the
-    destructive pair last (warn-colored) so accidents don't sit next to
-    everyday actions."""
+    """Build the container overflow menu."""
 
     def _create_user(_e=None) -> None:
         ask_new_linux_user(page, methods, cname)

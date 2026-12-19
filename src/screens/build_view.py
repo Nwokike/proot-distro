@@ -1,18 +1,4 @@
-"""BuildView — `proot-distro build` (Dockerfile → OCI image) + `push`.
-
-Every upstream build option is exposed: context path, -f/--file (incl. "-" for
-stdin), -t/--tag (repeatable), --build-arg (repeatable), -a/--architecture,
---target stage, --emulator, -o/--output (repeatable), --install-as, --no-cache,
--v/--verbose. RUN steps execute under the bundled proot by upstream's build
-engine; the stage lines stream live into the log card via state.build_logs.
-After a successful build the result card offers `push` (ref, arch,
---allow-insecure) with PD_DOCKER_AUTH from Settings.
-
-Layout follows the lm-router/Sherlock settings-form pattern: uppercase section
-headers, glass cards with hairline dividers between rows, labeled fields,
-`Row(wrap=True)` field groups (side-by-side on wide, under on narrow), Switch
-for booleans, pill FilledButton action rows — all sizes from tokens.
-"""
+"""Build view for `proot-distro build` and `push`."""
 
 from __future__ import annotations
 
@@ -48,9 +34,6 @@ def _field(
 
 
 def _arch_dropdown(value: str, on_select):
-    """Tiny pill dropdown (CollabShell model-pill style), not a big rectangle.
-    The choices are queried here, so importing this module never touches
-    proot-distro's storage."""
     return pill_dropdown(
         "Arch (-a)",
         ft.Icons.MEMORY_ROUNDED,
@@ -62,7 +45,6 @@ def _arch_dropdown(value: str, on_select):
 
 
 def _switch(label: str, value: bool, on_change, tooltip: str = "") -> ft.Control:
-    """House toggle (scaled switch + compact label)."""
     from components.ui import switch_row
 
     return switch_row(
@@ -146,8 +128,6 @@ def BuildView() -> ft.Control:
             methods.push_image, ref, "" if push_arch_f == "host" else push_arch_f, push_insecure
         )
 
-    # Sherlock settings-card form: one _setting_row per option; on narrow
-    # screens each trailing control stacks UNDER its label (stacked=is_narrow).
     form = _settings_card(
         [
             _setting_row(

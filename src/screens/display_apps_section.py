@@ -44,7 +44,6 @@ def build_apps_section(
 
         def _changed(e) -> None:
             checks[key] = bool(e.control.value)
-            # Reactive: rebuild the row so the visible command includes the flag.
             state.sandbox_revision += 1
 
         return ft.Checkbox(

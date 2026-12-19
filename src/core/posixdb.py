@@ -1,4 +1,4 @@
-"""pwd/grp shims for Android CPython (grp is absent per PEP 738)."""
+"""pwd/grp shims for Android CPython, where grp is not provided."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def _pw_name(uid: int) -> str:
 
 
 def _gid() -> int:
-    """os.getgid() is POSIX-only; the shim also runs on Windows (dev previews)."""
+    """Return the current gid, or 0 on platforms without os.getgid()."""
     getgid = getattr(os, "getgid", None)
     return getgid() if getgid else 0
 
@@ -48,10 +48,8 @@ def _shim_pwd() -> types.ModuleType:
     return mod
 
 
-# Bionic names these supplementary gids; everything else has no group name
-# on Android and getgrgid must raise KeyError (upstream's
-# register_android_ids_at skips unresolvable gids — a shim that invents a
-# name for every gid writes junk aid_<number> group entries instead).
+# Android/Bionic supplementary gids with stable names. Unknown gids must
+# raise KeyError so callers do not synthesize invalid group entries.
 _KNOWN_GIDS = {
     3001: "bt_net",
     3002: "bt_net_raw",
@@ -66,7 +64,7 @@ def _gr_name(gid: int) -> str | None:
     if gid in _KNOWN_GIDS:
         return _KNOWN_GIDS[gid]
     if 10000 <= gid < 20000:
-        # Android app uid/gid range (u0_aNNN); outside it nothing has a name.
+        # Android app uid/gid range.
         return f"u0_a{gid - 10000}"
     return None
 
@@ -87,8 +85,7 @@ def _shim_grp() -> types.ModuleType:
         raise KeyError(name)
 
     def getgrall():
-        # Termux parity: their getgrent stub returns NULL, so getgrall() is
-        # always empty there too (termux-packages PR #28768).
+        # Android has no complete group database to enumerate.
         return []
 
     mod.getgrgid = getgrgid
@@ -98,12 +95,7 @@ def _shim_grp() -> types.ModuleType:
 
 
 def _module_present(name: str) -> bool:
-    """True when `name` is importable OR already shimmed into sys.modules.
-
-    A shim installed by this module has `__spec__ = None`, which makes
-    `importlib.util.find_spec` raise ValueError — so check the module table
-    first, and treat a failed spec lookup as "not present natively".
-    """
+    """Return True when the module is importable or already installed in sys.modules."""
     if name in sys.modules:
         return True
     try:
@@ -135,17 +127,7 @@ _SIGNAL_GUARD_INSTALLED = False
 
 
 def ensure_signal_safe() -> None:
-    """Make signal.signal() a no-op off the main thread (idempotent).
-
-    proot-distro's l2s.rewrite_l2s_targets() installs SIGINT/SIGQUIT
-    handlers, and signal.signal() raises ValueError on any thread but the
-    main one. On Android the Python interpreter is never the main thread
-    (Flutter owns it), so every rename and every login would crash with
-    "signal only works in main thread of the main interpreter". The
-    handlers are decorative in this embedding — the PTY child is signalled
-    through the terminal, not the Python process — so skipping them is
-    behaviour-preserving.
-    """
+    """Make signal.signal() a no-op off the main thread (Android runs Python off the main thread)."""
     global _SIGNAL_GUARD_INSTALLED
     if _SIGNAL_GUARD_INSTALLED:
         return
@@ -153,7 +135,6 @@ def ensure_signal_safe() -> None:
     import threading
 
     if threading.current_thread() is threading.main_thread():
-        # Desktop dev runs: the real signal.signal works, leave it alone.
         _SIGNAL_GUARD_INSTALLED = True
         return
 

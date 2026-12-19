@@ -10,8 +10,7 @@ from core.tokens import OPACITY_CONTAINER
 class AppColors:
     WHITE = ft.Colors.WHITE
     BLACK = ft.Colors.BLACK
-    # Terminal-native brand: Catppuccin-derived dark, clean light.
-    BRAND_BLUE = "#001761"  # the icon's exact navy
+    BRAND_BLUE = "#001761"
     LIGHT_BG = "#F4F4F8"
     LIGHT_SURFACE = "#FFFFFF"
     LIGHT_SURFACE_ALT = "#EDEDF2"
@@ -24,10 +23,8 @@ class AppColors:
     DARK_SURFACE_ALT = "#313244"
     DARK_TEXT = "#CDD6F4"
     DARK_TEXT_DIM = "#A6ADC8"
-    DARK_PRIMARY = "#89B4FA"
+    DARK_PRIMARY = "#4067E7"
 
-    # Glass surfaces (the house card treatment): each must be visually
-    # distinct from the surface behind it or cards lose their elevation.
     LIGHT_GLASS_BG = "#FFFFFF"
     LIGHT_GLASS_BORDER = "#E4E4EA"
     DARK_GLASS_BG = "#26263A"
@@ -39,9 +36,7 @@ class AppColors:
     TERMINAL_BG = "#0D0D0D"
     TRANSPARENT = ft.Colors.TRANSPARENT
 
-    # Light-mode status colors — the dark pastels fail 3:1 on white
-    # (measured 1.49/2.32 in the design-system audit); these are the ≥3:1
-    # equivalents for the light palette.
+    # Light-mode status colors: the dark pastels fail 3:1 contrast on white.
     LIGHT_OK = "#1B7F3B"
     LIGHT_WARN = "#B3261E"
     LIGHT_ACCENT = BRAND_BLUE
@@ -55,11 +50,7 @@ def _page() -> ft.Page | None:
 
 
 def is_light_theme(page: ft.Page | None = None) -> bool:
-    """Effective light/dark; SYSTEM follows the platform brightness.
-
-    Reads `state.theme_mode`/`theme_revision` so callers subscribe and
-    re-render on theme switch.
-    """
+    """Effective light/dark; SYSTEM follows the platform brightness."""
     from core.state import state as _state
 
     requested = _state.theme_mode
@@ -72,7 +63,7 @@ def is_light_theme(page: ft.Page | None = None) -> bool:
 
     p = page or _page()
     if p is None:
-        return False  # terminal-native default
+        return False
     tm = getattr(p, "theme_mode", None)
     if tm == ft.ThemeMode.LIGHT:
         return True
@@ -131,12 +122,7 @@ FONT_FILES = {"Outfit": "fonts/Outfit-Variable.ttf"}
 
 
 def build_theme() -> tuple[ft.Theme, ft.Theme]:
-    """(light_theme, dark_theme) — installed on the page at boot.
-
-    The ColorScheme carries enough roles that Material surfaces (SnackBars,
-    dialogs, the NavigationBar) never fall back to an uncontrolled inverse
-    color — the black-on-black snack trap from the CollabShell audit.
-    """
+    """(light_theme, dark_theme), installed on the page at boot."""
 
     def scheme(primary_c, surface_c, on_surface_c, on_surface_variant_c, warn_c) -> ft.ColorScheme:
         return ft.ColorScheme(
@@ -157,9 +143,7 @@ def build_theme() -> tuple[ft.Theme, ft.Theme]:
             outline=on_surface_variant_c,
         )
 
-    # ONE button density for the whole app. Every Filled/Outlined/Text button
-    # inherits it; per-button styles only override colors. The style lives in
-    # core.styles (imported here lazily: styles imports theme for colors).
+    # imported lazily: core.styles imports theme for colors.
     from core.styles import pill_button_style
 
     button_style = pill_button_style()
@@ -217,14 +201,11 @@ def apply_theme_mode(page: ft.Page, mode: str) -> None:
 
 
 def follow_platform_brightness(page: ft.Page) -> bool:
-    """Re-resolve "system" mode after a platform brightness change.
-
-    Returns True when the mode is system and the palette was re-synced.
-    """
+    """Re-resolve "system" mode after a platform brightness change."""
     from core.state import state as _state
 
     if _state.theme_mode != "system":
         return False
-    _state.theme_revision += 1  # subscribed views re-render with the new palette
+    _state.theme_revision += 1
     apply_theme_mode(page, "system")
     return True

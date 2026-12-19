@@ -1,9 +1,4 @@
-"""The embedded X11 runtime facade (Xlorie + PulseAudio).
-
-Existing imports in the app and tests use this module; it re-exports the
-helpers from ``flet-x11`` and the PulseAudio payload so the display manager
-stays independent of the old streaming modules.
-"""
+"""The embedded X11 runtime facade (Xlorie + PulseAudio)."""
 
 from __future__ import annotations
 

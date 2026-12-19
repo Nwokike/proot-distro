@@ -100,12 +100,7 @@ class UserActionsMixin:
         return result
 
     async def repair_linux_user(self, container: str) -> dict:
-        """Repair the selected user's account, shadow entry and sudo rules.
-
-        This is the upgrade path for containers created by earlier builds:
-        openSUSE's targetpw, Void's missing shadow/PAM files and Fedora's stale
-        rules are corrected. It grants passwordless sudo; Set Linux password
-        restores a password requirement afterwards."""
+        """Repair the user's account, shadow entry and sudo rules."""
         from services import user_service
 
         name = user_service.container_default(container)

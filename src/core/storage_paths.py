@@ -1,8 +1,4 @@
-"""Map proot-distro onto Flet's data/cache/temp roots.
-
-The env contract is applied before proot_distro is imported; an unset root
-fails loudly instead of inventing a path.
-"""
+"""Map proot-distro onto Flet's data/cache/temp roots."""
 
 from __future__ import annotations
 

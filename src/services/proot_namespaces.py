@@ -1,11 +1,6 @@
 """Argparse namespaces matching proot-distro's public command parsers.
 
-Every field is verified against proot_distro/parser.py (see
-tests/test_proot_surfaces.py, which checks the namespaces field-for-field
-against the real parser). Options the parser gates behind IS_TERMUX
-(--isolated/--minimal/--no-*) are absent from our namespaces because the
-packaged app runs with IS_TERMUX=False; the app's own Android hardening of the
-session argv lives in session_service._harden_session.
+IS_TERMUX-gated options (--isolated/--minimal/--no-*) are omitted because the app runs with IS_TERMUX=False.
 """
 
 from __future__ import annotations
@@ -19,7 +14,6 @@ def _ns_install(
     override_arch: str | None = None,
     allow_insecure: bool = False,
 ) -> SimpleNamespace:
-    # Verified: _install defines image_ref/-n|--name|--override-alias/-a/--allow-insecure/-q/-h.
     return SimpleNamespace(
         image_ref=image,
         custom_container_name=name,
@@ -36,7 +30,6 @@ def _ns_remove(
     verbose: bool = False,
     quiet: bool = False,
 ) -> SimpleNamespace:
-    # Verified: _remove defines target/--image/--architecture/-v/-q.
     return SimpleNamespace(
         target=target,
         image=image,
@@ -47,7 +40,6 @@ def _ns_remove(
 
 
 def _ns_reset(name: str, quiet: bool = False) -> SimpleNamespace:
-    # Verified: _reset defines container_name/-q.
     return SimpleNamespace(
         container_name=name,
         quiet=quiet,
@@ -55,7 +47,6 @@ def _ns_reset(name: str, quiet: bool = False) -> SimpleNamespace:
 
 
 def _ns_rename(orig: str, new: str) -> SimpleNamespace:
-    # Verified: _rename defines orig_name/new_name/-q.
     return SimpleNamespace(orig_name=orig, new_name=new, quiet=False)
 
 
@@ -66,7 +57,6 @@ def _ns_backup(
     verbose: bool = False,
     quiet: bool = False,
 ) -> SimpleNamespace:
-    # Verified: _backup defines container_name/-o/--output/-c/--compress/-v/-q.
     return SimpleNamespace(
         container_name=container,
         output=output,
@@ -77,7 +67,6 @@ def _ns_backup(
 
 
 def _ns_restore(archive: str, verbose: bool = False, quiet: bool = False) -> SimpleNamespace:
-    # Verified: _restore defines archive/-v/-q.
     return SimpleNamespace(archive=archive, verbose=verbose, quiet=quiet)
 
 
@@ -90,7 +79,6 @@ def _ns_copy(
     verbose: bool = False,
     quiet: bool = False,
 ) -> SimpleNamespace:
-    # Verified: _copy defines source/destination/-v/-q/-m/--move/-r/--recursive.
     return SimpleNamespace(
         source=source,
         destination=destination,
@@ -104,8 +92,7 @@ def _ns_copy(
 def _ns_kill(
     target: str | None, all_sessions: bool = False, signal: str | None = None
 ) -> SimpleNamespace:
-    # Verified: _kill defines target/-s/--signal/--all. --all requires the
-    # target to be None (absent) — an empty string trips upstream's check.
+    # --all requires target to be None (absent); an empty string fails upstream validation.
     return SimpleNamespace(target=target, all=all_sessions, signal=signal)
 
 
@@ -115,7 +102,6 @@ def _ns_clear_cache(
     verbose: bool = False,
     quiet: bool = False,
 ) -> SimpleNamespace:
-    # Verified: _clear_cache defines --orphan/--build-cache/-v/-q.
     return SimpleNamespace(
         orphan=orphan,
         build_cache=build_cache,
@@ -132,7 +118,6 @@ def _ns_sync(
     verbose: bool = False,
     quiet: bool = False,
 ) -> SimpleNamespace:
-    # Verified: _sync defines source/destination/-v/-q/-c/--checksum/-d/--delete.
     return SimpleNamespace(
         source=source,
         destination=destination,
@@ -143,9 +128,7 @@ def _ns_sync(
     )
 
 
-# Fields shared by `login` and `run` (_add_login_or_run_common in parser.py).
-# IS_TERMUX-gated fields (isolated/minimal/no_*) are deliberately absent: the
-# packaged app runs with IS_TERMUX=False, so the parser never accepts them.
+# Fields shared by `login` and `run`. IS_TERMUX-gated fields are intentionally absent.
 _LOGIN_RUN_COMMON = {
     "user": "root",
     "redirect_ports": False,
@@ -170,9 +153,7 @@ def _ns_run(
     get_proot_cmd: bool = False,
     **login_opts,
 ) -> SimpleNamespace:
-    # get_proot_cmd must be True for any in-process call: with False, upstream
-    # command_run -> command_login ends in os.execvpe and replaces the whole
-    # app process. proot_service._run_command refuses the False case outright.
+    # get_proot_cmd must be True for in-process calls; False would execvpe and replace the app process.
     common = {**_LOGIN_RUN_COMMON, **login_opts}
     if work_dir is not None:
         common["work_dir"] = work_dir
@@ -198,7 +179,6 @@ def _ns_build(
     verbose: bool = False,
     quiet: bool = False,
 ) -> SimpleNamespace:
-    # Verified: _build defines path/-f|--file/-t|--tag/--build-arg/-a/--target/--emulator/-o|--output/--install-as/--no-cache/-v/-q.
     return SimpleNamespace(
         path=path,
         dockerfile=dockerfile,
@@ -221,7 +201,6 @@ def _ns_push(
     allow_insecure: bool = False,
     quiet: bool = False,
 ) -> SimpleNamespace:
-    # Verified: _push defines image_ref/-a/--allow-insecure/-q.
     return SimpleNamespace(
         image_ref=image_ref,
         override_arch=override_arch,
@@ -231,25 +210,16 @@ def _ns_push(
 
 
 def _ns_login_get_proot_cmd(container: str, **login_opts) -> SimpleNamespace:
-    """`login <c> --get-proot-cmd` namespace with optional login/run options.
+    """Build the namespace for `login <container> --get-proot-cmd`.
 
-    Verified against parser.py:116-160 (_add_login_or_run_common) + :262
-    (_login): every field _login_with_rootfs reads from the namespace.
-    get_proot_cmd is always True here — with False, upstream execvpe's the app.
-    `login_cmd` (the tokens after `--`) is threaded through login_opts: with a
-    non-empty command upstream builds `inner = [login_shell, "-c",
-    shlex.join(login_cmd)]` (login/__init__.py:401-402) and skips the
-    interactive-shell availability check entirely.
+    get_proot_cmd must remain True; False would execvpe and replace the app process.
     """
     common = {**_LOGIN_RUN_COMMON, **login_opts}
     login_cmd = common.pop("login_cmd", [])
-    # The facade owns these two; every other gated key is passed through once.
     common.pop("container_name", None)
     common.pop("get_proot_cmd", None)
     values = {
         "container_name": container,
-        # IS_TERMUX-gated fields: default off, but a caller (the shell-options
-        # sheet) may turn them on and upstream reads them with getattr.
         "fix_low_ports": False,
         "isolated": False,
         "minimal": False,

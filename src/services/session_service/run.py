@@ -10,13 +10,7 @@ from .pty import ProotSession
 
 
 def _capture(argv: Argv, env: Env, timeout: float | None, on_chunk=None, on_start=None) -> dict:
-    """Spawn one hardened guest command on a PTY and capture its output.
-
-    `on_chunk(bytes)` is called live as output arrives. `timeout=None` waits
-    forever. `on_start(session)` fires once the PTY session exists so callers
-    can cancel a long run via `session.stop()`. Returns plain data for the UI:
-    {"ok", "returncode", "output", "timed_out"}.
-    """
+    """Spawn one hardened guest command on a PTY and capture its output."""
     chunks: list[bytes] = []
     exited = threading.Event()
 

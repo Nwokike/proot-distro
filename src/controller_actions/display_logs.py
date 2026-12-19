@@ -1,9 +1,4 @@
-"""The display log dialog.
-
-One dialog, two paths: copy the log, or copy it and open the GitHub issue
-tracker. Reporting is the reason the log is kept durable in the first place
-(device feedback 2026-11-17: "how do I report this?").
-"""
+"""Display log dialog."""
 
 from __future__ import annotations
 

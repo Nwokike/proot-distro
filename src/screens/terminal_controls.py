@@ -11,8 +11,7 @@ _THEME_PRESETS = ("JetBrains Dark", "Dracula", "Matrix Green", "Colab Light")
 
 
 def _theme_name() -> str:
-    """Terminal theme follows the app's light/dark mode (CollabShell pattern):
-    Dracula in dark, Colab Light in light (owner ruling 2026-11-17)."""
+    """Return the terminal theme name for the current app light/dark mode."""
     return "Colab Light" if theme.is_light_theme() else "Dracula"
 
 
@@ -22,13 +21,10 @@ def _write(entry: SessionEntry, payload: bytes) -> None:
 
 
 def _input(entry: SessionEntry, payload: bytes) -> None:
-    """Terminal input: every byte goes raw to the PTY (CollabShell pattern).
+    """Write terminal input bytes directly to the PTY.
 
-    The PTY line discipline turns Ctrl-C/Ctrl-\\/Ctrl-Z into signals for the
-    foreground process group itself, and a raw-mode guest shell handles the
-    bytes in readline. Intercepting them here for killpg does NOT reach guests
-    under proot on Android (device-proven: Ctrl-C dead while Ctrl-X worked),
-    so don't intercept — write the bytes like any other input.
+    The PTY line discipline delivers control bytes to the foreground process group;
+    intercepting them here does not reach guests reliably under proot on Android.
     """
     _write(entry, payload)
 

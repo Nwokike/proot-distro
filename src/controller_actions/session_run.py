@@ -33,8 +33,7 @@ class SessionRunMixin:
             state.run_busy = None
             self.show_snack(f"bad args syntax: {exc}")
             return
-        # Visible "starting" state BEFORE the ad, so the action never looks
-        # dead while the interstitial loads.
+        # Visible "starting" state before the ad.
         state.run_busy = container
         state.run_status = "starting…"
         state.run_output = ""

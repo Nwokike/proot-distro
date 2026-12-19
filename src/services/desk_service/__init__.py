@@ -1,13 +1,7 @@
-"""Desk service — the embedded X11 display wrap.
+"""Desk service for the embedded X11 display.
 
-Termux:X11's Xlorie (X server) runs in the app as an ``app_process`` child, and
-the display is a native Android Activity (``com.termux.x11.MainActivity``) from
-the ``flet-x11`` extension; PulseAudio still runs in the app from the
-``flet-pulseaudio`` payload. The guest container only runs the command and
-connects to the X Unix socket in its own ``/tmp``; nothing X-related is
-installed in the guest. Pure service layer: controllers drive it, the UI
-renders it. This package never imports proot_distro (sole-importer rule:
-proot_service only).
+Runs the X server and PulseAudio in the app while the guest connects over ``/tmp``.
+This package never imports proot_distro.
 """
 
 from .manager import DeskManager, DeskSession, DeskStatus, session_key, shared_manager

@@ -148,7 +148,7 @@ class SessionManager:
             key = self._new_key(container)
             entry = SessionEntry(key, container)
             entry.options = dict(options) if options else None
-            entry.loop = loop  # default owner until a terminal widget re-wires it
+            entry.loop = loop  # default loop owner until a terminal widget re-wires it
             self.entries[key] = entry
 
             if options:

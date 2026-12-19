@@ -1,4 +1,4 @@
-"""Environment + payload probe — the gates run before any UI."""
+"""Environment and payload probe used before proot operations."""
 
 from __future__ import annotations
 
@@ -115,13 +115,10 @@ _PAYLOAD_ENV_DONE = False
 
 
 def ensure_proot_env(force: bool = False) -> bool:
-    """Resolve the payload env (PD_PROOT_BIN/PROOT_LOADER/LD_LIBRARY_PATH) once.
+    """Resolve proot payload environment variables once.
 
-    Lightweight — no subprocess — and safe to call from any service entry.
-    Returns True when a proot binary is available after the call. This is the
-    guarantee `bootstrap()` gives every proot_distro call, so a login can never
-    run before the binary path was resolved (the "proot utility does not exist"
-    failure on device).
+    Must run before proot_distro calls so PD_PROOT_BIN/loader/tmp paths are set.
+    Returns True when a usable proot binary is available.
     """
     global _PAYLOAD_ENV_DONE
     if _PAYLOAD_ENV_DONE and not force:
@@ -145,7 +142,6 @@ def ensure_proot_env(force: bool = False) -> bool:
             _PAYLOAD_ENV_DONE = True
             return True
 
-    # Desktop/dev: system proot or an explicit override.
     import shutil
 
     sys_proot = os.environ.get("PD_PROOT_BIN") or shutil.which("proot")
@@ -159,7 +155,7 @@ def ensure_proot_env(force: bool = False) -> bool:
 
 
 def _f2fs_probe(base_dir: Path) -> str:
-    """Replicate proot's f2fs-bug probe (src/path/f2fs-bug.c)."""
+    """Probe for the f2fs case-sensitivity bug in the target storage."""
     try:
         d = Path(tempfile.mkdtemp(prefix="proot_f2fsbug_", dir=str(base_dir)))
     except Exception as exc:
@@ -175,8 +171,7 @@ def _f2fs_probe(base_dir: Path) -> str:
                 return f"f2fs-bug signature present in {base_dir}"
             return f"f2fs bug NOT present in {base_dir}"
         except Exception as exc:
-            # Any probe failure is a report, never a startup crash — this
-            # runs inside bootstrap_env before the UI exists.
+            # Probe failures are reported; bootstrap must not crash before UI exists.
             return f"probe failed: {exc!r}"
     finally:
         for p in sorted(d.glob("*"), reverse=True):
@@ -194,12 +189,7 @@ _BOOTSTRAP_CACHE: ProbeResult | None = None
 
 
 def bootstrap_env(runtime_root: Path | None = None, force: bool = False) -> ProbeResult:
-    """Stage payloads and return the probe. Call BEFORE any proot_distro import.
-
-    The result is memoized for the process: the payloads and the probe target do
-    not change while the app runs, so a warm reopen must not repeat the f2fs
-    probe, the lib copies and the `proot --version` spawn. Settings' explicit
-    "check" passes `force=True`."""
+    """Stage payloads and return probe results. Call before any proot_distro import."""
     global _BOOTSTRAP_CACHE
     if not force and runtime_root is None and _BOOTSTRAP_CACHE is not None:
         return _BOOTSTRAP_CACHE
@@ -227,7 +217,6 @@ def _bootstrap_env_uncached(runtime_root: Path | None = None) -> ProbeResult:
             res.problems.append("no nativeLibraryDir; this build cannot exec proot")
             return res
 
-        # Desktop Linux / local development: locate system proot or bundled binary
         import shutil
 
         sys_proot = (
@@ -241,8 +230,6 @@ def _bootstrap_env_uncached(runtime_root: Path | None = None) -> ProbeResult:
             res.native_dir = proot_path.parent
             res.payload_provenance = f"system proot ({proot_path})"
         else:
-            # Desktop dev runs only: the packaged Android APK always ships the
-            # proot payload, so this can only appear running unbundled source.
             res.problems.append(
                 "no proot binary for this dev run; the packaged APK bundles it. "
                 "For local source runs, set PD_PROOT_BIN to a proot binary."

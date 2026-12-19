@@ -3,7 +3,7 @@
 Manual pass for the Android build. Each line is `action -> expected`. Note the
 device and Android version at the end.
 
-Device: ____________________  Android: ______  Build: 2.1.0 (build 9)
+Device: ____________________  Android: ______  Build: 2.1.1 (build 10)
 
 ## 1. Icons and shortcuts
 
@@ -72,13 +72,13 @@ Device: ____________________  Android: ______  Build: 2.1.0 (build 9)
 
 - [ ] Start a display and a shell, press Home for two minutes: the foreground notification persists and both survive.
 - [ ] Notification tap/Open returns to the running display; Exit tears down shells and displays.
-- [ ] About shows Version 2.0.0, build 7, Flet 1.1.4.
-- [ ] When the feed is live, the update check offers 2.0.0; with no feed it says no update feed yet.
+- [ ] About shows Version 2.1.1, build 10, Flet 1.1.4.
+- [ ] When the 2.1.1 feed is live, the update check offers 2.1.1; with no feed it says no update feed yet.
 
 ## 9. Upgrade from 1.2.1
 
 - [ ] Install the v1.2.1 APK, create a container and install XFCE, then open its desktop once.
-- [ ] Install 2.0.0 over it (same signing key): the container and its installed desktop are still there, and the desktop starts in the native X11 window with no old Xvnc/noVNC window.
+- [ ] Install 2.1.1 over it (same signing key): the container and its installed desktop are still there, and the desktop starts in the native X11 window with no old Xvnc/noVNC window.
 - [ ] Old display settings load sanely; no pinned shortcut is expected from 1.2.1 because that version had none.
 
 ## 10. 2.1.0 users, Void and power
@@ -96,8 +96,21 @@ Device: ____________________  Android: ______  Build: 2.1.0 (build 9)
 - [ ] Void glibc and musl install from Home; terminal opens; XFCE install on Void succeeds under login, with no XBPS ENOENT.
 - [ ] Long-press the app icon: Terminal <container> and (when a desktop is installed) Desktop <container> shortcuts work, have different icons, and survive cold start.
 - [ ] Upload a 300 MB file from Files (both the empty-state button and the FAB→modal path): a real MB/% progress dialog appears, the finished file has the same size, and the app does not hang or get killed.
-- [ ] Pinned app shortcut opens the display directly with a blank underlay, not the full Home; closing the display returns to the underlay; Open app reveals the shell.
+- [ ] Pinned app shortcut opens the app normally, then the display; once the display window is up, the app's own screen goes away and the display keeps running. Closing the display returns to the launcher; the app icon or the notification brings the app back.
 - [ ] Notification Keep awake toggles and survives background; Settings → Battery optimization shows exempt/optimized and opens Android's request.
 - [ ] Re-run the earlier install/minimize, Ubuntu/Epiphany, Falkon and settings rows.
+
+## 11. 2.1.1 display settings, shortcuts and desktop truth
+
+- [ ] With no display open, set Display resolution mode to Scaled and Display scale to 150%, then open a display: it is scaled. No force-close is needed.
+- [ ] Repeat while another display is still running: the new display is scaled too.
+- [ ] Change the scale from inside the app while a display window is open: the display updates.
+- [ ] Pinned app shortcut and the launcher's Desktop <container> action: the app opens, the display comes up, the app's screen disappears, and the display keeps running after the app screen is gone. Opening a desktop by tapping inside the app keeps the app open.
+- [ ] After the app screen is gone, the notification's Open display reopens the window, Keep awake still works, and Exit stops everything.
+- [ ] Install XFCE, then Reset the container: the card says Install desktop, not Open desktop. Install XFCE again: the card says Open desktop and the desktop starts.
+- [ ] Remove XFCE inside the container (`apt remove xfce4-session`) after installing it through the app: the card says Install desktop.
+- [ ] Register a custom desktop whose start command is not installed, then open it: the Failed row says "<command> is not installed in <container>".
+- [ ] Restore an older backup over a container: the card reflects what the restored container really has.
+- [ ] Dark mode: primary buttons (Install desktop, Install, Search, container card) use the deeper brand blue, not the old light blue; light mode keeps the navy.
 
 Device: ____________________  Android: ______  Result: PASS / FAIL

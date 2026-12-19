@@ -1,9 +1,4 @@
-"""Settings — Display defaults, rendered INLINE on the Settings screen.
-
-Termux:X11's real options live here as rows/pills/switches, the way the old
-display defaults did; there is no separate settings dialog. The app-side audio
-and guest-notification defaults stay beside them.
-"""
+"""Settings display defaults rendered inline."""
 
 from __future__ import annotations
 

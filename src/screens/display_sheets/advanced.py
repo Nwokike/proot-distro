@@ -1,11 +1,4 @@
-"""The app-side display options (audio and guest notifications).
-
-Rendering, touch mode, extra keys, clipboard and PiP live in Termux:X11's own
-Preferences screen (reachable from the sheet and the Display row). The native
-X server has no quality/compression/fps/depth knobs: it renders straight to the
-Android Surface, so those Xvnc/noVNC options are gone. Every remaining value
-here threads 1:1 into PulseAudio module args.
-"""
+"""Display options for audio and guest notifications."""
 
 from __future__ import annotations
 
@@ -49,7 +42,7 @@ def _row(controls: list[ft.Control]) -> ft.Row:
 
 
 def _advanced_display_controls(on_change=None) -> ft.Control:
-    """Real PulseAudio options — each threads 1:1 into the module lines."""
+    """Build PulseAudio display option controls."""
     from functools import partial
 
     pill = partial(_pill, on_change=on_change)

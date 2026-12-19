@@ -1,10 +1,4 @@
-"""Row builders for the Display tab's Running and Failed sections.
-
-Split out of display_view.py (file-size rule): these are pure builders that
-receive the page and the controller methods, so the view's component body stays
-small while the row shapes (immediate "stopping…", crash honesty with Retry and
-Dismiss) stay in one place.
-"""
+"""Row builders for the Display tab's Running and Failed sections."""
 
 from __future__ import annotations
 
@@ -58,8 +52,7 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
             page.run_task(methods.set_display_mic, key, not enabled)
 
         if stopping:
-            # Immediate feedback while the stop runs — the row is removed
-            # by the next transition notification once it completes.
+            # Shown while stop runs; the transition notification removes the row.
             row_controls = [
                 ft.ProgressRing(width=tokens.PROGRESS_RING_MD, height=tokens.PROGRESS_RING_MD),
                 ft.Text(
@@ -147,9 +140,7 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
             card(
                 ft.Container(
                     content=ft.Row(
-                        # No wrap: a Row with an expand child inside a Wrap
-                        # is the Expanded-in-Wrap layout bug (the row
-                        # scattered its actions). The title flexes instead.
+                        # No expand child inside a Wrap: Expanded-in-Wrap layout bug; the title flexes instead.
                         controls=row_controls,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         spacing=tokens.SPACE_SM,
@@ -164,8 +155,7 @@ def session_rows(sessions: list, *, page, methods) -> list[ft.Control]:
 
 
 def failed_rows(sessions: list, *, page, methods) -> list[ft.Control]:
-    """Crash honesty: a failed display is a VISIBLE row — what happened,
-    its log, a same-shape Retry, and a Dismiss (never silent)."""
+    """Row for a failed display: reason, log, Retry and Dismiss."""
     rows = []
     for session in sessions:
 

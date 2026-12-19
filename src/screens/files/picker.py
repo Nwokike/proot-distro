@@ -63,8 +63,7 @@ def build_container_picker(installed, containers_state, default_path, page, on_o
                 padding=tokens.SPACE_SM,
             )
         )
-        # Banner rule (owner): always immediately after the LAST container
-        # card; when there are more than 5 containers, also after every 5th.
+        # Banner after the last container card, and after every 5th when there are more than 5.
         if idx == total or (total > AD_EVERY_ROWS and idx % AD_EVERY_ROWS == 0):
             banner_count += 1
             picker_rows.append(pooled_banner_ad(f"files-picker-{banner_count}", page))

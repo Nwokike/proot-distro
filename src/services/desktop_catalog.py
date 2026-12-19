@@ -1,10 +1,4 @@
-"""Desktop recipes: exactly XFCE and LXQt, plus user-defined desktops.
-
-Built-ins are data, not branches: a recipe carries its package list per family,
-its start command and its detection paths. Anything else is a user recipe with
-its own start command (and optionally an install script), so an unusual desktop
-or an unknown distro is never a dead end.
-"""
+"""Desktop recipes: XFCE and LXQt built-ins plus user-defined desktops."""
 
 from __future__ import annotations
 
@@ -62,8 +56,7 @@ XFCE = DesktopRecipe(
             "mousepad",
             "gsettings-desktop-schemas",
         ),
-        # The pattern plus its session/WM explicitly: a missing xfwm4 is the
-        # openSUSE "no window manager" prompt after startxfce4.
+        # Pattern plus session/WM explicitly: a missing xfwm4 triggers openSUSE's "no window manager" prompt.
         "zypper": (
             "patterns-xfce-xfce",
             "xfce4-session",

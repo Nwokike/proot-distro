@@ -1,8 +1,4 @@
-"""Container picker and resume list for terminal sessions.
-
-Layout matches the Files picker: section header → cards → banner at the
-bottom → NAV_BAR_CLEARANCE. Same visual rhythm on both tabs.
-"""
+"""Container picker and resume list for terminal sessions."""
 
 from __future__ import annotations
 
@@ -39,7 +35,7 @@ def SessionSelectorView() -> ft.Control:
         for entry in open_entries:
 
             def _resume(_e, key=entry.key) -> None:
-                # Resume = switch to the existing shell (does NOT open a new one).
+                # Switch to the existing shell; do not open a new one.
                 state.active_session = key
 
             rows.append(
@@ -103,14 +99,11 @@ def SessionSelectorView() -> ft.Control:
 
     containers = [row.get("name", "?") for row in state.containers]
     if not containers and not open_entries:
-        # The one shared no-container empty state (banner included) — the
-        # same component the Files tab uses.
         return containers_required_empty_state(page, ad_slot="terminal-empty")
     if containers:
         rows = []
         for name in containers:
-            # Show EVERY installed container (even ones with a live shell) so
-            # the user can open additional shells — matching the Files picker.
+            # Show every installed container, including ones with a live shell, so another shell can be opened.
             def _open(_e, container=name) -> None:
                 page.run_task(methods.open_session, container)
 
@@ -165,7 +158,6 @@ def SessionSelectorView() -> ft.Control:
             )
         )
 
-    # Banner at the very bottom — same position as the Files picker.
     sections.append(page_tail(AD_SLOT_TERMINAL, page))
     return ft.Column(
         controls=sections,

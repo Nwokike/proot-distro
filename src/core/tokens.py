@@ -1,8 +1,4 @@
-"""Design tokens — the house scale (spacing, radii, type, icons).
-
-The 8-point spacing grid and the 11pt type legibility floor are the house
-baseline (DDGS); the structure they size matches CollabShell.
-"""
+"""Design tokens: spacing, radii, type and icon scales."""
 
 from __future__ import annotations
 
@@ -46,19 +42,17 @@ ICON_XXXL = 80
 ICON_EMPTY = 48
 
 # Components
-HERO_ICON_SIZE = 80  # CollabShell's ICON_XXXL — the brand hero renders at this
+HERO_ICON_SIZE = 80
 EMPTY_ICON_SIZE = 96
 STATUS_DOT = 12
 STATUS_DOT_SM = 10
 CHIP_PADDING_H = 10
 CHIP_PADDING_V = 4
-# Material's Switch is ~60x40 dp — at this scale it reads as a normal toggle
-# next to a pill instead of dominating the row (owner ruling 2026-11-15).
+# Material's Switch is ~60x40 dp; 0.6 reads as a normal toggle next to a pill.
 SWITCH_SCALE = 0.6
 # A compact inline field aligned with a pill's box (pills are ~30 high).
 CONTROL_CHIP = 32
 FIELD_COMPACT_WIDTH = 80
-# Filled house input: no outline box, one tinted rounded surface.
 FIELD_FILL_OPACITY = 0.06
 NAV_BAR_CLEARANCE = 88
 MESSAGE_MAX_WIDTH = 320
@@ -79,20 +73,15 @@ OPACITY_SELECTED = 0.24
 OPACITY_BORDER = 0.30
 OPACITY_DIM = 0.50
 
-# SnackBar visible time (ms) — the app-wide default.
+# SnackBar visible time (ms)
 SNACK_DURATION_MS = 3000
 
 # Control heights — the touch-target scale
-# Buttons inside cards and rows: compact, but still a 36dp tap target. The
-# Material default (44dp + 24dp side padding) is what made every button read
-# as a big blue box; one style helper now owns the density.
 CONTROL_SM = 36
 CONTROL_MD = 40  # primary actions / icon backdrops
 CONTROL_LG = 44  # distro tile icon backdrop
 CONTROL_INPUT = 44  # text fields and search bars
-# Button density: horizontal padding + icon size. Tune THESE two numbers to
-# resize every pill button in the app. Material's visual_density lives in
-# styles.pill_button_style (it is an enum, not a number).
+# Button density: horizontal padding + icon size.
 BUTTON_PADDING_H = 12
 BUTTON_ICON_SIZE = 18
 
@@ -146,7 +135,7 @@ BORDER_WIDTH_EMPHASIS = 1.5
 CONTROL_COMPACT = 44  # the search-result install button (>=44dp)
 HIDDEN = 0  # a zero-size container: the "render nothing" placeholder
 
-# ── Repeated UI values (were inline literals across screens) ───────────────
+# Repeated UI values
 MAX_LINES_ONE = 1
 MAX_LINES_TWO = 2
 OUTPUT_LINE_HEIGHT = 18

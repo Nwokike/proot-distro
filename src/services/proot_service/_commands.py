@@ -1,4 +1,4 @@
-"""The print-only login/run command lines (get_proot_cmd family)."""
+"""Helpers for login/run commands that print a proot command line."""
 
 from __future__ import annotations
 
@@ -15,22 +15,12 @@ from ._guard import _no_process_exit
 logger = logging.getLogger(__name__)
 
 
-# Reentrant: the late-payload retry re-enters this function from INSIDE the
-# lock below (the "proot utility does not exist" device case). A plain Lock
-# deadlocked every later display and shell open.
+# Reentrant because the retry path re-enters this function while holding the lock.
 _GET_PROOT_CMD_LOCK = threading.RLock()
 
 
 def _call_get_proot_cmd(module_name: str, fn_name: str, namespace, _retry: bool = True) -> str:
-    """Run an upstream command handler with get_proot_cmd=True; return the printed line.
-
-    Calls the handler directly (never `cli.main()`: it installs a SIGQUIT
-    handler, main-thread-only, and a subprocess is impossible on Android —
-    `sys.executable` is the Flutter host). With get_proot_cmd=True upstream
-    prints the `env -i …` line via sys.stdout.buffer and sys.exit(0)s before
-    any exec, so this can never replace the app process; parsing lives in
-    session_service.
-    """
+    """Run an upstream get_proot_cmd handler and return the printed command line."""
     module = _imp(module_name)
     fn = getattr(module, fn_name)
     import sys
@@ -50,9 +40,6 @@ def _call_get_proot_cmd(module_name: str, fn_name: str, namespace, _retry: bool 
             if code != 0:
                 reason = errors.getvalue().strip().splitlines()
                 detail = reason[-1][:200] if reason else "no output"
-                # The payload env can resolve late on device (the probe's
-                # native-dir glob is not the only path). Re-resolve and retry
-                # once before surfacing the failure.
                 if _retry and "proot utility does not exist" in errors.getvalue().lower():
                     from core import proot_probe
 
@@ -69,7 +56,7 @@ def _call_get_proot_cmd(module_name: str, fn_name: str, namespace, _retry: bool 
 
 
 def get_proot_cmd(container: str, _retry: bool = True) -> str:
-    """Upstream's own session command line: `pd login <c> --get-proot-cmd`."""
+    """Return the login command line printed by `login --get-proot-cmd`."""
     return _call_get_proot_cmd(
         "proot_distro.commands.login", "command_login", _ns_login_get_proot_cmd(container), _retry
     )
@@ -78,21 +65,13 @@ def get_proot_cmd(container: str, _retry: bool = True) -> str:
 def run_command_argv(
     container: str, run_args: list[str], work_dir: str | None = None, **options
 ) -> str:
-    """The printed command line for `pd run <c> -- args` (Entrypoint/Cmd + args).
-
-    Safe by construction: the namespace carries get_proot_cmd=True, so upstream
-    prints and exits instead of os.execvpe-ing the app process. The caller
-    parses the line and spawns it on a PTY (session_service.run_argv).
-    """
+    """Return the run command line printed by `run --get-proot-cmd`."""
     ns = _ns_run(container, list(run_args), work_dir, get_proot_cmd=True, **options)
     return _call_get_proot_cmd("proot_distro.commands.run", "command_run", ns)
 
 
 def get_proot_cmd_with_options(container: str, **login_opts) -> str:
-    """`pd login <c> --get-proot-cmd` with login/run options (user, env, binds…).
-
-    Same print-only contract as get_proot_cmd (get_proot_cmd=True upstream).
-    """
+    """Return the login command line for the given login/run options."""
     return _call_get_proot_cmd(
         "proot_distro.commands.login",
         "command_login",
@@ -101,7 +80,7 @@ def get_proot_cmd_with_options(container: str, **login_opts) -> str:
 
 
 def setup_fake_sysdata(rootfs: str) -> None:
-    """Create fake /proc and /sys stubs (including sys_empty for SELinux masking)."""
+    """Create fake /proc and /sys stubs for the rootfs."""
     try:
         sysdata = _imp("proot_distro.sysdata")
         sysdata.setup_fake_sysdata(rootfs)
@@ -110,7 +89,7 @@ def setup_fake_sysdata(rootfs: str) -> None:
 
 
 def fake_sysdata_bindings(rootfs: str) -> list[str]:
-    """Return --bind arguments masking /sys/fs/selinux and restricted /proc entries."""
+    """Return bind arguments for the fake /proc and /sys stubs."""
     try:
         sysdata = _imp("proot_distro.sysdata")
         return sysdata.fake_sysdata_bindings(rootfs)

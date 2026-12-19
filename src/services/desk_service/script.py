@@ -27,7 +27,6 @@ def build_guest_script(
     if not (app_command or "").strip():
         raise ValueError("app_command must not be empty")
     child_cmd = f"sh -c {shlex.quote(app_command.strip())}"
-    # One bus for the desktop and every later shell.
     session_cmd = (
         f'if [ -n "${{DBUS_SESSION_BUS_ADDRESS:-}}" ] \\\n'
         f"   || ! command -v dbus-run-session >/dev/null 2>&1; then\n"
@@ -50,8 +49,7 @@ def build_guest_script(
 
     single_app_block = ""
     if single_app:
-        # Without a WM a single app keeps its own window size when the Android
-        # window goes fullscreen; openbox/matchbox fills the screen instead.
+        # A single app has no window manager; openbox/matchbox fills the screen.
         single_app_block = """# A single app has no desktop window manager.
 if command -v openbox >/dev/null 2>&1; then
   mkdir -p /tmp/x11/openbox
@@ -77,8 +75,7 @@ fi
     desktop_cache_block = ""
     base = app_command.strip().split()[0].rsplit("/", 1)[-1]
     if base in ("startxfce4", "startlxqt"):
-        # Existing containers may predate the install-time icon fix. Rebuild
-        # the caches before the session so libwnck finds a default icon.
+        # Rebuild icon caches before the session so libwnck finds a default icon.
         desktop_cache_block = """if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   for theme in /usr/share/icons/*; do
     [ -f "$theme/index.theme" ] || continue
@@ -101,9 +98,7 @@ fi
     pulse_line = (
         f"export PULSE_SERVER={guest_env['PULSE_SERVER']}\n" if "PULSE_SERVER" in guest_env else ""
     )
-    # C.UTF-8 is not present in every image (Manjaro warns on every line, and
-    # GTK falls back to C). Set it only when the guest really has it; otherwise
-    # leave the container's own locale alone.
+    # Set C.UTF-8 only when the image has it; otherwise leave the container's locale alone.
     locale_block = """if command -v locale >/dev/null 2>&1; then
   if locale -a 2>/dev/null | grep -qx 'C.UTF-8'; then
     export LC_ALL=C.UTF-8

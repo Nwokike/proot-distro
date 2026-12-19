@@ -68,8 +68,7 @@ def _key_row(keycaps: str, what: str) -> ft.Control:
 
 def _link_row(icon: ft.IconData, title: str, url: str) -> ft.Control:
     def _open(_e=None) -> None:
-        # run_task is the scheduled path: a sync flet handler's returned
-        # coroutine is discarded (the links would silently never open).
+        # run_task is required: a sync handler's returned coroutine is discarded.
         from core import shared_services
 
         page = ft.context.page
@@ -99,8 +98,7 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
         fn(page)
 
     def _settings_dialog(name: str):
-        """Open one of the existing Settings dialogs on top of nothing (the
-        help sheet closes first so the stack stays honest)."""
+        """Open a Settings dialog after closing the Help sheet."""
 
         def _handler(_e) -> None:
             from screens.settings import dialogs
@@ -114,7 +112,7 @@ def show_help_sheet(page: ft.Page, methods=None) -> None:
 
         if methods is not None:
             ft.context.page.run_task(methods.open_notification_settings)
-        else:  # keep the sheet honest when the context is unavailable
+        else:
             shared_services.logger.debug("notification settings unavailable")
 
     def _share_diagnostics(_e=None) -> None:

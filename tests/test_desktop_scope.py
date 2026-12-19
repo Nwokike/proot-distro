@@ -260,3 +260,78 @@ def test_deleting_a_custom_recipe_clears_its_selection_and_probe(monkeypatch):
         state.desktop_recipes = []
         state.desktop_selection = {}
         state.display_support = {}
+
+
+def test_a_saved_selection_is_not_a_desktop_without_its_files(monkeypatch, tmp_path):
+    """After a Reset the rootfs is new; the old selection must not offer Open desktop."""
+    from controller_actions import desktop_actions as actions_mod
+    from controller_actions.desktop_actions import DesktopActionsMixin
+
+    class Ctl(DesktopActionsMixin):
+        def _display_caps(self, container: str) -> dict:
+            return (state.display_support or {}).get(container) or {}
+
+    ctl = Ctl()
+    monkeypatch.setattr(actions_mod.proot_service, "container_rootfs", lambda _c: tmp_path)
+    state.desktop_recipes = []
+    state.desktop_selection = {"debian": "xfce"}
+    state.display_support = {"debian": {"has_desktop": False, "desktops": {}}}
+    try:
+        assert ctl.desktop_recipe("debian") is None
+        caps = ctl._overlay_desktop_selection("debian", {"has_desktop": False})
+        assert caps == {"has_desktop": False}
+
+        (tmp_path / "usr" / "bin").mkdir(parents=True)
+        (tmp_path / "usr" / "bin" / "startlxqt").write_text("", encoding="utf-8")
+        state.display_support["debian"]["desktop_id"] = "lxqt"
+        recipe = ctl.desktop_recipe("debian")
+        assert recipe is not None and recipe.id == "lxqt"
+
+        (tmp_path / "usr" / "bin" / "startxfce4").write_text("", encoding="utf-8")
+        assert ctl.desktop_recipe("debian").id == "xfce"
+        assert ctl._overlay_desktop_selection("debian", {"has_desktop": False})["starter"] == (
+            "startxfce4"
+        )
+    finally:
+        state.desktop_recipes = []
+        state.desktop_selection = {}
+        state.display_support = {}
+
+
+def test_reset_and_remove_drop_the_saved_desktop_selection():
+    import json
+
+    from app_controller import AppController
+    from core.constants import PREF_DESKTOP_SELECTION
+
+    class Prefs:
+        def __init__(self):
+            self.saved = []
+
+        async def set(self, key, value):
+            self.saved.append((key, value))
+
+    ctl = object.__new__(AppController)
+    ctl.prefs = Prefs()
+    state.desktop_selection = {"debian": "xfce", "alpine": "lxqt"}
+    try:
+        asyncio.run(ctl._forget_desktop_selection("debian"))
+        assert state.desktop_selection == {"alpine": "lxqt"}
+        assert ctl.prefs.saved == [(PREF_DESKTOP_SELECTION, json.dumps({"alpine": "lxqt"}))]
+        asyncio.run(ctl._forget_desktop_selection("debian"))
+        assert len(ctl.prefs.saved) == 1
+    finally:
+        state.desktop_selection = {}
+    actions = (ROOT / "src" / "controller_actions" / "distro_actions.py").read_text(
+        encoding="utf-8"
+    )
+    assert actions.count("await self._forget_desktop_selection(name)") == 2
+
+
+def test_a_missing_start_command_is_named_in_the_display_error():
+    from services.desk_service import DeskSession
+    from services.desk_service.spawn_mixin import _exit_reason
+
+    session = DeskSession(container="debian", app_command="startxfce4")
+    assert _exit_reason(session, 127) == "startxfce4 is not installed in debian"
+    assert _exit_reason(session, 1) == "the display session exited (code 1)"

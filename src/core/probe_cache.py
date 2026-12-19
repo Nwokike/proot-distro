@@ -1,10 +1,4 @@
-"""TTL cache for probed facts, stored under the regenerable cache root.
-
-The capability probe and the app scan are host-side filesystem reads, but they
-still cost time on a phone (thousands of stat calls per container). `.flet`'s
-README is explicit that `cache/` is regenerable: that is exactly what these
-results are, so they live there with an expiry and never in `data/`.
-"""
+"""TTL cache for regenerable probe results stored under the cache root."""
 
 from __future__ import annotations
 
@@ -16,11 +10,8 @@ from core import storage_paths
 
 logger = logging.getLogger(__name__)
 
-# Long enough to make a cold start instant, short enough that installing a
-# desktop or an app shows up without a manual re-check.
 DEFAULT_TTL_SEC = 3600
-# Bump when the cached payload shape/semantics change; old entries become
-# unreachable instead of surviving a release with stale data.
+# Increment when cached payload shape or semantics change so old entries are ignored.
 CACHE_VERSION = 3
 
 
@@ -47,7 +38,7 @@ def load(kind: str, key: str, ttl: int = DEFAULT_TTL_SEC):
 
 
 def store(kind: str, key: str, data) -> None:
-    """Best-effort write; a failed write only costs a re-probe later."""
+    """Write a cache entry; failures are non-fatal."""
     try:
         _path(kind, key).write_text(json.dumps({"at": time.time(), "data": data}), encoding="utf-8")
     except Exception as exc:
@@ -63,10 +54,7 @@ def drop(kind: str, key: str) -> None:
 
 
 def drop_all() -> int:
-    """Clear every cached probe; returns the count removed.
-
-    These entries are regenerable by definition, so Settings can offer one
-    'Clear app cache' action without touching anything durable."""
+    """Delete all cached probe entries for the current cache version."""
     folder = storage_paths.cache_root() / "proot-distro" / f"probe-v{CACHE_VERSION}"
     removed = 0
     if not folder.is_dir():

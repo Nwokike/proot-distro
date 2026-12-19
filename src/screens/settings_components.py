@@ -8,7 +8,7 @@ from core import theme, tokens
 
 
 def _settings_card(controls: list[ft.Control]) -> ft.Container:
-    """Grouped settings card with Material 3 glass surface matching Sherlock."""
+    """Grouped settings card with a Material 3 glass surface."""
     return ft.Container(
         content=ft.Column(controls=controls, spacing=tokens.SPACE_NONE),
         border_radius=tokens.RADIUS_LG,
@@ -27,11 +27,7 @@ def _setting_row(
     value: str | None = None,
     on_tap=None,
 ) -> ft.Container:
-    """Settings row: icon box, title, subtitle and a trailing control.
-
-    Pass `value` to show the live value in the row itself (the Material
-    overview pattern) — the value text plus a chevron when the row navigates.
-    `on_tap` makes the whole row tappable; no "Open/View/Inspect" buttons."""
+    """Settings row with icon, text, optional value, and optional trailing control."""
     icon_box = ft.Container(
         content=ft.Icon(
             icon,
@@ -75,9 +71,7 @@ def _setting_row(
         )
     if trailing is not None:
         tail_controls.append(trailing)
-    # The chevron marks a row that NAVIGATES. A row that already carries its own
-    # trailing control (an external-link icon, a Manage button) gets no second
-    # arrow.
+    # Show a chevron only for navigational rows without their own trailing control or value.
     if on_tap is not None and trailing is None and value is None:
         tail_controls.append(
             ft.Icon(

@@ -1,7 +1,4 @@
-"""Container actions — public facade.
-
-The dialogs live in screens/container_dialogs/; this module re-exports them.
-"""
+"""Public facade for container action dialogs."""
 
 from __future__ import annotations
 

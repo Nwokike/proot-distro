@@ -29,16 +29,12 @@ def SettingsView() -> ft.Control:
     methods = ft.use_context(ControllerMethodsCtx)
     page = ft.context.page
     token, set_token = ft.use_state(st.docker_token)
-    # Terminal defaults render inline, so their live values are component state
-    # (a saved value must show immediately, not after reopening Settings).
+    # Terminal defaults render inline, so their live values are component state.
     term, set_term = ft.use_state({**DEFAULT_TERMINAL_SETTINGS, **(state.terminal_settings or {})})
-    # Side-by-side values stack UNDER the title on small screens (owner ruling
-    # 2026-11-16: never squeeze a value and a button onto one narrow line).
+    # Stack side-by-side values below the title on narrow screens.
     is_narrow = layout.is_narrow(page)
-    # Clearing the log needs a re-render; a counter is the declarative trigger.
     _debug_rev, set_debug_rev = ft.use_state(0)
-    # The native display options live in a frozen component subtree: a saved
-    # value must rebuild the panel instead of mutating it.
+    # Rebuild the display panel after saved values change.
     _display_rev, set_display_rev = ft.use_state(0)
 
     if st.settings_section == "build":
@@ -110,7 +106,7 @@ def SettingsView() -> ft.Control:
         dialogs.open_debugging_output(page)
 
     def _report_problem(_e=None) -> None:
-        """Copy the app log, then open GitHub Issues to paste it."""
+        """Copy the app log and open GitHub Issues."""
         from core.constants import GITHUB_ISSUES_URL
 
         async def _do() -> None:
@@ -131,7 +127,6 @@ def SettingsView() -> ft.Control:
     def _licenses(_e=None) -> None:
         dialogs.open_licenses(page)
 
-    # 1. Appearance & Theme Card
     from .appearance_card import build_appearance_card
 
     appearance_card = build_appearance_card(
@@ -139,7 +134,6 @@ def SettingsView() -> ft.Control:
         lambda mode: page.run_task(methods.set_theme_mode, mode),
     )
 
-    # 2. Container Storage & Cache Card
     from .storage_card import build_storage_card
 
     storage_card = build_storage_card(
@@ -153,7 +147,6 @@ def SettingsView() -> ft.Control:
         on_remove_cached=_confirm_remove_cached,
     )
 
-    # 3. Registry Authentication Card (matching Sherlock custom manifest card layout)
     auth_card = _settings_card(
         [
             ft.Container(
@@ -251,7 +244,7 @@ def SettingsView() -> ft.Control:
         page.run_task(methods.open_developer_tools, True)
 
     def _set_term(key: str, value: object) -> None:
-        """Terminal defaults save on change (no hidden second step)."""
+        """Persist a terminal default immediately."""
         updated = {**term, key: value}
         set_term(updated)
         state.terminal_settings = updated
@@ -266,7 +259,6 @@ def SettingsView() -> ft.Control:
         term["font_size"] = max(0.0, min(32.0, size))
         _set_term("font_size", term["font_size"])
 
-    # ── value helpers ─────────────────────────────────────────────────────────
     def _terminal_summary() -> str:
         size = float(term.get("font_size") or 0)
         saved_theme = str(term.get("theme") or "")
@@ -365,9 +357,7 @@ def SettingsView() -> ft.Control:
                 ),
             ],
             spacing=tokens.SPACE_MD,
-            # NEVER wrap=True here: a TextField inside a Wrap is the
-            # "WrapParentData is not a subtype of FlexParentData" crash
-            # (proven by rendering it alone, 2026-11-15).
+            # A TextField inside Wrap crashes with a Flex/Wrap parent-data mismatch.
             wrap=False,
             scroll=ft.ScrollMode.AUTO,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -474,8 +464,6 @@ def SettingsView() -> ft.Control:
             pooled_banner_ad(AD_SLOT_SETTINGS_APPEARANCE, page),
             section_header("Display & Terminal"),
             experience_card,
-            # Banner 1: after the display/terminal surface (owner: banners sit
-            # BETWEEN every two major sections, three across Settings).
             pooled_banner_ad(AD_SLOT_SETTINGS_1, page),
             section_header("System"),
             system_card,
@@ -486,11 +474,9 @@ def SettingsView() -> ft.Control:
             storage_card,
             section_header("Registry Authentication"),
             auth_card,
-            # Banner 3.
             pooled_banner_ad(AD_SLOT_SETTINGS_3, page),
             section_header("About & System Status"),
             about_card,
-            # Banners live BETWEEN sections only, never as the last element.
             ft.Container(height=tokens.NAV_BAR_CLEARANCE),
         ],
         spacing=tokens.SPACE_SM,

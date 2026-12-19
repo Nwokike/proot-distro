@@ -22,7 +22,7 @@ from screens.settings_components import _setting_row, _settings_card
 
 
 def _store_device(page: ft.Page) -> bool:
-    """Phones/TV are the Play audience; desktop rates on GitHub (DDGS rule)."""
+    """Return True for mobile/TV platforms that use the Play Store listing."""
     try:
         return page.platform in (
             ft.PagePlatform.ANDROID,
@@ -34,7 +34,7 @@ def _store_device(page: ft.Page) -> bool:
 
 
 def _external_icon() -> ft.Control:
-    """Marks a row that LEAVES the app (browser / store / mail)."""
+    """Icon for rows that open outside the app."""
     return ft.Icon(
         ft.Icons.OPEN_IN_NEW_ROUNDED,
         size=tokens.ICON_XS,
@@ -43,7 +43,7 @@ def _external_icon() -> ft.Control:
 
 
 def _in_app_icon() -> ft.Control:
-    """Marks a row that opens an in-app sheet or dialog (never a browser)."""
+    """Icon for rows that open an in-app sheet or dialog."""
     return ft.Icon(
         ft.Icons.CHEVRON_RIGHT_ROUNDED,
         size=tokens.ICON_SM,
@@ -67,14 +67,7 @@ def build_about_card(
     probe_summary: str = "",
     update_available: bool = False,
 ) -> ft.Control:
-    """About — the owner's shape across Kiri apps (CollabShell about_section.py,
-    DDGS sections_about.py): centered brand mark, a LIVE version header that
-    opens the release notes, the reused Contact / Rate / More-apps rows, the
-    policy pair, and a centered disclaimer.
-
-    Audited 2026-11-15 for what the rest of the app has and About lacked: the
-    source repository and the diagnostics surface (the probe state + the log)
-    are support entry points, so they live here too."""
+    """Build the About card."""
     version_line = (
         "Update available · tap to view"
         if update_available

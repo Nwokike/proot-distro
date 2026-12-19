@@ -1,9 +1,4 @@
-"""Container file upload: stream from the picked path with real progress.
-
-Kept apart from the other file-browser actions because the picker contract and
-the chunked copy deserve their own module: Flet's ``with_data`` on a device
-reads the entire file through the bridge, which stalls large uploads.
-"""
+"""Container file upload: stream from the picked path with real progress."""
 
 from __future__ import annotations
 
@@ -51,13 +46,10 @@ async def handle_upload(
     current_path: str,
     load_dir,
 ) -> None:
-    """Copy picked files into the container with a live progress dialog.
+    """Copy picked files into the container with a progress dialog.
 
-    On Android the picker must NOT be asked for ``with_data``: Flet then reads
-    the whole file through the bridge into one ``bytes`` object, so a 300 MB
-    file stalls the UI and never gets a progress update. Colab passes
-    ``with_data`` only on web; on a device it copies from the local path. The
-    copy itself is chunked so progress is real and memory stays bounded.
+    Never pass ``with_data`` on a device: Flet would read the whole file through
+    the bridge into one bytes object, stalling large uploads.
     """
     from components.snack import show_snack
 
@@ -100,7 +92,6 @@ async def handle_upload(
             try:
                 _dialog.update()
             except Exception:
-                # The dialog was dismissed mid-copy; the copy itself continues.
                 pass
 
         last = [0.0]
@@ -140,8 +131,7 @@ async def handle_upload(
             show_snack(page, f"Upload failed for {file.name}: {exc}")
         finally:
             try:
-                # Close THIS dialog, not whatever is on top: another sheet may
-                # have opened above it during the copy.
+                # Close THIS dialog, not whatever is on top.
                 dialog.open = False
                 dialog.update()
             except Exception:

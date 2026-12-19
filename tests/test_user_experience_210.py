@@ -11,17 +11,22 @@ def _src(path: str) -> str:
     return (ROOT / "src" / path).read_text(encoding="utf-8")
 
 
-def test_pinned_shortcuts_use_the_direct_underlay():
+def test_shortcuts_open_the_shell_and_close_the_app_after_a_display():
     service = _src("services/shortcut_service.py")
     assert '"direct": True' in service
     assert "setDynamicShortcuts" in service
     assert "ArrayList" in service
     assert "getPackageName()" in service
     controller = _src("app_controller.py")
-    assert "DirectLaunchView" in controller
-    assert "state.direct_launch" in controller
-    view = _src("screens/direct_launch_view.py")
-    assert "Stop display" in view and "Open app" in view
+    assert "lambda: AppShell())" in controller
+    assert "DirectLaunchView" not in controller
+    assert "direct_launch" not in controller
+    assert "direct_launch" not in _src("core/state.py")
+    assert not (ROOT / "src" / "screens" / "direct_launch_view.py").exists()
+    assert "finishAndRemoveTask" in service
+    assert "_close_after_display" in _src("controller_actions/display_apps.py")
+    session = _src("controller_actions/display_session.py")
+    assert "_close_app_if_requested" in session
 
 
 def test_wakelock_action_and_battery_permission_are_wired():

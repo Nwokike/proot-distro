@@ -1,4 +1,4 @@
-"""Core of the proot-distro facade: bootstrap, import gate, command runner."""
+"""Bootstrap, import gate, and command runner for the proot-distro facade."""
 
 from __future__ import annotations
 
@@ -31,13 +31,7 @@ class Outcome:
 
 
 def bootstrap() -> None:
-    """Env contract + shims before the first proot_distro import (idempotent).
-
-    Also resolves the payload env (PD_PROOT_BIN / PROOT_LOADER /
-    LD_LIBRARY_PATH / PROOT_TMP_DIR) so every upstream call — including
-    `login --get-proot-cmd`, which needs the proot binary — finds the binary
-    even if the startup probe's native-dir lookup missed it.
-    """
+    """Initialize the environment required before importing proot_distro."""
     global _BOOTSTRAPPED
     if _BOOTSTRAPPED:
         return
@@ -62,13 +56,7 @@ def available() -> bool:
 
 
 def _imp(module_name: str):
-    """Import an upstream module after bootstrap; ProotUnavailable when absent.
-
-    The facade is the sole importer, and a missing proot_distro must surface as
-    a real reason in the UI (state.data_note), not a raw ModuleNotFoundError
-    that kills init — that is what running under the wrong interpreter (system
-    flet/python without the project venv) looked like.
-    """
+    """Import an upstream module after bootstrap."""
     bootstrap()
     try:
         return importlib.import_module(module_name)
@@ -79,11 +67,8 @@ def _imp(module_name: str):
 def _run_command(
     module_name: str, fn_name: str, namespace: SimpleNamespace, on_line=None
 ) -> Outcome:
-    """Run one upstream command_* handler with captured output.
-
-    When `on_line` is given, upstream's stderr stage lines are forwarded live
-    (the UI's progress source) as well as captured for the final report.
-    """
+    """Run an upstream command handler and capture its output."""
+    # login/run without get_proot_cmd=True end in os.execvpe and would replace the app process.
     if module_name in _NO_EXEC_MODULES and not getattr(namespace, "get_proot_cmd", False):
         raise ProotUnavailable(
             f"refusing in-process {module_name}.{fn_name} without get_proot_cmd=True: "

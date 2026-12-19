@@ -10,11 +10,7 @@ from services import user_service
 
 
 def ask_new_linux_user(page: ft.Page, methods, container: str) -> None:
-    """New-user dialog: username, optional password, always available.
-
-    It explicitly reports whether the configured default user already exists,
-    because the old menu only tried to create that one user and answered
-    "already exists" when the owner wanted a second account."""
+    """Create a Linux user in a container."""
     default = user_service.default_username()
     default_exists = bool(
         default and default != "root" and user_service.user_exists(container, default)

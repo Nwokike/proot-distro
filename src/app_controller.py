@@ -49,6 +49,7 @@ class AppController(
         self.page = page
         self.proot = proot_service
         self._shutting_down = False
+        self._close_after_display = False
         # Process-wide registry: the FGS keeps the process alive across
         # activity destroy/recreate, so reopening the app re-attaches to the
         # same live shells instead of losing them (Termux behavior).
@@ -232,8 +233,6 @@ class AppController(
         self.methods = methods  # sheets opened imperatively (display launcher) need it
         self.page._controller = self
 
-        # A pinned app shortcut may ask for a direct display launch: read and
-        # consume the intent before the first paint so Home never flashes.
         self._pending_shortcut = None
         try:
             from services import shortcut_service
@@ -241,20 +240,10 @@ class AppController(
             payload = shortcut_service.launch_payload()
             if payload:
                 self._pending_shortcut = payload
-                state.direct_launch = bool(payload.get("direct"))
         except Exception as exc:
             logger.debug("startup shortcut payload unavailable: %s", exc)
 
-        from screens.direct_launch_view import DirectLaunchView
-
-        # Paint before probes, housekeeping, network and prefs: the splash is
-        # visible on cold boot and a warm reopen is on the shell immediately.
-        self.page.render(
-            lambda: ControllerMethodsCtx(
-                methods,
-                lambda: DirectLaunchView() if state.direct_launch else AppShell(),
-            )
-        )
+        self.page.render(lambda: ControllerMethodsCtx(methods, lambda: AppShell()))
         self.page.run_task(self._post_init)
 
     async def _post_init(self) -> None:
@@ -313,8 +302,7 @@ class AppController(
         self.prefs = mounted.get("prefs")
         self.file_picker = ft.FilePicker()
         self.page.services.append(self.file_picker)
-        # CollabShell reads page.file_picker — mount the attribute too, or the
-        # file manager reports "file picker unavailable on this build".
+        # The file manager reads page.file_picker, so mount the attribute too.
         self.page.file_picker = self.file_picker
         self.connectivity = ft.Connectivity()
         self.connectivity.on_change = self._on_connectivity
@@ -329,14 +317,11 @@ class AppController(
                 logger.debug("connectivity probe failed: %s", exc)
 
         self.page.run_task(_probe_connectivity)
-        # Official Flet audio-recorder service — `has_permission()` is the
-        # supported way to obtain the RECORD_AUDIO runtime grant (the display's
-        # mic path asks through it before the PulseAudio daemon starts). A
-        # Service registers with the page AT CONSTRUCTION, so it must be built
-        # HERE (per page session) — a warm reopen (FGS kept the process alive)
-        # re-runs init() but not __init__, and a recorder built for the dead
-        # page session makes has_permission() fail silently (device audit
-        # 2026-11-13). Audio only — never a startup failure.
+        # Official Flet audio-recorder service: has_permission() obtains the
+        # RECORD_AUDIO grant (the display's mic path asks through it before
+        # PulseAudio starts). A Service registers with the page at construction,
+        # so it must be built here per page session: a warm reopen re-runs
+        # init() but not __init__. Audio only — never a startup failure.
         try:
             import flet_audio_recorder as far
 

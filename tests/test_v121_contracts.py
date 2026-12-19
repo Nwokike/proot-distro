@@ -168,21 +168,21 @@ def test_reporting_a_problem_copies_the_log_then_opens_github():
     assert "Report a problem on GitHub" in help_src
 
 
-def test_version_is_2_1_0_build_9():
+def test_version_is_2_1_1_build_10():
     import tomllib
 
     from core.constants import APP_BUILD_NUMBER, APP_VERSION
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert APP_VERSION == "2.1.0"
-    assert APP_BUILD_NUMBER == 9
-    assert project["project"]["version"] == "2.1.0"
-    assert int(project["tool"]["flet"]["build_number"]) == 9
+    assert APP_VERSION == "2.1.1"
+    assert APP_BUILD_NUMBER == 10
+    assert project["project"]["version"] == "2.1.1"
+    assert int(project["tool"]["flet"]["build_number"]) == 10
     workflow = (ROOT / ".github" / "workflows" / "app.yml").read_text(encoding="utf-8")
     # The workflow_dispatch defaults AND the env fallbacks must both carry the
     # release identity (the tag-build check reads the env fallbacks).
-    assert 'default: "2.1.0"' in workflow and "|| '2.1.0'" in workflow
-    assert 'default: "9"' in workflow and "|| '9'" in workflow
+    assert 'default: "2.1.1"' in workflow and "|| '2.1.1'" in workflow
+    assert 'default: "10"' in workflow and "|| '10'" in workflow
 
 
 def test_play_features_are_declared_not_required():

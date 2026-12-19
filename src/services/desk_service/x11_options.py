@@ -1,8 +1,4 @@
-"""The app's view of every Termux:X11 preference.
-
-The table lives in ``x11_options_table`` and its type in ``x11_options_base``;
-this module is the one import the UI and the prefs writer use.
-"""
+"""The app's view of every Termux:X11 preference."""
 
 from __future__ import annotations
 

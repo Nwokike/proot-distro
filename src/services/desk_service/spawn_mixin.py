@@ -24,6 +24,12 @@ from .script import build_guest_script
 logger = logging.getLogger(__name__)
 
 
+def _exit_reason(session: DeskSession, code: int) -> str:
+    if code == 127 and session.app_command:
+        return f"{session.app_command.split()[0]} is not installed in {session.container}"
+    return f"the display session exited (code {code})"
+
+
 class SpawnMixin:
     def spawn_guarded(self, session: DeskSession) -> None:
         """Record the worker thread on the session (Stop joins it), then spawn."""
@@ -90,8 +96,7 @@ class SpawnMixin:
             session._server_reader.start()
             # Cancel-aware readiness poll: Stop() flips the cancel event and
             # joins this thread, so a cancelled start must never continue into
-            # the guest/Activity stages (device lesson: the old Xvnc wait had
-            # no cancellation point and Cancel orphaned the X server).
+            # the guest/Activity stages.
             deadline = time.monotonic() + X11_READY_TIMEOUT
             socket = x11_runtime.socket_path(tmpdir, session.display)
             while True:
@@ -307,11 +312,7 @@ class SpawnMixin:
                 self._maybe_stop_pulseaudio()
                 self._notify_changed()
             else:
-                self._fail(
-                    session,
-                    f"the display session exited (code {process.returncode})",
-                    session.log_tail,
-                )
+                self._fail(session, _exit_reason(session, process.returncode), session.log_tail)
                 try:
                     x11_runtime.stop_activity(session.tag)
                 except Exception:

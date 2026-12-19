@@ -1,9 +1,4 @@
-"""The update / "What's New" dialog.
-
-Two modes: up to date (the bundled changelog, offline) and update available
-(the feed's release notes + the launch buttons). Remote links are opened
-through the host allowlist — the notes are remote markdown.
-"""
+"""The update / "What's New" dialog."""
 
 from __future__ import annotations
 
@@ -77,17 +72,13 @@ def show_update_dialog(page: ft.Page, update_data: dict | None = None) -> None:
         title_text = "You're up to date"
         icon = ft.Icons.VERIFIED_ROUNDED
         body = ft.Column(
-            # One row per note: Markdown collapsed the "•" lines into a single
-            # paragraph, so the notes had no line structure at all.
             controls=changelog_rows(APP_VERSION),
             spacing=tokens.SPACE_SM,
             scroll=ft.ScrollMode.AUTO,
             tight=True,
         )
         actions = [
-            # run_task, not a bare call: _check_again is a coroutine, and a
-            # sync handler's return value is discarded by Flet — the bare
-            # lambda made this button a silent no-op.
+            # run_task, not a bare call: a sync handler's return value is discarded, so a coroutine never runs.
             ft.TextButton(
                 "Check for Updates", on_click=lambda _e: page.run_task(_check_again, page)
             ),
@@ -114,8 +105,7 @@ def show_update_dialog(page: ft.Page, update_data: dict | None = None) -> None:
 def _update_actions(page: ft.Page, data: dict) -> list[ft.Control]:
     buttons: list[ft.Control] = []
     is_android = bool(getattr(page, "platform", None)) and page.platform.is_mobile()
-    # The feed omitting playstore_url must not silently hide the Play button
-    # — fall back to the shipped listing URL (same rule as github_url).
+    # Fall back to the shipped store URLs when the feed omits them.
     play_url = data.get("playstore_url") or PLAY_STORE_URL
     github_url = data.get("github_url") or GITHUB_RELEASES_URL
 

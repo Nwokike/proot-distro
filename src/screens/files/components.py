@@ -1,4 +1,4 @@
-"""Filesystem UI components: breadcrumbs, empty state, and path helpers matching CollabShell."""
+"""Filesystem UI components: breadcrumbs, empty state, and path helpers."""
 
 from __future__ import annotations
 
@@ -19,11 +19,7 @@ def parent_path(path: str) -> str | None:
 
 
 def binary_preview_card(name: str, mime: str, size: int) -> ft.Control:
-    """A binary file described instead of dumped as text.
-
-    Device feedback 2026-11-17: executables and archives used to fill the
-    preview with unreadable bytes. The type, size and a hint are more useful,
-    and the run buttons above the card are exactly what a binary is for."""
+    """A binary file described instead of dumped as text."""
     from screens.formatting import format_size
 
     return ft.Container(

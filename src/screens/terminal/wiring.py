@@ -15,12 +15,7 @@ from services.session_manager import SessionEntry
 
 
 async def copy_selection(page: ft.Page, mt) -> None:
-    """Copy the terminal selection through the ONE app-wide Clipboard.
-
-    flet-terminal's `copy_selection_async` builds its own `ft.Clipboard()`
-    internally — a Service that may never be mounted, so the copy can fail
-    silently. Reading the selection and using `page.clipboard` keeps the
-    single-mount contract every other screen follows."""
+    """Copy the terminal selection using the app-wide mounted Clipboard service."""
     clipboard = getattr(page, "clipboard", None)
     if clipboard is None or mt is None:
         return

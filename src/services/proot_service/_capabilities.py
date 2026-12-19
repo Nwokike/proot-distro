@@ -1,10 +1,4 @@
-"""Per-container capability probe — rootfs filesystem reads only.
-
-Instant by design: no proot spawn, no PTY, works offline. The display server
-(Xlorie + PulseAudio) runs in the app, so a container needs nothing installed for
-a display; the probe exists to name the distro in the UI (and to give the
-post-remove/reset invalidation something real to drop).
-"""
+"""Per-container capability probe based on rootfs filesystem reads only."""
 
 from __future__ import annotations
 
@@ -19,11 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 def guest_capabilities(name: str) -> dict:
-    """What this container is: its os-release identity.
-
-    Returns {"os": {...}}. Raises with the real reason when the
-    container/rootfs is unavailable — the UI surfaces it, never a silently
-    empty probe."""
+    """Return OS identity and desktop capability information for a container."""
     paths = _imp("proot_distro.paths")
     guestfile = _imp("proot_distro.guestfile")
     rootfs = Path(paths.container_rootfs(name))
@@ -53,8 +43,6 @@ def guest_capabilities(name: str) -> dict:
             "version_id": os_release.get("VERSION_ID", ""),
             "pretty_name": os_release.get("PRETTY_NAME", ""),
         },
-        # Host-side path for installers that must place files in the rootfs
-        # (the Mozilla apt repo); never shown as a guest path.
         "rootfs": str(rootfs),
         "pm": distro_detect.detect_package_manager(rootfs),
         "desktops": {item.id: item.id in installed_ids for item in desktop_catalog.BUILTIN_RECIPES},
@@ -66,11 +54,7 @@ def guest_capabilities(name: str) -> dict:
 
 
 def arch_choices() -> tuple[str, ...]:
-    """Every architecture spelling upstream's `normalize_arch` accepts.
-
-    Derived from `proot_distro.arch`, never hardcoded: the native names, the
-    bare Docker names and the `linux/`-prefixed platform strings, every one
-    checked through `normalize_arch`. "host" is our sentinel (pass no `-a`)."""
+    """Return accepted architecture spellings. "host" means use the device architecture."""
     arch = _imp("proot_distro.arch")
     normalized = arch.normalize_arch
     native = sorted(arch._KNOWN_ARCHS)
@@ -89,5 +73,5 @@ def arch_choices() -> tuple[str, ...]:
 
 
 def host_arch() -> str:
-    """The host CPU architecture in proot-distro's naming (e.g. aarch64)."""
+    """Return the host CPU architecture name used by proot-distro."""
     return _imp("proot_distro.arch").get_device_cpu_arch()

@@ -1,11 +1,4 @@
-"""Brand hero + the shared theme toggle (CollabShell pattern).
-
-CollabShell puts its brand mark in the HOME body — a large centered icon under
-a tagline — and keeps the shell free of a header bar; the theme switch is a
-bare icon button beside the content it belongs to. The icon is the SVG the
-owner supplied; it is tinted per theme (white on dark) so the artwork inverts
-with the color mode.
-"""
+"""Brand hero and the shared theme toggle."""
 
 from __future__ import annotations
 
@@ -18,8 +11,7 @@ from core import theme, tokens
 
 @functools.lru_cache(maxsize=1)
 def app_icon_svg() -> bytes:
-    """The brand SVG as bytes (ffmpeg's load_asset_bytes pattern). Cached: the
-    splash/home/onboarding/settings all render it, and the file never changes."""
+    """The brand SVG as bytes."""
     from pathlib import Path
 
     src_root = Path(__file__).resolve().parents[1]
@@ -34,12 +26,7 @@ def app_icon_svg() -> bytes:
 
 
 def build_brand_hero(tagline: str | None = None) -> ft.Control:
-    """The home hero: large centered brand icon (+ optional tagline).
-
-    CollabShell's geometry: token spacers around an ICON_XXXL (80) icon,
-    tagline at FONT_SM. The tint needs SRC_IN to actually recolor the
-    artwork (color alone is not a guaranteed recolor in flet 1.0.4).
-    """
+    """The home hero: centered brand icon and optional tagline."""
     controls: list[ft.Control] = [
         ft.Container(height=tokens.SPACE_LG),
         ft.Image(
@@ -47,8 +34,7 @@ def build_brand_hero(tagline: str | None = None) -> ft.Control:
             width=tokens.HERO_ICON_SIZE,
             height=tokens.HERO_ICON_SIZE,
             fit=ft.BoxFit.CONTAIN,
-            # Color-invert with the theme: white on dark, artwork's own
-            # colors on light (the owner's requested behavior).
+            # SRC_IN is required to recolor the artwork; color alone does not guarantee it.
             color=None if theme.is_light_theme() else theme.WHITE,
             color_blend_mode=ft.BlendMode.SRC_IN,
             error_content=ft.Icon(ft.Icons.TERMINAL, size=tokens.ICON_HERO),

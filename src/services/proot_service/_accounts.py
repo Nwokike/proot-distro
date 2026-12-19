@@ -1,4 +1,4 @@
-"""Container accounts read from the guest's own /etc/passwd."""
+"""Container accounts read from the guest's /etc/passwd."""
 
 from __future__ import annotations
 
@@ -10,11 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 def container_users(container: str) -> list[dict]:
-    """Accounts from the container's own /etc/passwd.
-
-    This is the SAME file upstream's `--user` resolves against, so the shell
-    options can only offer users that actually exist (device 2026-11-15:
-    a free-text `-u kiri` died with "no user 'kiri' defined in /etc/passwd")."""
+    """Return accounts from the container's /etc/passwd."""
     passwd = storage_paths.containers_dir() / container / "rootfs" / "etc" / "passwd"
     users: list[dict] = []
     try:

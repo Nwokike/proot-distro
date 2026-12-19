@@ -16,13 +16,10 @@ logger = logging.getLogger(__name__)
 
 class DisplayProbeMixin:
     async def probe_display(self, container: str, force: bool = False) -> None:
-        """Cache the container's rootfs capability probe in state.display_support.
+        """Probe and cache container display capabilities.
 
-        Two layers: the in-memory observable for this page session, and a
-        short-TTL copy under the regenerable cache root so a cold start paints
-        the cards instantly instead of walking the rootfs again. Failures are
-        NOT cached — the next mount re-probes. In-flight probes dedup via a set
-        so a render loop never spawns parallel proot commands."""
+        Failures are not cached so the next probe can retry.
+        """
         if state.display_support is None:
             state.display_support = {}
         if force:
@@ -53,9 +50,7 @@ class DisplayProbeMixin:
         except Exception as exc:
             message = str(exc).strip().splitlines()[0][:200] or exc.__class__.__name__
             logger.warning("display probe failed for %s: %s", container, message)
-            # Keep the failure visible without pretending the distro has no
-            # supported package manager; not put in the disk cache, so the
-            # next explicit probe retries.
+            # Keep the failure visible; do not cache it so the next probe retries.
             state.display_support = {
                 **(state.display_support or {}),
                 container: {"error": message},
@@ -64,19 +59,12 @@ class DisplayProbeMixin:
         finally:
             _probing.discard(container)
         probe_cache.store("caps", container, caps)
-        # REASSIGN: nested dict-item mutation does not notify the observable,
-        # so the distro card's labels never flipped.
+        # Reassign so observable state updates listeners.
         state.display_support = {**(state.display_support or {}), container: caps}
-        # A fresh probe may reveal (or lose) a desktop; republish the launcher
-        # long-press actions so Desktop <container> appears with it.
         await self.sync_shortcuts()
 
     async def _ensure_mic_permission(self) -> bool:
-        """Obtain the RECORD_AUDIO runtime grant through Flet's official
-        AudioRecorder service (`has_permission()` requests it when needed)
-        BEFORE the display's PulseAudio daemon starts. If that service is
-        missing, accept an existing OS grant rather than disabling a working
-        mic. A denied/absent service degrades audio only."""
+        """Ensure RECORD_AUDIO permission is granted before starting display audio."""
         recorder = getattr(self, "mic_recorder", None)
         if recorder is not None:
             try:
@@ -94,8 +82,6 @@ class DisplayProbeMixin:
         except Exception as exc:
             logger.debug("mic permission fallback failed: %s", exc)
             return False
-
-    # ── routing ───────────────────────────────────────────────────────────────
 
     def _display_caps(self, container: str) -> dict:
         return (state.display_support or {}).get(container) or {}

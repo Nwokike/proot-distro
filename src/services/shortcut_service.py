@@ -327,3 +327,14 @@ def launch_payload() -> dict | None:
     except Exception as exc:
         logger.debug("shortcut payload unavailable: %s", exc)
         return None
+
+
+def close_app_screen() -> bool:
+    """Remove the app's own task from the screen. The foreground service keeps
+    the process, and with it every display, shell and install job, running."""
+    try:
+        _activity().finishAndRemoveTask()
+        return True
+    except Exception as exc:
+        logger.warning("could not close the app screen: %s", exc)
+        return False

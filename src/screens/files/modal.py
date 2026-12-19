@@ -1,9 +1,4 @@
-"""Manage Files Modal Dialog — standalone container file browser dialog with live actions.
-
-Ported from CollabShell's screens/files/modal.py pattern: an imperative
-AlertDialog with internal `_render()` and `dlg.update()`, so it never needs an
-active @ft.component renderer context and can be called safely from any event handler.
-"""
+"""Imperative container file-browser dialog (own _render() and dlg.update())."""
 
 from __future__ import annotations
 
@@ -59,13 +54,10 @@ def show_manage_files_modal(page: ft.Page, container: str, initial_path: str = G
         filter_text = (e.control.value or "").strip().lower()
         _render()
 
-    # `expand=False`: a SearchBar in a Column expands to the whole remaining
-    # height and pushes the actions out of the dialog (the v1.2.1 Files fix;
-    # the FAB modal kept the old default).
+    # expand=False: a SearchBar in a Column expands to the whole remaining height and pushes the actions out.
     filter_field = search_field(hint="Filter this folder", expand=False, on_change=_on_filter)
 
-    # Bounded to the page: the old fixed 640x480 content could overflow a
-    # phone and let the title/actions escape the dialog.
+    # Bounded to the page so the dialog never overflows a phone.
     _, dlg_height = layout.sheet_size(page, max_height=tokens.FILE_MODAL_HEIGHT)
     dlg_height = min(dlg_height, tokens.FILE_MODAL_HEIGHT)
     dlg_width = layout.dialog_width(page, max_width=tokens.DIALOG_WIDTH_LG + 120)
@@ -120,8 +112,7 @@ def show_manage_files_modal(page: ft.Page, container: str, initial_path: str = G
             width=dlg_width,
             height=dlg_height,
         ),
-        # The title X is the only close control. A second Close in the actions
-        # row can overflow the dialog on a phone.
+        # The title X is the only close control; a second Close can overflow a phone.
         actions=[action_row],
         actions_alignment=ft.MainAxisAlignment.START,
     )
@@ -368,8 +359,6 @@ def show_manage_files_modal(page: ft.Page, container: str, initial_path: str = G
                 return
         else:
             selected_files.add(item_path)
-            # Long-press enters selection mode too — same as pressing Select
-            # then tapping the item: the selection action bar must appear.
             selection_mode = True
         _render()
 
@@ -395,8 +384,7 @@ def show_manage_files_modal(page: ft.Page, container: str, initial_path: str = G
             try:
                 return container_files_service.list_container_dir(container, target_dir)
             except Exception as exc:
-                # Log the real error before falling back — otherwise a
-                # permissions bug looks like an empty root.
+                # Log the real error before falling back; otherwise a permission bug looks like an empty root.
                 logger.warning(
                     "list %s in %s failed (%r), falling back to /", target_dir, container, exc
                 )

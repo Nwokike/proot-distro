@@ -24,8 +24,7 @@ def _dialog_height(page: ft.Page) -> int:
 
 
 async def _stream_session_log(page: ft.Page, ctrl, container: str) -> None:
-    """Tail the newest starting session's log into a command cell (worker-safe:
-    log_tail is a thread deque; reads are fine from the event loop)."""
+    """Tail the newest starting session log into a command cell."""
 
     controller = getattr(page, "_controller", None)
     manager = getattr(controller, "desk_manager", None)
@@ -33,9 +32,6 @@ async def _stream_session_log(page: ft.Page, ctrl, container: str) -> None:
     while True:
         session = None
         if manager is not None:
-            # StrEnum compares equal to its string value directly — no need to
-            # go through the enum's name attribute (the house guard flags that
-            # spelling as imperative-mutation syntax).
             starting = [s for s in manager.for_container(container) if s.status == "starting"]
             session = starting[0] if starting else None
         if session is not None:
@@ -44,13 +40,12 @@ async def _stream_session_log(page: ft.Page, ctrl, container: str) -> None:
                 ctrl.append_output(line)
             seen = len(lines)
         elif state.display_status != "starting":
-            break  # the start is over (running/error) — no more polls
+            break
         await asyncio.sleep(0.4)
 
 
 def _status_line(caps: dict) -> ft.Control:
-    """The sheet's status dot — the display runs in the app, so it is always
-    ready; the probed facts only matter to a full desktop session."""
+    """Build the display status line."""
     os_name = (caps.get("os") or {}).get("pretty_name", "") or "unknown distro"
     return ft.Row(
         controls=[
@@ -80,7 +75,7 @@ def _set_setting(key: str, value: object, on_change=None) -> None:
 
 
 def _switch_row(label: str, key: str, default: bool, on_change=None) -> ft.Control:
-    """House toggle (house scale + compact label) bound to a display setting."""
+    """Build a toggle row bound to a display setting."""
     from components.ui import switch_row
 
     return switch_row(

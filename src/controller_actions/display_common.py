@@ -11,8 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 def _tail_file_lines(path, max_bytes: int) -> list[str]:
-    """The last `max_bytes` of a log as lines — a cold reopen must not read a
-    whole multi-MB log just to show 200 lines."""
+    """Return the last bytes of a log file as lines."""
     try:
         with path.open("rb") as fh:
             fh.seek(0, os.SEEK_END)
@@ -24,16 +23,14 @@ def _tail_file_lines(path, max_bytes: int) -> list[str]:
     return data.decode("utf-8", "replace").splitlines()
 
 
-# In-flight probe dedup (error results are never cached — see probe_display).
+# In-flight probe deduplication.
 _probing: set[str] = set()
 
 
 def invalidate_display_support(container: str) -> None:
-    """Drop the cached capability probe — call on remove/reset/rename."""
+    """Drop cached display capability and app data for a container."""
     if state.display_support and container in state.display_support:
         state.display_support = {k: v for k, v in state.display_support.items() if k != container}
-    # The regenerable copies under cache/ must go too, or a recreated container
-    # of the same name would show the previous one's desktops and apps.
     from core import probe_cache
     from services import proot_service
 
